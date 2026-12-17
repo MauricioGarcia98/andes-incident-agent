@@ -250,3 +250,19 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 - **El costo honesto:** duplica tokens porque hay una ronda extra. Queda pendiente probar (d), que debería costar menos.
 - **Lo que no arregla:** el lote con **dos** fallas a la vez. Propone una sola causa (a veces duplicados, a veces nulos) y no escala. `propose_fix` admite una causa por diseño; eso es una mejora para otra versión.
 - **Para contar:** "las reglas importantes no se piden en el prompt: se hacen cumplir en el código. Con 5 líneas, el agente pasó de 92 % a 100 % de acciones correctas en lotes que nunca había visto".
+
+### D23. El refuerzo en los 28 casos: mejora, pero menos de lo que parecía
+
+- **Qué pasó:** en los 12 lotes neutros el refuerzo dio 100 %. En los 28 lotes `B-` dio acción 0,929 (antes 0,893): **+1 caso neto**. Arregló 2 `late_data` y apareció un error nuevo en un `schema_drift`. Dos errores quedaron **después de leer el runbook**.
+- **Por qué importa:** con una sola corrida por configuración, 1 caso de diferencia puede ser azar (el modelo no es determinista ni con `temperature=0`). Lo que sí es firme es el comportamiento: consulta runbooks 29 de 29 veces (antes 1 de 28).
+- **Qué aprendí:** (1) obligar a **leer** una regla no es lo mismo que obligar a **cumplirla**. (2) Un 100 % en 12 casos no es una garantía: hay que medir en el conjunto grande. (3) Para el post: contar los dos números, no solo el lindo.
+- **Opciones para seguir (no probadas):** validar en `propose_fix` que la acción coincida con la `safe_action` del runbook de esa causa (regla dura en código); o correr cada evaluación 3 veces y reportar el rango.
+
+## Parte 7 — Costo y observabilidad
+
+### D24. ¿Cuánto cuesta investigar un incidente?
+
+- **Dato:** tokens medidos × precio oficial. **No inventé el precio:** lo leí en la página oficial de Databricks (GPT-OSS-20B: 1,000 DBU por millón de tokens de entrada, 4,286 de salida; 0,07 USD por DBU en la región base).
+- **Resultado:** 0,00035 USD por incidente sin refuerzo (12 investigaciones reales). Con refuerzo, unos 0,00074 USD (el doble de tokens). Es decir, unos 7 centavos de dólar cada 100 incidentes. En Free Edition el costo real es 0; el teórico es el dato que importa en una empresa.
+- **Por qué gpt-oss y no Llama, en plata:** Llama 3.3 cobra ~7× más por token de entrada y usa ~2,5× más tokens. Acierta más sin refuerzo, pero con 5 líneas de código gpt-oss se le acerca a una fracción del costo.
+- **Ojo con el "tiempo hasta la revisión":** dio 5–8 minutos porque aprobé con un script. No es un MTTR real; lo será con personas aprobando.

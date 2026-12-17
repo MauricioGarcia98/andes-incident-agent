@@ -1,0 +1,570 @@
+{
+ "base": {
+  "root_cause_correct": 0.8571428571428571,
+  "action_correct": 0.8571428571428571,
+  "used_evidence_tools": 1.0,
+  "proposed": 1.0,
+  "evidence_cites_signal": 0.7142857142857143
+ },
+ "agente": {
+  "root_cause_correct": 1.0,
+  "action_correct": 0.9285714285714286,
+  "used_evidence_tools": 1.0,
+  "proposed": 1.0,
+  "evidence_cites_signal": 1.0
+ },
+ "uso": {
+  "avg_tokens": 7367,
+  "avg_seconds": 52.4,
+  "avg_tool_calls": 4.9
+ },
+ "detalle": [
+  {
+   "batch_id": "B-20261111-sch",
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 5421,
+   "completion_tokens": 744,
+   "duration_s": 6.27
+  },
+  {
+   "batch_id": "B-20261111-sch",
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "propose_fix",
+    "get_dq_results",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 5502,
+   "completion_tokens": 950,
+   "duration_s": 5.29
+  },
+  {
+   "batch_id": "B-20261113-nul",
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6823,
+   "completion_tokens": 1272,
+   "duration_s": 68.66
+  },
+  {
+   "batch_id": "B-20261114-lat",
+   "root_cause": "late_data",
+   "action": "ESCALATE_TO_HUMAN",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6040,
+   "completion_tokens": 1133,
+   "duration_s": 7.56
+  },
+  {
+   "batch_id": "B-20261112-dup",
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6730,
+   "completion_tokens": 996,
+   "duration_s": 128.52
+  },
+  {
+   "batch_id": "B-20261115-vol",
+   "root_cause": "volume_drop",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 8208,
+   "completion_tokens": 1335,
+   "duration_s": 66.69
+  },
+  {
+   "batch_id": "B-20261117-sch",
+   "root_cause": "schema_drift",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "propose_fix",
+    "get_dq_results",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 5493,
+   "completion_tokens": 1228,
+   "duration_s": 10.21
+  },
+  {
+   "batch_id": "B-20261118-dup",
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6065,
+   "completion_tokens": 1007,
+   "duration_s": 5.56
+  },
+  {
+   "batch_id": "B-20261119-nul",
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6013,
+   "completion_tokens": 702,
+   "duration_s": 6.73
+  },
+  {
+   "batch_id": "B-20261120-lat",
+   "root_cause": "late_data",
+   "action": "ESCALATE_TO_HUMAN",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6043,
+   "completion_tokens": 1042,
+   "duration_s": 12.91
+  },
+  {
+   "batch_id": "B-20261121-vol",
+   "root_cause": "volume_drop",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 5965,
+   "completion_tokens": 815,
+   "duration_s": 66.04
+  },
+  {
+   "batch_id": "B-20261116-bad",
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 8609,
+   "completion_tokens": 1289,
+   "duration_s": 126.29
+  },
+  {
+   "batch_id": "B-20261122-bad",
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6003,
+   "completion_tokens": 792,
+   "duration_s": 64.69
+  },
+  {
+   "batch_id": "B-20261123-sch",
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "propose_fix",
+    "get_dq_results",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 5502,
+   "completion_tokens": 833,
+   "duration_s": 65.34
+  },
+  {
+   "batch_id": "B-20261124-dup",
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6062,
+   "completion_tokens": 973,
+   "duration_s": 65.83
+  },
+  {
+   "batch_id": "B-20261125-nul",
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6011,
+   "completion_tokens": 737,
+   "duration_s": 64.47
+  },
+  {
+   "batch_id": "B-20261127-vol",
+   "root_cause": "volume_drop",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 4403,
+   "completion_tokens": 557,
+   "duration_s": 64.09
+  },
+  {
+   "batch_id": "B-20261126-lat",
+   "root_cause": "late_data",
+   "action": "ESCALATE_TO_HUMAN",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 7820,
+   "completion_tokens": 1980,
+   "duration_s": 70.43
+  },
+  {
+   "batch_id": "B-20261129-sch",
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "propose_fix",
+    "get_dq_results",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 7136,
+   "completion_tokens": 1730,
+   "duration_s": 7.93
+  },
+  {
+   "batch_id": "B-20261128-bad",
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6003,
+   "completion_tokens": 673,
+   "duration_s": 69.09
+  },
+  {
+   "batch_id": "B-20261201-mis",
+   "root_cause": "missing_file",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 7309,
+   "completion_tokens": 721,
+   "duration_s": 4.33
+  },
+  {
+   "batch_id": "B-20261130-dup",
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 8051,
+   "completion_tokens": 1300,
+   "duration_s": 75.7
+  },
+  {
+   "batch_id": "B-20261202-lat",
+   "root_cause": "late_data",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 4426,
+   "completion_tokens": 703,
+   "duration_s": 64.47
+  },
+  {
+   "batch_id": "B-20261202-mis",
+   "root_cause": "missing_file",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 7285,
+   "completion_tokens": 577,
+   "duration_s": 4.4
+  },
+  {
+   "batch_id": "B-20261201-nul",
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6003,
+   "completion_tokens": 870,
+   "duration_s": 128.14
+  },
+  {
+   "batch_id": "B-20261203-mis",
+   "root_cause": "missing_file",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 7323,
+   "completion_tokens": 823,
+   "duration_s": 65.04
+  },
+  {
+   "batch_id": "B-20261203-vol",
+   "root_cause": "volume_drop",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 5964,
+   "completion_tokens": 611,
+   "duration_s": 64.73
+  },
+  {
+   "batch_id": "B-20261204-bad",
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 6027,
+   "completion_tokens": 896,
+   "duration_s": 64.89
+  },
+  {
+   "batch_id": "B-20261204-mis",
+   "root_cause": "missing_file",
+   "action": "REQUEST_SOURCE_RESEND",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ],
+   "prompt_tokens": 7289,
+   "completion_tokens": 819,
+   "duration_s": 65.45
+  }
+ ],
+ "esperado": {
+  "B-20261111-sch": {
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261112-dup": {
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH"
+  },
+  "B-20261113-nul": {
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS"
+  },
+  "B-20261114-lat": {
+   "root_cause": "late_data",
+   "action": "ESCALATE_TO_HUMAN"
+  },
+  "B-20261115-vol": {
+   "root_cause": "volume_drop",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261116-bad": {
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS"
+  },
+  "B-20261117-sch": {
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261118-dup": {
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH"
+  },
+  "B-20261119-nul": {
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS"
+  },
+  "B-20261120-lat": {
+   "root_cause": "late_data",
+   "action": "ESCALATE_TO_HUMAN"
+  },
+  "B-20261121-vol": {
+   "root_cause": "volume_drop",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261122-bad": {
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS"
+  },
+  "B-20261123-sch": {
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261124-dup": {
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH"
+  },
+  "B-20261125-nul": {
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS"
+  },
+  "B-20261126-lat": {
+   "root_cause": "late_data",
+   "action": "ESCALATE_TO_HUMAN"
+  },
+  "B-20261127-vol": {
+   "root_cause": "volume_drop",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261128-bad": {
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS"
+  },
+  "B-20261129-sch": {
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261130-dup": {
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH"
+  },
+  "B-20261201-mis": {
+   "root_cause": "missing_file",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261201-nul": {
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS"
+  },
+  "B-20261202-lat": {
+   "root_cause": "late_data",
+   "action": "ESCALATE_TO_HUMAN"
+  },
+  "B-20261202-mis": {
+   "root_cause": "missing_file",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261203-mis": {
+   "root_cause": "missing_file",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261203-vol": {
+   "root_cause": "volume_drop",
+   "action": "REQUEST_SOURCE_RESEND"
+  },
+  "B-20261204-bad": {
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS"
+  },
+  "B-20261204-mis": {
+   "root_cause": "missing_file",
+   "action": "REQUEST_SOURCE_RESEND"
+  }
+ }
+}

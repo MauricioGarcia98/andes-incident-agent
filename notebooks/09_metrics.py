@@ -45,8 +45,12 @@ import pandas as pd
 
 # Completá con los precios OFICIALES por millón de tokens del modelo que usás (cambian con el tiempo).
 # Si usás Free Edition el costo real es 0, pero calculá igual el "costo teórico": es el dato que interesa.
-PRECIO_ENTRADA_USD_POR_M = None
-PRECIO_SALIDA_USD_POR_M = None
+# Fuente: databricks.com/product/pricing/foundation-model-serving (consultada 2026-12-17), tabla "Pay Per Token":
+# GPT-OSS-20B = 1.000 DBU por 1M tokens de entrada y 4.286 DBU por 1M de salida; 0,07 USD por DBU en la región base.
+# (Llama 3.3 70B: 7.143 y 21.429 DBU). Revisá la página: los precios cambian.
+USD_POR_DBU = 0.07
+PRECIO_ENTRADA_USD_POR_M = 1.000 * USD_POR_DBU
+PRECIO_SALIDA_USD_POR_M = 4.286 * USD_POR_DBU
 
 df = spark.table("ops_agent_audit").toPandas()
 print("Investigaciones registradas:", len(df))

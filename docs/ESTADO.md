@@ -42,7 +42,8 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | 7 | PROBADO CON CAMBIOS | 2026-12-17 | ~44 mil tokens (12 investigaciones con gpt-oss-20b) | `MODEL = databricks-gpt-oss-20b` (decisión de Nahuel). `07a`: 12 propuestas reales; causa 12/12, acción 10/12 (falla `late_data`). Aprobaciones reproducen la guía: 1000 / 970+30 / 900+100; reenvío → ACKNOWLEDGED; rechazo → nada ejecutado; idempotente. `review()` ahora avisa si no cambió nada. |
 | 8 | PROBADO CON CAMBIOS | 2026-12-17 | ~250 mil tokens de chat (28 + 10 + 10 + 7 investigaciones, + prueba del juez); `08_eval` 1.386 s (23 min) | **Diseño original, sin reforzar.** Baseline sin IA: causa 0,857 / acción 0,857 (falla los 4 `missing_file`). Agente gpt-oss-20b (28): causa **1,00** / acción **0,893** → **GATE OK**. Los 3 errores son `late_data` (acción). Candidatos (10): gpt-oss 1,00/0,70; Llama 3.3 1,00/**1,00** (usó `search_runbooks` 10/10; gpt-oss 1/28). Juez `Guidelines` falló en silencio (`databricks.agents` no instalado) → arreglado con `model="databricks:/databricks-gpt-oss-20b"`, probado en 3 casos. |
 | 8b (ids neutros + refuerzo, extra) | PROBADO | 2026-12-17 | ~170 mil tokens (26 investigaciones evaluadas + 4 del caso combinado); 1.125 s | 12 lotes `R-` con ids neutros. **Sin refuerzo**: causa 1,00 / acción 0,917 / usó runbooks 0,083 (~3,5 mil tokens). **Con refuerzo** (`propose_fix` se rechaza si no se consultó `search_runbooks`): causa 1,00 / acción **1,00** / runbooks **1,00** (~7,8 mil tokens, ×2,2). El sufijo del id no inflaba la nota. |
-| 9 | PENDIENTE | | | |
+| 8c (agente reforzado, 28 casos) | PROBADO | 2026-12-17 | ~215 mil tokens (29 investigaciones); 963 s | Mismo código que `08_eval` hasta el GATE (`tools/verificacion/v08_reforzado.py`), con `exigir_runbook=True`. Causa 1,00 / acción **0,929** (antes 0,893) / runbooks 29/29 / GATE OK. 2 errores: `B-20261117-sch` → QUARANTINE (nuevo) y `B-20261202-lat` → QUARANTINE, **aun habiendo leído el runbook**. ~7,4 mil tokens y 52 s por investigación. |
+| 9 | PROBADO CON CAMBIOS (dashboard: REQUIERE UI) | 2026-12-17 | 0 tokens LLM; 2 corridas de 72 s | `09_metrics` corre sin errores. Cambio: precios oficiales cargados (gpt-oss-20b: 1,000 / 4,286 DBU por 1M tokens × 0,07 USD/DBU). Costo teórico medido: **0,00035 USD por incidente** (12 investigaciones reales de `07a`, sin refuerzo); con refuerzo ≈ 0,00074 (calculado con los tokens de 8c). Las 4 consultas del dashboard verificadas sin `%sql`. El dashboard y Genie quedan para Nahuel (REQUIERE UI). |
 | 10 | PENDIENTE | | | |
 
 ## Fase A — detalle (2026-12-17)
@@ -274,3 +275,24 @@ Pruebas: `03c_robustez` → 21/21 (`columna_extra` → `SUCCESS` con el aviso); 
 - **Rarezas observadas:** (1) en una investigación gpt-oss pidió la herramienta `propose_fix<|channel|>commentary` (se filtró un marcador interno de su formato). El agente respondió "Herramienta desconocida" y el modelo se corrigió solo en el siguiente paso. (2) `mlflow.genai.evaluate` corre **una vez de más el primer caso** para validar ("Testing model prediction with the first sample"): el store tiene 13 salidas para 12 casos. Las notas no cambian; los promedios de tokens incluyen esa corrida extra.
 - Tiempos: 13 de 26 investigaciones con >60 s (esperas por límite de pedidos, igual que antes).
 - Pendiente: re-correr `08_eval` completo con el agente reforzado (ahora `exigir_runbook=True` por defecto) para que la guía tenga números del notebook final. Estimado **~450 mil tokens** (28 + 10 + 10 + 7 investigaciones a ~7,8 mil c/u para gpt-oss y ~8,8 mil para Llama, más el juez).
+
+## Fase 8c — agente reforzado sobre los 28 casos (2026-12-17)
+
+- Nahuel eligió correr **solo** el agente (no los candidatos ni el juez) para ahorrar cuota. `tools/verificacion/v08_reforzado.py` = `08_eval.py` cortado antes de `CANDIDATOS`, más un `exit` con el detalle. Evidencia: `docs/evidencia/fase8_reforzado_28.json`.
+
+| Agente gpt-oss-20b, 28 lotes `B-` | Causa | Acción | Runbooks consultados | Tokens prom. | Segundos prom. |
+|---|---|---|---|---|---|
+| Sin refuerzo (Fase 8) | 1,000 | 0,893 | 1 de 28 | 3.487 | 36 |
+| Con refuerzo (8c) | 1,000 | 0,929 | 29 de 29 | 7.367 (4.960–9.898) | 52 |
+
+- Errores con refuerzo: `B-20261117-sch` → `QUARANTINE_BAD_ROWS` (esperado `REQUEST_SOURCE_RESEND`; propuso, lo frenaron, consultó y aun así eligió mal) y `B-20261202-lat` → `QUARANTINE_BAD_ROWS` (consultó el runbook antes de proponer). Qué devolvió la búsqueda en esos dos casos: **no investigado** (habría que abrir las trazas).
+- **Lectura honesta:** la mejora en los 28 es de +1 caso neto (3 errores → 2; arregló 2 `late_data` y apareció 1 error nuevo). Con 1 corrida por configuración, una diferencia de 1 caso está dentro de la variación de un modelo no determinista. Lo firme: el uso de runbooks pasa de 4 % a 100 % y los `late_data` mejoran (1/4 → 3/4 acá; 1/2 → 2/2 en los neutros). **Consultar el runbook no garantiza obedecerlo.**
+- 19 de 29 investigaciones con >60 s (más llamadas por investigación → más esperas por límite de pedidos).
+
+## Fase 9 — detalle (2026-12-17)
+
+- `09_metrics` (8 celdas en el export: `%run` + 4 `%sql` + Python) `SUCCESS` 72 s. Las tablas `%sql` no aparecen en el export del job; se verificaron con `tools/verificacion/v09_metricas.py` (mismas consultas, sin `%sql`, como se pegan en el dashboard). Evidencia: `docs/evidencia/fase9_metricas.json`, `fase9_09_metrics_salida.txt`.
+- Resultados: `consumo_por_dia` → 1 día, 12 incidentes, 16,8 s promedio (mediana 6,7 s), 3,1 herramientas, 42.069 tokens, 100 % con propuesta. `propuestas_por_estado` → 12 filas: 3 APPLIED, 1 ACKNOWLEDGED, 1 REJECTED, 7 PENDING_APPROVAL. `tiempo_revision` → 5,2–8,1 min (**artificial**: son las aprobaciones de la verificación de la Fase 7, hechas por script minutos después). `evaluaciones` → todo el historial (baseline, agente, candidatos, neutros, reforzado).
+- Solo `07a` escribe en `ops_agent_audit` (las evaluaciones usan `dry_run`): el costo por incidente sale de 12 investigaciones **sin** refuerzo. 3.030 tokens de entrada y 475 de salida en promedio → 0,00035 USD (Free Edition: costo real 0).
+- **Precios** (databricks.com/product/pricing/foundation-model-serving, consultada hoy): GPT-OSS-20B 1,000 DBU por 1M de entrada y 4,286 por 1M de salida; Llama 3.3 70B 7,143 y 21,429; 0,07 USD/DBU en la región base. Llama cuesta ~7× por token de entrada.
+- **Dashboard y Genie: REQUIERE UI.** No se creó desde la sesión (la guía lo plantea como práctica de interfaz). Las 4 consultas están verificadas: Nahuel tiene que crear el dashboard siguiendo la guía y contar si los nombres de los botones coinciden.

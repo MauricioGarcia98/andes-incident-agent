@@ -224,3 +224,24 @@ R-20261230-20 exigir_runbook = True  -> null_keys QUARANTINE_BAD_ROWS
 ```
 
 **Consumo:** ~170 mil tokens. Sin 429 de cuota diaria.
+
+## Fase 8c — Agente reforzado, 28 casos — PROBADO
+
+```
+agente: {'root_cause_correct': 1.0, 'action_correct': 0.929, 'used_evidence_tools': 1.0, 'proposed': 1.0, 'evidence_cites_signal': 1.0}
+        {'avg_tokens': 7367, 'avg_seconds': 52.4, 'avg_tool_calls': 4.9}
+GATE OK
+```
+
+## Fase 9 — Costo, latencia y dashboard — PROBADO CON CAMBIOS (dashboard REQUIERE UI)
+
+**Salida real (celda 6):**
+
+```
+Investigaciones registradas: 12
+Promedio de tokens de entrada: 3030
+Promedio de tokens de salida : 475
+Costo promedio por incidente (USD): 0.00035
+```
+
+Consultas del dashboard: las 4 devuelven datos (ver `docs/evidencia/fase9_metricas.json`). El dashboard no se armó (REQUIERE UI).
