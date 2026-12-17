@@ -211,6 +211,12 @@ En PySpark (la parte de datos) vas a ver:
 - **Eval gate:** si las métricas bajan de un umbral, el proceso falla.
 - **Alucinación:** el modelo afirma algo que no es cierto o no está en los datos.
 - **Guardrail:** barrera de seguridad implementada en código.
+- **Serverless:** cómputo que Databricks prende y apaga por vos; no elegís ni administrás máquinas. **Ojo:** un notebook interactivo y un Job serverless pueden arrancar con librerías distintas.
+- **Job:** una ejecución automática de uno o más notebooks (tareas), en orden, con avisos si falla.
+- **Widget / parámetro de Job:** una cajita de texto arriba del notebook (`dbutils.widgets`). Un Job puede llenarla al ejecutar, sin editar el código.
+- **Traza:** el registro paso a paso de lo que hizo el agente (cada llamada al modelo, cada herramienta, tiempos y tokens). Se ve en **Experiments**.
+- **429 / QPS:** error de "demasiados pedidos". QPS = consultas por segundo: es un límite de **velocidad**, distinto de la cuota diaria.
+- **DBU:** la unidad con la que Databricks cobra el cómputo y los modelos; se convierte a dólares con un precio por DBU.
 
 ---
 
@@ -287,6 +293,7 @@ Un sistema que, cuando un pipeline falla o detecta datos raros, **investiga solo
 | `02_generator` | 2 | Genera lotes de datos y fallas |
 | `03_pipeline` | 3 | Funciones del pipeline (solo definiciones) |
 | `03b_run_all` | 3 | Ejecuta el pipeline sobre todos los lotes |
+| `03c_robustez` | 3c (nuevo) | 21 lotes con otras intensidades, casos borde e ids neutros |
 | `04_runbooks` | 4 | Manuales para el agente |
 | `05_tools` | 5 | Herramientas del agente (solo definiciones) |
 | `05b_test_tools` | 5 | Prueba manual de cada herramienta |
@@ -295,6 +302,7 @@ Un sistema que, cuando un pipeline falla o detecta datos raros, **investiga solo
 | `07a_investigate_pending` | 7 | El agente investiga los lotes fallados (automático) |
 | `07b_review_and_apply` | 7 | Aprobación humana y ejecución segura (manual) |
 | `08_eval` | 8 | Evaluación, compuerta y baseline |
+| `08b_eval_neutral` | 8b (nuevo) | Evaluación con ids neutros, antes y después del refuerzo |
 | `09_metrics` | 9 | Consultas para el dashboard |
 
 ---
@@ -2779,6 +2787,20 @@ for row in pendientes[:LIMITE]:
 
 **Debe pasar:** `24 lotes fallados sin propuesta` (o 28 si ya agregaste los de robustez de la Fase 8; si corriste `08b`, sus lotes `R-` se limpian al final y no cuentan) y 6 líneas con causa, acción y `PROPOSED`. Como los lotes están ordenados por identificador, los 6 primeros son **uno de cada tipo de falla**.
 
+**Resultado real** (segunda tanda; la primera ya había investigado los 6 anteriores):
+
+```text
+18 lotes fallados sin propuesta
+B-20261117-sch -> schema_drift | REQUEST_SOURCE_RESEND | PROPOSED
+B-20261118-dup -> duplicates | DEDUPLICATE_BATCH | PROPOSED
+B-20261119-nul -> null_keys | QUARANTINE_BAD_ROWS | PROPOSED
+B-20261120-lat -> late_data | REQUEST_SOURCE_RESEND | PROPOSED     <- acción equivocada (debía escalar)
+B-20261121-vol -> volume_drop | REQUEST_SOURCE_RESEND | PROPOSED
+B-20261122-bad -> bad_type | QUARANTINE_BAD_ROWS | PROPOSED
+```
+
+Puede aparecer un aviso `DeprecationWarning: datetime.datetime.utcnow() is deprecated`: es solo un aviso de Python 3.12+ sobre una función que el código usa para la hora; no afecta el resultado.
+
 ### Estructura del notebook `07a_investigate_pending`
 
 | Celda | Tipo | Qué contiene |
@@ -3479,15 +3501,15 @@ Opciones: (a) instalar `databricks-agents`, un paquete pesado (en la Fase 0 otra
 
 ### El refuerzo (ya está en `06_agent`)
 
-En la Fase 6 viste estas líneas dentro de `investigate`:
+En la Fase 6 viste estas líneas dentro de `investigate` (acá sin la sangría del bucle, para leerlas mejor):
 
 ```python
 if name == "propose_fix" and exigir_runbook and "search_runbooks" not in tools_called:
-                    # Refuerzo (Fase 8): la regla 3 del prompt no alcanzó; la hacemos cumplir desde el código.
-                    result = {"error": "Todavía no consultaste search_runbooks. Buscá el runbook de la falla "
-                                       "que encontraste y después volvé a llamar a propose_fix."}
-                else:
-                    result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
+    # Refuerzo (Fase 8): la regla 3 del prompt no alcanzó; la hacemos cumplir desde el código.
+    result = {"error": "Todavía no consultaste search_runbooks. Buscá el runbook de la falla "
+                       "que encontraste y después volvé a llamar a propose_fix."}
+else:
+    result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
 ```
 
 **Cómo funciona:** cuando el modelo pide `propose_fix` sin haber llamado antes a `search_runbooks`, **la herramienta no se ejecuta**. El modelo recibe un error, lo lee (como cualquier resultado de herramienta), busca el runbook y vuelve a proponer. El patrón que se ve en las trazas es: `get_run_history → get_dq_results → propose_fix (rechazado) → search_runbooks → propose_fix`.
@@ -3570,6 +3592,8 @@ Errores con refuerzo: `B-20261117-sch` → `QUARANTINE_BAD_ROWS` (esperado `REQU
 
 ## Fase 9 — Costo, latencia y dashboard
 
+**Estado: `PROBADO CON CAMBIOS`** (notebook) · **`REQUIERE UI`** (dashboard). `09_metrics`: `SUCCESS` en 72 s, 0 tokens. Cambio: los precios oficiales ya están cargados en la celda 6.
+
 **Objetivo:** responder "¿cuánto cuesta y cuánto tarda investigar un incidente?" con datos, y mostrarlo en un dashboard.
 
 **Por qué:** en producción la pregunta no es "¿funciona?" sino "¿cuánto cuesta, cuánto tarda y vale la pena?". Responder con números te distingue.
@@ -3599,6 +3623,14 @@ ORDER BY 1
 
 **Qué hace:** resume la tabla de auditoría por día. **Solo tiene datos si ejecutaste `07a_investigate_pending`** (los ensayos con `dry_run` no se registran).
 
+**Resultado real** (las tablas de `%sql` se verificaron con las mismas consultas en Python):
+
+| dia | incidentes | segundos_promedio | herramientas_promedio | tokens_totales | pct_con_propuesta |
+|---|---|---|---|---|---|
+| 2026-12-17 | 12 | 16,8 | 3,1 | 42.069 | 100,0 |
+
+El promedio de 16,8 s esconde dos grupos: la mediana es **6,7 s**, y unas pocas investigaciones de ~65 s (las esperas por límite de pedidos) suben el promedio. Para tiempos, mirá también la mediana.
+
 #### Celda 3 — Estado de las propuestas por causa
 
 ```sql
@@ -3608,6 +3640,8 @@ FROM ops_incident_proposals
 GROUP BY root_cause, status
 ORDER BY root_cause, status
 ```
+
+**Resultado real** (después de la Fase 7): 12 propuestas. 3 `APPLIED` (dup, nul, bad), 1 `ACKNOWLEDGED` (sch), 1 `REJECTED` (lat) y 7 `PENDING_APPROVAL`.
 
 #### Celda 4 — Tiempo hasta la decisión humana
 
@@ -3622,6 +3656,8 @@ ORDER BY created_at
 
 **Qué mide:** el tiempo desde que el agente propone hasta que una persona decide. Es tu **MTTR parcial** (tiempo de resolución).
 
+**Resultado real:** 5,2 a 8,1 minutos. **Ojo: es artificial.** En la prueba aprobé con un script minutos después de que el agente propuso. Este número solo significa algo con personas reales decidiendo.
+
 #### Celda 5 — Historial de evaluaciones
 
 ```sql
@@ -3634,6 +3670,8 @@ ORDER BY ts DESC, system
 
 **Qué mide:** cada evaluación que corriste, ordenada por fecha. Si la métrica sube después de un cambio, **se nota acá**.
 
+**Resultado real:** aparecen todas las de las Fases 8 y 8b: baseline (0,857), agente original (1,0 / 0,893), candidatos (gpt-oss 1,0 / 0,7; Llama 1,0 / 1,0), neutros sin refuerzo (1,0 / 0,917) y con refuerzo (1,0 / 1,0). Es tu historia de "antes y después", ya guardada en una tabla.
+
 #### Celda 6 — Del consumo de tokens al dinero
 
 ```python
@@ -3641,8 +3679,12 @@ import pandas as pd
 
 # Completá con los precios OFICIALES por millón de tokens del modelo que usás (cambian con el tiempo).
 # Si usás Free Edition el costo real es 0, pero calculá igual el "costo teórico": es el dato que interesa.
-PRECIO_ENTRADA_USD_POR_M = None
-PRECIO_SALIDA_USD_POR_M = None
+# Fuente: databricks.com/product/pricing/foundation-model-serving (consultada 2026-12-17), tabla "Pay Per Token":
+# GPT-OSS-20B = 1.000 DBU por 1M tokens de entrada y 4.286 DBU por 1M de salida; 0,07 USD por DBU en la región base.
+# (Llama 3.3 70B: 7.143 y 21.429 DBU). Revisá la página: los precios cambian.
+USD_POR_DBU = 0.07
+PRECIO_ENTRADA_USD_POR_M = 1.000 * USD_POR_DBU
+PRECIO_SALIDA_USD_POR_M = 4.286 * USD_POR_DBU
 
 df = spark.table("ops_agent_audit").toPandas()
 print("Investigaciones registradas:", len(df))
@@ -3661,6 +3703,25 @@ elif len(df):
 
 **Cómo leerlo:** `.toPandas()` convierte la tabla de Spark en un DataFrame de pandas (ok porque son pocas filas). `df["prompt_tokens"] * PRECIO` multiplica toda la columna a la vez. `1_000_000` es un millón (los guiones bajos solo ayudan a leer). **No inventes el precio**: buscalo en la página oficial de precios del modelo.
 
+🔧 **Los precios ya están cargados** (en la guía original estaban en `None`). Se sacaron de la página oficial de Databricks (*Foundation Model Serving pricing*, tabla "Pay Per Token", consultada el 17/12/2026). Databricks no cobra en dólares por token, sino en **DBU** (su unidad de cómputo):
+
+- GPT-OSS-20B: **1,000 DBU** por millón de tokens de entrada y **4,286 DBU** por millón de salida.
+- Llama 3.3 70B: 7,143 y 21,429 DBU.
+- Precio del DBU en la región base: **0,07 USD**.
+
+Por eso `PRECIO_ENTRADA_USD_POR_M = 1.000 * USD_POR_DBU` (= 0,07 USD por millón) y `PRECIO_SALIDA_USD_POR_M = 4.286 * USD_POR_DBU` (≈ 0,30 USD por millón). **Revisá la página antes de usar estos números: los precios cambian.** Si usás otro modelo, cambiá los dos multiplicadores.
+
+**Resultado real:**
+
+```text
+Investigaciones registradas: 12
+Promedio de tokens de entrada: 3030
+Promedio de tokens de salida : 475
+Costo promedio por incidente (USD): 0.00035
+```
+
+Es decir, **unos 3,5 centavos de dólar cada 100 incidentes**. Estas 12 son investigaciones de `07a`, **sin** el refuerzo de runbooks. Con el refuerzo (~6.400 de entrada y ~970 de salida, medidos en la Fase 8b) serían **≈ 0,00074 USD** por incidente. En Free Edition el costo real es 0; el teórico es el que importa en una empresa.
+
 ### Estructura del notebook `09_metrics`
 
 | Celda | Tipo | Qué contiene |
@@ -3675,6 +3736,8 @@ elif len(df):
 Total: **6 celdas**. El código completo está en el Anexo.
 
 ### Crear el dashboard (paso a paso en la interfaz)
+
+**Estado: `REQUIERE UI`.** No se armó en la prueba (son clics). Lo que **sí** se verificó: las 4 consultas, **sin** la línea `%sql`, tal como se pegan en el dashboard, devuelven datos (resultados arriba). Cuando lo armes, anotá si los nombres de los botones coinciden con los de abajo.
 
 Los nombres de los botones pueden variar levemente; guiate por el sentido.
 
@@ -3698,11 +3761,17 @@ Un dashboard con datos reales de **tu** ejecución y una frase para el README de
 
 **Qué aprendiste:** observabilidad de sistemas con LLM, FinOps básico (costo por unidad de trabajo) y a traducir métricas técnicas a lenguaje de negocio.
 
+**Tu frase, con los números de la prueba:** *"Cada incidente se investiga en ~7 s de mediana (~35–50 s de promedio por los límites de Free Edition) con ~3,5–7,4 mil tokens, a un costo teórico de menos de 0,001 USD; la persona de guardia solo revisa y aprueba."*
+
 **Tip Genie Code:** en el dashboard podés pedirle al asistente *"agregá un gráfico de barras con los incidentes por causa"* y comparar lo que genera con lo que armaste a mano.
 
 ---
 
 ## Fase 10 — Orquestación (Jobs), compuerta de calidad y GitHub
+
+**Estado:** 10.1 y 10.2 **`PROBADO CON CAMBIOS`** (3 corridas reales del Job, ~240 mil tokens estimados) · 10.3 **`REQUIERE UI`** · 10.4 **`NO PROBADO`**.
+
+> **Cómo se probó:** desde una sesión sin interfaz, el Job se creó con el SDK de Python (`tools/crear_job.py` en el repositorio), que hace exactamente lo mismo que los clics de abajo. Vos hacelo con clics: es la forma de aprender dónde está cada cosa.
 
 **Objetivo:** que todo corra solo y en orden, que un cambio que empeore al agente **no pase**, y que tu código quede en GitHub.
 
@@ -3714,7 +3783,28 @@ Un dashboard con datos reales de **tu** ejecución y una frase para el README de
 4. **Agregar tarea:** nombre `investigate_failures`, notebook `07a_investigate_pending`, **Depends on** `run_pipeline_batches`.
 5. **Agregar tarea:** nombre `eval_gate`, notebook `08_eval`, **Depends on** `investigate_failures`.
 6. En **Job notifications**, agregá tu email para el evento **Failure**.
-7. Guardá y pulsá **Run now**. Mirá la vista de ejecución: cada tarea se pone verde cuando termina.
+7. 🔧 **Parámetros del Job** (en el panel del Job, **Job parameters** → **Add**). Agregá tres, con estos valores por defecto:
+
+   | Nombre | Valor por defecto | Para qué |
+   |---|---|---|
+   | `GATE` | `0.80` | Umbral de la compuerta |
+   | `PASO` | `1` | 1 = los 28 casos (podés usar 4 para ahorrar cuota) |
+   | `COMPARAR_MODELOS` | `no` | En el Job no se comparan modelos (ahorra ~170 mil tokens por corrida) |
+
+   Los parámetros del Job llegan a los widgets de `08_eval` (celda 4b) porque tienen **el mismo nombre**.
+8. 🔧 **Desactivá los reintentos automáticos** en `investigate_failures` y `eval_gate`. En serverless, Databricks reintenta por defecto las tareas que fallan, y para la compuerta eso duplica el gasto sin cambiar el resultado (ver "Qué pasó cuando lo probé"). Por API se llama `disable_auto_optimization`; en la interfaz buscá en la configuración de la tarea la opción de reintentos o de **auto-optimización** y desactivala. **`REQUIERE UI`**: no verifiqué el nombre exacto del control; contame cómo se llama en tu pantalla.
+9. Guardá y pulsá **Run now**. Mirá la vista de ejecución: cada tarea se pone verde cuando termina.
+
+**Resultado real** (corrida normal, con `PASO=4` para ahorrar cuota):
+
+```text
+JOB: TERMINATED/SUCCESS  1191s
+  run_pipeline_batches   SUCCESS       684s     -> SUCCESS: 6  |  FAILED: 28
+  investigate_failures   SUCCESS       177s     -> 16 lotes fallados sin propuesta; investigó 6 (LIMITE), 6/6 correctos
+  eval_gate              SUCCESS       321s     -> GATE OK (causa 1.000, acción 1.000); comparación de modelos omitida
+```
+
+`FAILED: 28` (y no 24) porque a esta altura `ops_scenarios` ya incluye los 4 lotes `missing_file` de la Fase 8. `investigate_failures` investiga como máximo `LIMITE = 6` lotes por corrida (`07a`, celda 4): en una semana real serían los nuevos del día.
 
 | Tarea | Notebook | Qué hace |
 |---|---|---|
@@ -3728,11 +3818,28 @@ Un dashboard con datos reales de **tu** ejecución y una frase para el README de
 
 ### 10.2 Probar que la compuerta realmente bloquea
 
-1. Abrí `08_eval` y cambiá `GATE = 0.80` por `GATE = 1.01` (imposible de cumplir).
-2. Ejecutá el Job: la tarea `eval_gate` debe quedar **roja** y llegarte el aviso.
-3. **Volvé `GATE` a `0.80`.** Documentá esta prueba: demuestra que la compuerta funciona.
+🔧 Ya no hace falta editar el notebook:
+
+1. En el Job, desplegá la flecha al lado de **Run now** → **Run now with different parameters**.
+2. Poné `GATE` = `1.01` (imposible de cumplir). Si querés ahorrar cuota, `PASO` = `7` (4 casos).
+3. Ejecutá: la tarea `eval_gate` debe quedar **roja** y llegarte el aviso por correo.
+4. No hay nada que "volver atrás": la próxima corrida normal usa otra vez `0.80`. Documentá esta prueba: demuestra que la compuerta funciona.
+
+**Resultado real:**
+
+```text
+JOB: INTERNAL_ERROR/FAILED  1548s
+  run_pipeline_batches   SUCCESS       631s
+  investigate_failures   SUCCESS       390s
+  eval_gate              FAILED        279s   error: AssertionError: GATE FALLÓ: causa correcta = 1.0
+  eval_gate              FAILED        232s   error: AssertionError: GATE FALLÓ: causa correcta = 1.0   <- ¡se repitió!
+```
+
+La compuerta **bloquea**. (La API dice `INTERNAL_ERROR/FAILED`; en la interfaz se ve como **Failed**.) Pero la tarea corrió **dos veces**: el paso 8 de 10.1 lo evita. Con los reintentos desactivados, falla **una** sola vez (verificado: 177 s, un intento). Si llegó o no el correo: **`REQUIERE UI`**, revisá tu casilla.
 
 ### 10.3 Conectar con GitHub (Git folder)
+
+**Estado: `REQUIERE UI`.** Necesita **tu** token de GitHub, que solo cargás vos en Databricks (nunca en un chat, un notebook ni un archivo).
 
 Hacelo para que tu trabajo **no dependa de que el workspace siga existiendo**.
 
@@ -3742,6 +3849,8 @@ Hacelo para que tu trabajo **no dependa de que el workspace siga existiendo**.
 4. Mové o copiá tus notebooks a esa carpeta. Desde el menú de la carpeta Git hacé **Commit & Push** con mensajes claros (`feat: agrega herramienta run_readonly_sql`).
 
 ### 10.4 Opcional: CI/CD con GitHub Actions
+
+**Estado: `NO PROBADO`** (opcional; pide el trial de Azure).
 
 En el trial de Azure Databricks podés agregar un flujo que, al hacer *push*, despliegue el Job con **Databricks Asset Bundles** y ejecute la evaluación. Es un buen extra, pero **no es necesario**: en Free Edition, la compuerta dentro del Job cumple la misma función conceptual.
 
@@ -3754,8 +3863,28 @@ En el trial de Azure Databricks podés agregar un flujo que, al hacer *push*, de
 | No llega el email de fallo | Notificación mal configurada | Revisá el evento **Failure** y tu dirección |
 | El push a GitHub pide credenciales | Falta el token vinculado | Repetí el paso 10.3.2 |
 | Subiste una clave por error | Token pegado en un notebook | **Revocalo ya** en GitHub y generá otro |
+| `eval_gate` aparece **dos veces** en una corrida fallida | Reintentos automáticos de serverless | Desactivá la auto-optimización/reintentos de la tarea (10.1, paso 8) |
+| Después de correr el Job, los lotes que aprobaste en la Fase 7 vuelven a estar sin cargar | `03b_run_all` re-procesa **todos** los lotes desde cero | Es una demo; en producción el Job procesaría solo los lotes nuevos |
+| `eval_gate` corre la comparación de modelos y tarda muchísimo | Falta el parámetro `COMPARAR_MODELOS=no` | Agregalo en los parámetros del Job |
 
 **Qué aprendiste:** orquestación, dependencias entre tareas, notificaciones, y que **la calidad se automatiza** (compuertas), no se revisa a ojo.
+
+### 🧪 Qué pasó cuando lo probé
+
+**1. Parámetros en vez de editar el notebook.** La guía original decía "cambiá `GATE` a 1.01, corré y volvelo a 0.80". Si te olvidás de volverlo, la compuerta queda imposible y el Job falla siempre. Además, cada corrida pagaba la comparación de modelos y el juez (~170 mil tokens) que no hacen a la compuerta. Se resolvió con widgets que el Job llena (celdas 4b y 14b de `08_eval`). Alternativa: separar la compuerta y el análisis en dos notebooks; más limpio a largo plazo, pero duplica código.
+
+**2. La compuerta que se ejecutaba dos veces.** Probé la compuerta con `GATE=1.01`. Falló como debía, pero aparecían **dos** `eval_gate` fallidos. Cómo lo investigué:
+1. Miré el número de intento de cada tarea (`attempt_number`): 0 y 1, o sea, un reintento.
+2. Revisé la configuración del Job: no había pedido reintentos (`max_retries` vacío).
+3. Busqué en la documentación de Databricks: en serverless los reintentos están "auto-optimizados" **por defecto**.
+
+Reintentar sirve ante fallas pasajeras (red, máquina). Una compuerta que no pasa va a fallar igual la segunda vez, y gasta el doble de tokens. **Arreglo:** desactivar la auto-optimización en las tareas que usan el modelo. Verificado corriendo solo `eval_gate` con la compuerta imposible: **un** intento.
+
+**Lección:** probar que la compuerta bloquea reveló otra cosa: la plataforma reintentaba sola y duplicaba el costo de cada falla.
+
+**3. Un efecto secundario de la demo.** Cada corrida del Job re-procesa los 34 lotes desde cero. Los arreglos que aprobaste en la Fase 7 (por ejemplo, silver con 1000 filas en el lote de duplicados) se pisan, aunque las propuestas sigan diciendo `APPLIED`. En producción el Job procesaría solo los lotes nuevos.
+
+**4. Lo que no hice yo, y por qué:** el Job con clics (lo hice por código; vos aprendés más con clics), confirmar el correo de aviso (solo lo puede ver el dueño de la casilla) y el Git folder (necesita tu token de GitHub, que por seguridad nunca pasa por terceros).
 
 ---
 
@@ -3784,6 +3913,10 @@ En el trial de Azure Databricks podés agregar un flujo que, al hacer *push*, de
 | Un lote se procesa dos veces y duplica | Falta `clear_batch` en alguna tarea | Contá filas por `batch_id` | Que cada escritura limpie su lote antes |
 | Propuestas basura en la tabla real | Evaluaste sin `dry_run=True` | Mirá `ops_incident_proposals` | Borralas a mano y usá siempre `dry_run=True` en pruebas |
 | `NameError` de una función | No ejecutaste el `%run` que la define | El error nombra la función | Ejecutá el `%run` correspondiente |
+| Anda a mano pero falla en un Job | El Job serverless arranca con **otro entorno** (sin `openai`, `httpx` ni MLflow 3) | Compará `md.version(...)` en los dos | La instalación condicional de `00_config` |
+| Todo "SUCCESS" pero no midió nada | Errores atrapados en silencio (pasó con el juez) | Abrí las trazas en **Experiments**, no solo el resultado | Revisá que las métricas no estén vacías (`{}`) |
+| `429 ... QPS rate limit` | Demasiadas llamadas **por segundo** | El texto dice QPS, no cuota diaria | Pausas entre llamadas; pocas en paralelo |
+| Investigaciones de ~60 s sueltas | El cliente espera y reintenta solo tras un 429 | En la traza, una sola llamada tarda ~60 s | Normal en Free Edition; mirá la mediana |
 
 ## D3. Qué tenés que saber explicar (preparación de entrevista)
 
@@ -3795,18 +3928,24 @@ Respondé **con tus palabras**, sin leer. Al lado, las ideas que no pueden falta
 | 2 | ¿Por qué el agente propone y no ejecuta? ¿Qué nivel de autonomía elegiste? | Escalera L0–L3; elegí L1 con L2 acotado; un modelo puede equivocarse con seguridad; la aprobación es el freno y deja auditoría |
 | 3 | ¿Qué es tool calling y en qué difiere de que el modelo escriba código? | El modelo **pide** una función, no la ejecuta; yo ejecuto y devuelvo el resultado; solo puede lograr lo que mis funciones permiten |
 | 4 | ¿Cómo evitás que haga algo peligroso? | Barreras en código: `enum` y listas cerradas, SQL solo lectura con lista blanca de tablas, tope de pasos, `dry_run`, lista blanca de acciones, aprobación humana |
-| 5 | ¿Cómo sabés que funciona? | 28 casos con respuesta conocida, scorers de regla, tabla antes/después y comparación con baseline sin IA |
+| 5 | ¿Cómo sabés que funciona? | 28 casos con respuesta conocida, scorers de regla, tabla antes/después y comparación con baseline sin IA. **Tus números:** baseline 0,86/0,86; agente 1,00/0,89 → reforzado 1,00/0,93; en 12 lotes nunca vistos con ids neutros, 0,92 → 1,00 |
 | 6 | ¿Para qué un LLM si una regla acierta casi todo? | Honestidad: para fallas catalogadas la regla alcanza; el LLM aporta en causas no previstas, texto libre de errores y explicación; y lo medí con los lotes `missing_file` |
 | 7 | ¿Qué pasa si alucina? | Enum rechaza causas inventadas, evidencia obligatoria, humano revisa, el scorer de evidencia lo detecta, salida segura `unknown` + escalar |
 | 8 | ¿Por qué idempotencia? Dame un ejemplo | Sin ella, reintentar un lote duplica filas; `clear_batch` borra lo del lote antes de escribir |
 | 9 | ¿Por qué embeddings sin base vectorial? ¿Cuándo sí? | Son 9 documentos; con cientos o actualización constante usaría Vector Search |
 | 10 | ¿Qué cambiarías para producción real? | Usuario de solo lectura real, aprobaciones por Slack/Jira, CI/CD, monitoreo con scorers sobre trazas reales, casos sanos para falsos positivos, límites de costo |
 | 11 | ¿Por qué no usaste Genie? | Genie es excelente para consultas de negocio sobre tablas; yo necesitaba herramientas con límites, cola de aprobación, auditoría y evaluación de diagnósticos |
-| 12 | ¿Cuál fue el error más difícil y cómo lo resolviste? | Tené una historia **verdadera**: va a haber una |
+| 12 | ¿Cuál fue el error más difícil y cómo lo resolviste? | Tené una historia **verdadera**. Las de esta prueba (elegí una y contala con el método: síntoma → hipótesis → prueba → arreglo → verificación): **(a)** el agente podía leer las respuestas con 4 trucos de SQL; lo cerré validando el plan de Spark (14/14 bloqueados). **(b)** El juez de IA decía SUCCESS sin medir nada; lo encontré en las trazas. **(c)** El modelo ignoraba una regla del prompt; la hice cumplir en código y medí antes/después. **(d)** La compuerta se ejecutaba dos veces por reintentos automáticos |
+| 13 | ¿Por qué ese modelo? | Medí 7 de chat y 3 de embeddings. gpt-oss-20b acierta la causa igual que Llama 3.3 con menos tokens y ~7× más barato por token; su debilidad (no consultar runbooks) la compensé con una regla en código. qwen3 investigaba bien pero no "llamaba" la herramienta final |
+| 14 | ¿Cómo sabés que el agente no hace trampa? | Bloqueé el acceso a las respuestas (SQL por plan) y lo evalué con lotes de ids neutros que nunca vio: rindió igual |
 
 ## D4. Mejoras opcionales (solo cuando lo básico esté terminado)
 
-- **Casos sanos en la evaluación** para medir falsos positivos (que el agente no "encuentre" una falla donde no hay).
+- **Casos sanos en la evaluación** para medir falsos positivos (que el agente no "encuentre" una falla donde no hay). La Fase 3c ya prueba que el **pipeline** no da falsas alarmas en casos borde; falta medirlo para el **agente**.
+- **Buscar el runbook desde el código** y dárselo al modelo, en vez de obligarlo a buscarlo: debería costar menos tokens que el refuerzo actual (NO PROBADO).
+- **Validar que la acción coincida con el runbook** de la causa propuesta (otra regla dura en código; atacaría los 2 errores que quedaron).
+- **Varias causas por incidente** (el lote con dos fallas a la vez muestra el límite actual).
+- **Repetir cada evaluación 3 veces** y reportar el rango, para separar mejoras reales del azar del modelo.
 - **Databricks App con Streamlit** para aprobar con botones (en Free Edition se apaga cada 24 horas; sirve para grabar el video).
 - **Monitoreo en producción:** scorers de MLflow corriendo sobre una muestra de trazas reales.
 - **Vector Search** si los runbooks crecen a cientos.
@@ -3834,7 +3973,7 @@ andes-incident-agent/
 2. Diagrama de arquitectura.
 3. Cómo ejecutarlo (los pasos resumidos).
 4. **Resultados:** tabla baseline vs. agente, y segundos/tokens por incidente.
-5. **Problemas que encontré y cómo los resolví** (mínimo 3, reales).
+5. **Problemas que encontré y cómo los resolví** (mínimo 3, reales). Si seguiste esta guía, ya tenés candidatos con números: el agujero de SQL (Fase 5), el bug de la columna extra (3c), el juez silencioso (8), la regla ignorada y su refuerzo (8b), y la compuerta duplicada (10).
 6. Limitaciones conocidas y próximos pasos.
 7. Aviso de que los datos son sintéticos.
 
@@ -3844,17 +3983,18 @@ andes-incident-agent/
 
 ### Post de LinkedIn (estructura)
 
-1. **Gancho** con un número real: "Un incidente de datos que me llevaba una hora, ahora el agente lo investiga en X segundos y yo solo apruebo."
+1. **Gancho** con un número real: "Un incidente de datos que me llevaba una hora, ahora el agente lo investiga en X segundos y yo solo apruebo." Con los números de la prueba: *"Mi agente investiga un incidente de datos en ~7 segundos (mediana), por menos de 0,001 USD, y acierta la causa en 28 de 28 casos. Pero lo más interesante fue lo que salió mal."*
 2. **El problema** en dos líneas.
 3. **Qué hice** (3 viñetas con herramientas).
-4. **Lo que salió mal** (una anécdota real: lo vuelve humano).
-5. **Resultado medido**, incluyendo la comparación honesta con la línea base.
+4. **Lo que salió mal** (una anécdota real: lo vuelve humano). Ejemplos de esta prueba: *"mi evaluación decía SUCCESS y no había medido nada"* o *"el modelo ignoraba mi regla 27 de 28 veces; con 5 líneas de código pasó a cumplirla siempre"*.
+5. **Resultado medido**, incluyendo la comparación honesta con la línea base (0,86 sin IA vs 1,00 / 0,93 con el agente) **y lo que todavía falla** (2 de 28 acciones; el lote con dos fallas a la vez).
 6. **Enlace al repo** y una pregunta para abrir conversación.
 
 ### Checklist final
 
 - [ ] El pipeline corre de punta a punta y es idempotente.
 - [ ] Las 6 fallas y la de robustez se reproducen y quedan registradas.
+- [ ] El conjunto de robustez (3c) da 21 de 21.
 - [ ] El agente investiga y propone con evidencia.
 - [ ] Nada se ejecuta sin aprobación; la lista blanca está en código.
 - [ ] La evaluación corre; tenés la tabla baseline vs. agente y un antes/después.
@@ -3862,14 +4002,32 @@ andes-incident-agent/
 - [ ] Dashboard con costo, latencia y estado.
 - [ ] README con resultados reales y 3 problemas resueltos.
 - [ ] Video corto (1–2 minutos): falla → investigación → aprobación → resultado.
-- [ ] Podés responder las 12 preguntas de D3 sin leer.
+- [ ] La compuerta bloquea dentro del Job (probado con `GATE=1.01`) y no se reintenta sola.
+- [ ] Podés responder las 14 preguntas de D3 sin leer.
 
 ## D6. Costos y limpieza
+
+**Lo que consumió esta prueba completa** (Free Edition, sin costo real): ~1 millón de tokens de modelos en total (estimado sumando cada fase), casi todo en las Fases 8 a 10 (evaluaciones y Jobs). No apareció nunca un error de cuota diaria; sí el límite por segundo. Si querés gastar menos: usá `PASO = 4` en las evaluaciones y `COMPARAR_MODELOS = no`.
+
+**Qué queda creado en tu workspace al terminar** (para que sepas qué limpiar si querés empezar de cero): el esquema con sus tablas y el volumen `landing`, la carpeta de notebooks, los experimentos de MLflow (uno por notebook, con las trazas) y el Job `andes_incident_agent`. Antes de borrar algo, sacá las capturas que quieras para el README.
 
 - **Free Edition:** sin costo, con cuotas. No es para uso comercial y puede eliminarse si queda mucho tiempo inactiva.
 - **Trial de 14 días en Azure Databricks:** activalo **solo** cuando todo esté probado y tengas el guion de la demo. Los créditos cubren Databricks, **no necesariamente** la infraestructura de Azure.
 - **Control de gasto:** creá un presupuesto con alertas en *Cost Management* de Azure antes de empezar y, al terminar de grabar, **borrá el grupo de recursos** completo.
 - **Qué conservar como evidencia:** el repositorio, las capturas de la evaluación y el video. La infraestructura no hace falta dejarla encendida.
+
+---
+
+## D7. Cómo se probó esta guía (para curiosos)
+
+No hace falta para construir el proyecto, pero explica de dónde salen los "Resultado real".
+
+- Todo corrió en un workspace **Databricks Free Edition**, en **serverless**, el 17/12/2026. Cada notebook se subió y ejecutó como un Job de una sola vez con el SDK de Python (`workspace.import_` + `jobs.submit`), desde una sesión de Claude Code en la web.
+- Las salidas de cada celda se leyeron exportando la corrida. Las tablas de `display()` y `%sql` no vienen en esa exportación: por eso se verificaron con notebooks auxiliares que devuelven JSON, y por eso algunos resultados dicen "verificado con las mismas consultas".
+- En el repositorio quedaron: los notebooks ejecutados (`notebooks/`), las salidas reales (`docs/evidencia/`), el reporte de pruebas (`docs/REPORTE_DE_PRUEBAS.md`), la lista de cambios respecto de la v2 (`docs/CAMBIOS_RESPECTO_A_V2.md`) y el diario de decisiones (`docs/DIARIO_DE_DECISIONES.md`). **Todo lo importante de esos documentos ya está integrado en esta guía.**
+- **Un aprendizaje del acceso por API (solo si algún día automatizás desde afuera):**
+  - **Tokens personales:** la interfaz actual ya no deja generar un token sin *scopes*. Con uno sin los permisos necesarios, "¿quién soy?" responde bien, pero todo lo demás da `PermissionDenied ... does not have required scopes`. Se resolvió con un token `all-apis`. Lección: una prueba de humo tiene que tocar **cada servicio** que vas a usar.
+  - **La dirección del workspace:** si la copiás del navegador, puede terminar en `/?o=<número>`. El SDK la limpia solo; un cliente armado a mano da `404` en todo.
 
 ---
 
