@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+## Objetivo real (no perderlo de vista)
+
+El entregable es **una sola guía, `PASO_A_PASO.md`**, que Nahuel va a seguir paso a paso para construir el proyecto él mismo. Probar, medir y arreglar es el **medio**; la guía es el **fin**. La guía tiene que:
+1. Ser **verdadera**: todo "resultado esperado" sale de una corrida real (si no, `NO PROBADO` con el motivo).
+2. Enseñar el **por qué** de cada paso y de cada decisión (alternativas, por qué se eligió una), para aprender de verdad y poder defenderlo en entrevistas y en LinkedIn.
+3. Incluir los **errores reales**, cómo se investigaron paso a paso y cómo se resolvieron, en el lugar de la guía donde aparecen.
+4. Ser un **único archivo** autosuficiente: el material de `docs/DIARIO_DE_DECISIONES.md`, `CAMBIOS_RESPECTO_A_V2.md` y `REPORTE_DE_PRUEBAS.md` se integra dentro de cada fase.
+
 Rama de trabajo: `claude/clever-wozniak-rmfcaq` (asignada por la sesión web; equivale a `guia-probada`). La sesión anterior trabajó en `claude/cool-ptolemy-34du2e`; de ahí se trajeron `docs/` y `CLAUDE.md`.
 Catálogo/esquema de prueba: `workspace.andes_incident_test` (**creado** 2026-12-17; contiene la tabla de humo `_humo`, creada por mí).
 Carpeta del workspace: `/Workspace/Users/<TU_CORREO>/andes-incident-agent-test/` (**creada**; contiene el notebook `00_humo`).
