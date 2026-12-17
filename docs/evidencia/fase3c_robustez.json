@@ -1,0 +1,212 @@
+[
+ {
+  "caso": "sano_750_filas",
+  "batch_id": "R-20261210-00",
+  "esperado": "SUCCESS",
+  "real": "SUCCESS",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "sano_1500_filas",
+  "batch_id": "R-20261211-01",
+  "esperado": "SUCCESS",
+  "real": "SUCCESS",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "borde_dup_0.5%",
+  "batch_id": "R-20261212-02",
+  "esperado": "SUCCESS",
+  "real": "SUCCESS",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "borde_nulos_0.1%",
+  "batch_id": "R-20261213-03",
+  "esperado": "SUCCESS",
+  "real": "SUCCESS",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "borde_tipos_0.8%",
+  "batch_id": "R-20261214-04",
+  "esperado": "SUCCESS",
+  "real": "SUCCESS",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "borde_atraso_2d",
+  "batch_id": "R-20261215-05",
+  "esperado": "SUCCESS",
+  "real": "SUCCESS",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "borde_520_filas",
+  "batch_id": "R-20261216-06",
+  "esperado": "SUCCESS",
+  "real": "SUCCESS",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "dup_2%",
+  "batch_id": "R-20261217-07",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "dup_rate",
+  "checks_real": "dup_rate",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "dup_15%",
+  "batch_id": "R-20261218-08",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "dup_rate",
+  "checks_real": "dup_rate",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "nulos_0.5%",
+  "batch_id": "R-20261219-09",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "null_key_rate",
+  "checks_real": "null_key_rate",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "nulos_5%",
+  "batch_id": "R-20261220-10",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "null_key_rate",
+  "checks_real": "null_key_rate",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "tipos_2%",
+  "batch_id": "R-20261221-11",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "bad_type_rate",
+  "checks_real": "bad_type_rate",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "tipos_25%",
+  "batch_id": "R-20261222-12",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "bad_type_rate",
+  "checks_real": "bad_type_rate",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "atraso_3d",
+  "batch_id": "R-20261223-13",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "max_lag_days",
+  "checks_real": "max_lag_days",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "atraso_10d",
+  "batch_id": "R-20261224-14",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "max_lag_days",
+  "checks_real": "max_lag_days",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "volumen_450",
+  "batch_id": "R-20261225-15",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "min_rows",
+  "checks_real": "min_rows",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "volumen_100",
+  "batch_id": "R-20261226-16",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "min_rows",
+  "checks_real": "min_rows",
+  "veredicto": "OK",
+  "errores": ""
+ },
+ {
+  "caso": "esquema_falta_store",
+  "batch_id": "R-20261227-17",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": "ingest_bronze: SchemaError: Columnas faltantes: ['store_id']. Columnas recibidas: ['order_id', 'order_date', 'customer_id', 'amount']"
+ },
+ {
+  "caso": "esquema_renombra_id",
+  "batch_id": "R-20261228-18",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "OK",
+  "errores": "ingest_bronze: SchemaError: Columnas faltantes: ['order_id']. Columnas recibidas: ['id_pedido', 'store_id', 'order_date', 'customer_id', 'amount']"
+ },
+ {
+  "caso": "columna_extra",
+  "batch_id": "R-20261229-19",
+  "esperado": "SUCCESS",
+  "real": "FAILED",
+  "checks_esp": "",
+  "checks_real": "",
+  "veredicto": "DIFERENTE",
+  "errores": "ingest_bronze: AnalysisException: [DELTA_METADATA_MISMATCH] A metadata mismatch was detected when writing to the Delta table.\n- A schema mismatch detected"
+ },
+ {
+  "caso": "combo_dup5_nulos2",
+  "batch_id": "R-20261230-20",
+  "esperado": "FAILED",
+  "real": "FAILED",
+  "checks_esp": "dup_rate,null_key_rate",
+  "checks_real": "dup_rate,null_key_rate",
+  "veredicto": "OK",
+  "errores": ""
+ }
+]

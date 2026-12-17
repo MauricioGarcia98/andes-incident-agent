@@ -111,3 +111,11 @@ SchemaError: Columnas faltantes: ['amount']. Columnas recibidas: ['order_id', 's
 Idempotencia: `{"antes": {"bronze_orders": 3080, "silver_orders": 1000, "silver_quarantine": 30, "gold_daily_sales": 8, "ops_pipeline_runs": 12, "ops_dq_results": 15}, "despues": {...idéntico...}, "iguales": true}`.
 
 **Consumo:** 0 tokens LLM. **Tiempo:** 598 s la corrida completa; 114 s la prueba de idempotencia.
+
+## Extra — Conjunto de robustez (`03c_robustez`) — PROBADO, 1 bug hallado
+
+21 lotes `R-` con ids neutros, intensidades distintas a la guía y casos en el borde. **20/21** como se esperaba. El caso con una columna extra falla con `DELTA_METADATA_MISMATCH` en vez de un `SchemaError` legible. Ver tabla en `docs/ESTADO.md` y `docs/evidencia/fase3c_robustez.json`. Tiempo: 506 s. Consumo: 0 tokens LLM.
+
+## Fase 4 — Runbooks — PROBADO
+
+`04_runbooks` sin cambios: `SUCCESS` en 42 s. Verificación: `{"filas": 9, "ids": ["RB-01", ..., "RB-09"], "acciones_fuera_de_lista": [], "vacios": []}`. Consumo: 0 tokens LLM.

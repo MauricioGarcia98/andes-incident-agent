@@ -27,7 +27,8 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | 1 | PROBADO CON CAMBIOS | 2026-12-17 | 0 tokens LLM; 4 jobs serverless (33–72 s) | `01_setup_tables` `SUCCESS` (42 s), idempotente. 5 tablas `ops_*` + volumen `landing` verificados por SDK. `00_config`: esquema `andes_incident_test`, modelos de la Fase 0 e instalación **condicional** de `openai`+`httpx` con reinicio (ver detalle). |
 | 2 | PROBADO | 2026-12-17 | 0 tokens LLM; 2 corridas de 41–52 s + 2 verificaciones de 26 s | Sin cambios al notebook. 30 lotes (6 sanos + 4 por cada una de las 6 fallas), `ops_scenarios` con 30 filas. Fallas medidas = catálogo de la guía. Reproducible: 2ª corrida → mismos md5 en los 30 CSV y la tabla sigue en 30 filas. |
 | 3 | PROBADO | 2026-12-17 | 0 tokens LLM; `03b_run_all` 598 s (~20 s por lote) + verificaciones | Sin cambios a `03_pipeline`/`03b_run_all`. `SUCCESS: 6 \| FAILED: 24`; los 30 lotes coinciden 1 a 1 con lo que promete la guía (estado por tarea y control en FAIL). Idempotencia verificada re-corriendo 4 lotes: conteos idénticos. |
-| 4 | PENDIENTE | | | |
+| 3c (robustez, extra) | PROBADO — 1 bug hallado | 2026-12-17 | 0 tokens LLM; 506 s | Notebook nuevo `03c_robustez`: 21 lotes `R-` con ids neutros. 20/21 como se esperaba. **Bug:** columna extra → `DELTA_METADATA_MISMATCH` en `ingest_bronze` (no `SchemaError`). Decisión pendiente de Nahuel. Filas `R-` limpiadas; quedan CSV + `ops_scenarios_robustez` (21) para la Fase 8. |
+| 4 | PROBADO | 2026-12-17 | 0 tokens LLM; 42 s | Sin cambios. `ops_runbooks` = 9 filas, sin campos vacíos, todas las `safe_action` en la lista cerrada de 4. |
 | 5 | PENDIENTE | | | |
 | 6 | PENDIENTE | | | |
 | 7 | PENDIENTE | | | |
@@ -156,3 +157,23 @@ Nota: `display()` en un job no deja la tabla en la exportación de la corrida; p
 
 1. **El `batch_id` delata la respuesta.** Los ids terminan en `-dup`, `-nul`, `-bad`, `-lat`, `-vol`, `-sch`, `-ok`. El agente recibe el `batch_id`, así que un modelo podría "acertar" leyendo el sufijo sin investigar. La evaluación de la Fase 8 quedaría inflada. Propuesta: evaluar también con ids neutros.
 2. **Cambiar solo la semilla prueba poco**: las tasas de falla son fijas (8 %, 3 %, 10 %, 40 filas, −5 días). Propuesta: un conjunto de robustez `R-...` con intensidades variables, casos en el borde de los umbrales (que **no** deben frenar el lote) e ids neutros, reutilizable como datos "nunca vistos" en la Fase 8. **Pendiente de OK de Nahuel.**
+
+## Conjunto de robustez (`notebooks/03c_robustez.py`) — 2026-12-17
+
+Pedido por Nahuel: comprobar que el pipeline no está "hecho a medida" de los 30 lotes de la guía.
+Diseño: generador con **intensidad variable**, casos **en el borde** de los umbrales (no deben frenarse), ids **neutros** `R-AAAAMMDD-NN` (no delatan la falla), respuestas en `ops_scenarios_robustez` (tabla propia). Al final borra las filas `R-` de las tablas del pipeline para no mezclarlas con los 30 lotes (el agente investiga todo lote fallido).
+
+| Grupo | Casos | Resultado |
+|---|---|---|
+| Sanos de otro tamaño | 750 y 1500 filas | SUCCESS (OK) |
+| Borde (no deben frenarse) | dup 0,5 %, nulos 0,1 % (= umbral), tipos 0,8 %, atraso 2 días (= umbral), 520 filas | 5/5 SUCCESS (OK) |
+| Fallas con otra intensidad | dup 2 % y 15 %, nulos 0,5 % y 5 %, tipos 2 % y 25 %, atraso 3 y 10 días, 450 y 100 filas | 10/10 FAILED con el control correcto (OK) |
+| Esquema distinto al de la guía | falta `store_id`; `order_id` renombrado a `id_pedido` | 2/2 `SchemaError` con mensaje claro (OK) |
+| Dos fallas juntas | dup 5 % + nulos 2 % | FAILED con `dup_rate` y `null_key_rate` (OK) |
+| **Columna extra** (`channel`) | todas las esperadas + 1 | **FAILED** en `ingest_bronze`: `AnalysisException: [DELTA_METADATA_MISMATCH] ... A schema mismatch detected` (**DIFERENTE**) |
+
+Resultado: **20/21**. Detalle: `docs/evidencia/fase3c_robustez.json`. Limpieza verificada (`tools/verificacion/v03c_limpieza.py`): 0 filas `R-` en las 6 tablas; lotes `B-` intactos (bronze 22.480, silver 6.000, cuarentena 520, gold 48, runs 90, dq 130).
+
+**Bug en `03_pipeline.ingest_bronze`:** el control de esquema solo detecta columnas **faltantes**. Una columna **sobrante** pasa el control y rompe el `append` a Delta con un error técnico genérico, que el agente vería como `AnalysisException` y no como un cambio de esquema. Pendiente: decidir con Nahuel cómo corregirlo.
+
+Pendiente para la Fase 8: definir causa/acción esperadas del caso combinado (hoy `NULL`).
