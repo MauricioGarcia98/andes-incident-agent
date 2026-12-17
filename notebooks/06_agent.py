@@ -34,7 +34,8 @@ def _text(content):
 # COMMAND ----------
 
 @mlflow.trace
-def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model: str = None) -> dict:
+def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model: str = None,
+                exigir_runbook: bool = True) -> dict:
     model = model or MODEL
     funcs = {
         "get_run_history": tool_get_run_history,
@@ -84,7 +85,12 @@ def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model:
             tools_called.append(name)
             try:
                 args = json.loads(call.function.arguments or "{}")
-                result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
+                if name == "propose_fix" and exigir_runbook and "search_runbooks" not in tools_called:
+                    # Refuerzo (Fase 8): la regla 3 del prompt no alcanzó; la hacemos cumplir desde el código.
+                    result = {"error": "Todavía no consultaste search_runbooks. Buscá el runbook de la falla "
+                                       "que encontraste y después volvé a llamar a propose_fix."}
+                else:
+                    result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
             except Exception as e:          # el error vuelve al modelo para que se corrija
                 result = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
             if name == "propose_fix" and isinstance(result, dict) and "proposal_id" in result:

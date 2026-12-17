@@ -230,4 +230,23 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 
 ---
 
-*(Continúa en la Fase 8b: evaluación con ids neutros, refuerzo del uso de runbooks y nueva medición.)*
+### D21. ¿Hacía trampa con el nombre del lote?
+
+- **La duda:** los lotes se llaman `B-20261114-lat`. Un modelo podría "acertar" leyendo `lat` sin investigar nada.
+- **Cómo lo probé:** usé los 21 lotes de robustez, con ids neutros (`R-20261223-13`) y semillas distintas. Corrí el pipeline sobre los 13 que fallan y evalué los 12 que tienen una respuesta única.
+- **Resultado:** sin refuerzo, causa 1,00 y acción 0,917, igual o mejor que con los ids `B-`. **El nombre no estaba inflando la nota.** El agente lee la evidencia de verdad.
+- **Para contar:** "antes de creerle al 100 %, me pregunté si el agente hacía trampa. Lo probé con datos que no delatan la respuesta y no la hacía".
+
+### D22. El refuerzo: una regla en el código, no en el prompt
+
+- **El problema (medido):** el prompt dice "consultá search_runbooks antes de proponer" y gpt-oss lo cumple ~1 de cada 12 veces. Sin runbook, elige la acción de `late_data` "a ojo" y se equivoca.
+- **Opciones:**
+  - (a) Escribir la regla más fuerte en el prompt: barato, pero es pedirle por favor otra vez.
+  - (b) **Hacerla cumplir desde el código**: si llama a `propose_fix` sin haber consultado runbooks, la herramienta no se ejecuta y le devuelve "todavía no consultaste search_runbooks".
+  - (c) Cambiar a Llama 3.3, que obedece la regla (10/10) pero cuesta ~2,7× tokens.
+  - (d) Buscar el runbook automáticamente desde el código y dárselo al modelo (no probado).
+- **Decisión:** (b). Es determinista (no depende del humor del modelo), son 5 líneas y se puede apagar (`exigir_runbook=False`) para medir el antes y el después con el mismo código.
+- **Resultado (12 lotes neutros):** acción 0,917 → **1,00**; uso de runbooks 0,083 → **1,00**; tokens 3,5 mil → 7,8 mil (×2,2). El modelo aprende en la misma conversación: propone, lo frenan, busca, propone bien.
+- **El costo honesto:** duplica tokens porque hay una ronda extra. Queda pendiente probar (d), que debería costar menos.
+- **Lo que no arregla:** el lote con **dos** fallas a la vez. Propone una sola causa (a veces duplicados, a veces nulos) y no escala. `propose_fix` admite una causa por diseño; eso es una mejora para otra versión.
+- **Para contar:** "las reglas importantes no se piden en el prompt: se hacen cumplir en el código. Con 5 líneas, el agente pasó de 92 % a 100 % de acciones correctas en lotes que nunca había visto".

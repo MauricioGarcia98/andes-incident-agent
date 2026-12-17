@@ -41,6 +41,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | 6 | PROBADO CON CAMBIOS | 2026-12-17 | ~80 mil tokens de chat (11 investigaciones + 1 de medición); `06b` 506 s | Agente funciona con modelo real. Comparación (3 lotes c/u): `gpt-oss-20b` 3/3 (3,4–6,7 mil tokens), `llama-3-3-70b` 3/3 (~8,7 mil), `qwen3-next-80b` 0/3 (escribe `propose_fix` como texto). ~60 s extra en 6/11 investigaciones, probable espera por 429. Cambios: MLflow 3 en `00_config`, `CANDIDATOS` completados. Elección de `MODEL`: pendiente de Nahuel. |
 | 7 | PROBADO CON CAMBIOS | 2026-12-17 | ~44 mil tokens (12 investigaciones con gpt-oss-20b) | `MODEL = databricks-gpt-oss-20b` (decisión de Nahuel). `07a`: 12 propuestas reales; causa 12/12, acción 10/12 (falla `late_data`). Aprobaciones reproducen la guía: 1000 / 970+30 / 900+100; reenvío → ACKNOWLEDGED; rechazo → nada ejecutado; idempotente. `review()` ahora avisa si no cambió nada. |
 | 8 | PROBADO CON CAMBIOS | 2026-12-17 | ~250 mil tokens de chat (28 + 10 + 10 + 7 investigaciones, + prueba del juez); `08_eval` 1.386 s (23 min) | **Diseño original, sin reforzar.** Baseline sin IA: causa 0,857 / acción 0,857 (falla los 4 `missing_file`). Agente gpt-oss-20b (28): causa **1,00** / acción **0,893** → **GATE OK**. Los 3 errores son `late_data` (acción). Candidatos (10): gpt-oss 1,00/0,70; Llama 3.3 1,00/**1,00** (usó `search_runbooks` 10/10; gpt-oss 1/28). Juez `Guidelines` falló en silencio (`databricks.agents` no instalado) → arreglado con `model="databricks:/databricks-gpt-oss-20b"`, probado en 3 casos. |
+| 8b (ids neutros + refuerzo, extra) | PROBADO | 2026-12-17 | ~170 mil tokens (26 investigaciones evaluadas + 4 del caso combinado); 1.125 s | 12 lotes `R-` con ids neutros. **Sin refuerzo**: causa 1,00 / acción 0,917 / usó runbooks 0,083 (~3,5 mil tokens). **Con refuerzo** (`propose_fix` se rechaza si no se consultó `search_runbooks`): causa 1,00 / acción **1,00** / runbooks **1,00** (~7,8 mil tokens, ×2,2). El sufijo del id no inflaba la nota. |
 | 9 | PENDIENTE | | | |
 | 10 | PENDIENTE | | | |
 
@@ -255,3 +256,21 @@ Pruebas: `03c_robustez` → 21/21 (`columna_extra` → `SUCCESS` con el aviso); 
 - Tokens/tiempos medidos: gpt-oss 3.487 tokens promedio (1.997–5.279), 36 s promedio, 13 de 28 con >60 s (esperas por límite de pedidos); Llama 8.764 (8.340–9.668), 35 s.
 - **Juez `Guidelines`**: métricas `{}` con el notebook en `SUCCESS`. Las trazas muestran `SCORER_ERROR: No module named 'databricks.agents'`. Arreglo (1 intento): `Guidelines(..., model="databricks:/databricks-gpt-oss-20b")` → 3/3 evaluados (`evidence_quality/mean = 1.0`, con justificación). Probado con `tools/verificacion/v08_juez_fix.py`; el `08_eval.py` completo **no** se re-corrió con el arreglo. Observación: el juez dio "yes" a un caso `late_data` con acción equivocada: mide calidad de la evidencia, no si la acción es correcta.
 - Siguiente (pedido por Nahuel): evaluar en lotes `R-` (ids neutros) y luego reforzar el uso de runbooks y volver a medir.
+
+## Fase 8b — detalle (2026-12-17)
+
+- Notebook nuevo `notebooks/08b_eval_neutral.py`. Corre `run_pipeline` sobre los 13 lotes `R-` que deben fallar (los 13 `FAILED`, como en 03c). Evalúa 12 con nota (el caso combinado aparte, sin nota), primero con `exigir_runbook=False` y después con `True`. Evidencia: `docs/evidencia/fase8b_eval_neutral.json` y `fase8b_08b_salida.txt`.
+- **Refuerzo** en `06_agent.investigate` (parámetro `exigir_runbook=True` por defecto): si el modelo llama a `propose_fix` sin haber llamado antes a `search_runbooks`, la herramienta no se ejecuta y vuelve un error que le pide consultar el runbook. Patrón observado con el refuerzo: `propose_fix` → rechazo → `search_runbooks` → `propose_fix` (en 11 de 12; en 1 caso ya lo consultó solo).
+
+| | Causa | Acción | Usó runbooks | Tokens promedio |
+|---|---|---|---|---|
+| Sin refuerzo (12) | 1,000 | 0,917 | 0,083 | 3.498 |
+| Con refuerzo (12) | 1,000 | **1,000** | **1,000** | 7.836 |
+
+- Único error sin refuerzo: `atraso_3d` → `REQUEST_SOURCE_RESEND` (esperado `ESCALATE_TO_HUMAN`). Con refuerzo, bien.
+- **Ids neutros:** los resultados sin refuerzo (1,00 / 0,917) son iguales o mejores que con ids `B-` (1,00 / 0,893). El sufijo `-dup`/`-lat` no estaba inflando la nota.
+- **Caso combinado** (duplicados 5 % + nulos 2 %): sin refuerzo → `duplicates` / `QUARANTINE_BAD_ROWS` (causa y acción no se corresponden); con refuerzo → `null_keys` / `QUARANTINE_BAD_ROWS`. En las dos la evidencia menciona **las dos** fallas. Límite del diseño: `propose_fix` admite una sola causa; ninguno escaló a un humano.
+- **Costo del refuerzo:** ×2,2 tokens (la ronda extra de rechazo + búsqueda). Un caso llegó a 17,2 mil. Alternativa más barata, **NO PROBADA**: buscar el runbook automáticamente desde el código después de `get_dq_results` y pasárselo al modelo (recuperación fija en vez de "que el modelo decida").
+- **Rarezas observadas:** (1) en una investigación gpt-oss pidió la herramienta `propose_fix<|channel|>commentary` (se filtró un marcador interno de su formato). El agente respondió "Herramienta desconocida" y el modelo se corrigió solo en el siguiente paso. (2) `mlflow.genai.evaluate` corre **una vez de más el primer caso** para validar ("Testing model prediction with the first sample"): el store tiene 13 salidas para 12 casos. Las notas no cambian; los promedios de tokens incluyen esa corrida extra.
+- Tiempos: 13 de 26 investigaciones con >60 s (esperas por límite de pedidos, igual que antes).
+- Pendiente: re-correr `08_eval` completo con el agente reforzado (ahora `exigir_runbook=True` por defecto) para que la guía tenga números del notebook final. Estimado **~450 mil tokens** (28 + 10 + 10 + 7 investigaciones a ~7,8 mil c/u para gpt-oss y ~8,8 mil para Llama, más el juez).

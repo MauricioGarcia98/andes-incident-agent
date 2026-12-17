@@ -209,3 +209,18 @@ juez Guidelines: {}   <- falla silenciosa (ver abajo)
 **Juez:** `SCORER_ERROR: No module named 'databricks.agents'` en las 7 trazas. Con `model="databricks:/databricks-gpt-oss-20b"`: `{'evidence_quality/mean': 1.0}` en 3 casos (prueba aparte).
 
 **Consumo:** ~250 mil tokens de chat en total. Sin 429 de cuota diaria.
+
+## Fase 8b — Ids neutros y refuerzo — PROBADO
+
+**Salida real (`08b_eval_neutral`, 1.125 s):**
+
+```
+SIN refuerzo: {'root_cause_correct': 1.0, 'action_correct': 0.917, 'used_runbooks': 0.083, 'avg_tokens': 3498}
+CON refuerzo: {'root_cause_correct': 1.0, 'action_correct': 1.0,   'used_runbooks': 1.0,   'avg_tokens': 7836}
+FALLA sin atraso_3d late_data/ESCALATE_TO_HUMAN -> late_data/REQUEST_SOURCE_RESEND | get_run_history,get_dq_results,propose_fix
+OK    con atraso_3d late_data/ESCALATE_TO_HUMAN -> late_data/ESCALATE_TO_HUMAN | get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix
+R-20261230-20 exigir_runbook = False -> duplicates QUARANTINE_BAD_ROWS
+R-20261230-20 exigir_runbook = True  -> null_keys QUARANTINE_BAD_ROWS
+```
+
+**Consumo:** ~170 mil tokens. Sin 429 de cuota diaria.
