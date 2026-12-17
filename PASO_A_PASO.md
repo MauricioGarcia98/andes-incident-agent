@@ -2716,6 +2716,8 @@ Total: **6 celdas**. El código completo está en el Anexo.
 
 ## Fase 7 — Aprobación humana y ejecución segura
 
+**Estado: `PROBADO CON CAMBIOS`** — las aprobaciones dan exactamente los números esperados. Cambio: `review()` ahora avisa si el id no existe o ya estaba decidido.
+
 **Objetivo:** que **nada** se ejecute sin que una persona lo apruebe, y que lo ejecutable sea una **lista blanca** pequeña.
 
 **Por qué:** separar *proponer* de *ejecutar* es el patrón central de seguridad en agentes. Además queda un **registro auditable**: quién aprobó qué y cuándo.
@@ -2775,7 +2777,7 @@ for row in pendientes[:LIMITE]:
 - `pendientes[:LIMITE]`: **corta la lista** a los primeros 6 (`[:6]` = "hasta el sexto elemento").
 - `investigate(row.batch_id)` **sin `dry_run`**: esta vez **sí escribe** la propuesta en `ops_incident_proposals` y la auditoría en `ops_agent_audit`.
 
-**Debe pasar:** `24 lotes fallados sin propuesta` (o 28 si ya agregaste los de robustez de la Fase 8) y 6 líneas con causa, acción y `PROPOSED`. Como los lotes están ordenados por identificador, los 6 primeros son **uno de cada tipo de falla**.
+**Debe pasar:** `24 lotes fallados sin propuesta` (o 28 si ya agregaste los de robustez de la Fase 8; si corriste `08b`, sus lotes `R-` se limpian al final y no cuentan) y 6 líneas con causa, acción y `PROPOSED`. Como los lotes están ordenados por identificador, los 6 primeros son **uno de cada tipo de falla**.
 
 ### Estructura del notebook `07a_investigate_pending`
 
@@ -2819,11 +2821,16 @@ ORDER BY batch_id
 ```python
 def review(proposal_id, decision, reviewer, comment=""):
     assert decision in ("APPROVED", "REJECTED"), "decision debe ser APPROVED o REJECTED"
-    spark.sql(
+    res = spark.sql(
         "UPDATE ops_incident_proposals "
         "SET status = :d, reviewed_by = :r, reviewed_at = current_timestamp(), review_comment = :c "
         "WHERE proposal_id = :p AND status = 'PENDING_APPROVAL'",
-        {"d": decision, "r": reviewer, "c": comment, "p": proposal_id})
+        {"d": decision, "r": reviewer, "c": comment, "p": proposal_id}).first()
+    n = res["num_affected_rows"]
+    if n == 0:
+        print(f"No se cambió nada: {proposal_id} no existe o ya no está PENDING_APPROVAL.")
+    else:
+        print(f"{proposal_id} -> {decision}")
 
 
 SAFE_ACTIONS = {"QUARANTINE_BAD_ROWS", "DEDUPLICATE_BATCH"}      # lista blanca de acciones ejecutables
@@ -2853,6 +2860,7 @@ def apply_approved():
 - `assert decision in (...)`: si escribís cualquier otra palabra, falla con ese mensaje (evita estados raros).
 - El `UPDATE` cambia el estado, registra **quién** (`reviewer`) y **cuándo** (`current_timestamp()`), y guarda tu comentario.
 - `AND status = 'PENDING_APPROVAL'`: **solo se puede decidir sobre lo pendiente**. Si ejecutás `review` dos veces con el mismo id, la segunda no cambia nada (no se puede "re-aprobar" algo ya cerrado).
+- 🔧 `.first()` y `res["num_affected_rows"]`: en Databricks, un `UPDATE` devuelve una fila que dice **cuántas filas cambió**. Si es 0, el id no existe (lo pegaste mal) o ya no estaba pendiente, y ahora te lo avisa con `No se cambió nada: ...`. En la guía original no avisaba nada, y era fácil creer que habías aprobado algo que no se aprobó.
 - Los comentarios libres van como **parámetro** (`:c`), no pegados en el texto del SQL: un apóstrofe en tu comentario no rompe la consulta.
 
 **`apply_approved`**
@@ -2868,7 +2876,9 @@ def apply_approved():
 review("PEGÁ_ACÁ_UN_proposal_id", "APPROVED", "tu.nombre", "Verifiqué dup_rate y los duplicados en bronze")
 ```
 
-**Cómo se usa:** copiá un `proposal_id` de la tabla de la celda 3 (por ejemplo, el del lote `...-dup`), pegalo entre las comillas y ejecutá. Para **rechazar**, cambiá `"APPROVED"` por `"REJECTED"` y explicá el motivo en el comentario. **Practicá las dos decisiones**: aprobá 3 o 4 propuestas y rechazá 1 (por ejemplo, la de `late_data` si querés mantener los datos fuera hasta consultar a negocio).
+**De dónde sale el `proposal_id`:** es un código de 8 caracteres (por ejemplo `da1de127`) que genera `propose_fix`. Lo ves en la primera columna de la tabla de la celda 3: buscá la fila del lote que querés decidir y copiá ese valor. **Tus ids van a ser otros**: se generan al azar en cada propuesta.
+
+**Cómo se usa:** copiá un `proposal_id` de la tabla de la celda 3 (por ejemplo, el del lote `...-dup`), pegalo entre las comillas y ejecutá. Tiene que imprimir `<id> -> APPROVED`. Si imprime `No se cambió nada`, revisá el id. Para **rechazar**, cambiá `"APPROVED"` por `"REJECTED"` y explicá el motivo en el comentario. **Practicá las dos decisiones**: aprobá 3 o 4 propuestas y rechazá 1 (por ejemplo, la de `late_data` si querés mantener los datos fuera hasta consultar a negocio).
 
 #### Celda 6 — Ejecutar lo aprobado
 
@@ -2889,6 +2899,18 @@ ORDER BY capa, batch_id
 ```
 
 **Qué mirar:** el lote de duplicados aprobado aparece en `silver` con **1000 filas** (se eliminaron las 80 repetidas). El de claves nulas aparece con **970 filas** en `silver` y **30 en cuarentena**. Los lotes que **no** aprobaste **no aparecen en Silver**: el sistema no cargó nada que una persona no hubiera aceptado.
+
+**Resultado real** (propuestas reales de `gpt-oss-20b`; aprobé 4 y rechacé 1):
+
+| Propuesta | Decisión | Estado final | Silver / cuarentena / Gold |
+|---|---|---|---|
+| `B-20261112-dup` → `DEDUPLICATE_BATCH` | APPROVED | `APPLIED` | 1000 / 0 / 8 |
+| `B-20261113-nul` → `QUARANTINE_BAD_ROWS` | APPROVED | `APPLIED` | 970 / 30 / 8 |
+| `B-20261116-bad` → `QUARANTINE_BAD_ROWS` | APPROVED | `APPLIED` | 900 / 100 / 8 |
+| `B-20261111-sch` → `REQUEST_SOURCE_RESEND` | APPROVED | `ACKNOWLEDGED` | 0 / 0 / 0 (no se toca nada) |
+| `B-20261114-lat` → `QUARANTINE_BAD_ROWS` (**incorrecta**: debía escalar) | REJECTED | `REJECTED` | 0 / 0 / 0 (no se ejecutó) |
+
+Re-aprobar una propuesta ya `APPLIED`, aprobar un id inexistente y volver a ejecutar `apply_approved()` no cambiaron ningún conteo: es **idempotente**.
 
 ### Estructura del notebook `07b_review_and_apply`
 
@@ -2916,9 +2938,21 @@ Total: **7 celdas**. El código completo está en el Anexo.
 
 **Qué aprendiste:** HITL real (no decorativo), lista blanca, auditoría, y que se aprueba la **acción** (código tuyo), no el texto que escribió un modelo.
 
+### 🧪 Qué pasó cuando lo probé
+
+**El agente se equivocó y la persona lo frenó.** `07a` hizo 12 investigaciones reales con `gpt-oss-20b`: causa raíz **12/12**, acción **10/12**. Los dos errores fueron en `late_data`: una vez propuso cuarentena y otra reenvío, cuando lo correcto es escalar a una persona (el runbook RB-04 dice: "no cargar automáticamente; puede pisar reportes ya enviados"). En la tabla de arriba, la propuesta equivocada se **rechazó** y no se ejecutó nada. Esto es exactamente para lo que existe la aprobación humana.
+
+**¿Por qué se equivocaba?** El agente llamó a `search_runbooks` en **1 de 12** investigaciones, aunque la regla 3 del prompt se lo pide. Sin leer RB-04, eligió una acción "razonable" pero equivocada. Se decidió **no arreglarlo todavía**: primero medirlo bien en la Fase 8 (con números reales del diseño original) y después reforzar y medir la mejora (Fase 8b).
+
+**Una corrida que no lancé.** `07a` se ejecutó dos veces seguidas por un reintento automático de la herramienta con la que trabajaba. No hubo daño: la segunda corrida dijo `18 lotes fallados sin propuesta` y salteó los 6 ya investigados. **El diseño idempotente (investigar solo lo que no tiene propuesta) protegió el sistema de un error operativo real.**
+
+**Tokens:** 3,1–5,0 mil por investigación. **Tiempo:** `07a` 103 s; aprobaciones y verificación 156 s.
+
 ---
 
 ## Fase 8 — Evaluación (lo que te diferencia)
+
+**Estado: `PROBADO CON CAMBIOS`** — corrida completa real: `SUCCESS` en 1.386 s (23 min), ~250 mil tokens. Cambios: el juez de IA necesitaba que se le indique el modelo (fallaba **en silencio**), se completaron los candidatos y se agregaron 3 parámetros para poder usar este notebook dentro del Job de la Fase 10.
 
 **Objetivo:** medir con números qué tan bien funciona el agente **y compararlo con una alternativa sin IA**.
 
@@ -2964,6 +2998,37 @@ Si el agente **no** supera a la línea base, **no lo escondas**: reportalo y exp
 %run ./06_agent
 ```
 
+#### Celda 4b — Parámetros (nueva)
+
+🔧 **Cambio respecto de la guía original:** esta celda no existía. Hace falta para la Fase 10 (Job), pero a mano no cambia nada: los valores por defecto hacen lo mismo que la guía original.
+
+```python
+# Parámetros (widgets). Al correr a mano se usan los valores por defecto. En el Job (Fase 10) se pasan
+# como "Job parameters": así probás la compuerta con GATE=1.01 sin editar el notebook.
+dbutils.widgets.text("GATE", "0.80")              # umbral mínimo de aciertos
+dbutils.widgets.text("PASO", "1")                 # 1 = los 28 casos; 4 = uno de cada 4 (ahorra cuota)
+dbutils.widgets.text("COMPARAR_MODELOS", "si")    # "no" = termina después de la compuerta
+GATE = float(dbutils.widgets.get("GATE"))
+PASO = int(dbutils.widgets.get("PASO"))
+COMPARAR_MODELOS = dbutils.widgets.get("COMPARAR_MODELOS").strip().lower()
+print(f"GATE={GATE} | PASO={PASO} | COMPARAR_MODELOS={COMPARAR_MODELOS}")
+```
+
+**Qué hace:** crea tres **widgets** (cajitas de texto arriba del notebook) y lee su valor.
+
+**Cómo leerlo**
+
+- `dbutils.widgets.text("GATE", "0.80")`: crea una cajita llamada `GATE` con el valor por defecto `"0.80"`. Los widgets siempre son **texto**.
+- `float(...)` / `int(...)`: convierten ese texto en número (decimal o entero).
+- `GATE`: el umbral mínimo de la compuerta (celda 14).
+- `PASO`: `1` evalúa los 28 casos; `4` evalúa uno de cada cuatro (7 casos). Sirve para pruebas baratas.
+- `COMPARAR_MODELOS`: `"si"` corre todo; `"no"` termina apenas pasa la compuerta (celda 14b), sin la comparación de modelos ni el juez.
+- `.strip().lower()`: saca espacios y pasa a minúsculas, así `" No "` también funciona.
+
+**Por qué widgets:** cuando este notebook corre dentro de un **Job** (Fase 10), los "parámetros del Job" llenan estas cajitas. Así probás la compuerta con `GATE=1.01` **sin editar el notebook**, y no corrés el riesgo de olvidarte de volver a ponerlo en 0.80.
+
+**Resultado real:** `GATE=0.8 | PASO=1 | COMPARAR_MODELOS=si`.
+
 #### Celda 5 — Crear los 4 lotes de robustez (el archivo nunca llega)
 
 ```python
@@ -2988,6 +3053,8 @@ for bid, fault, cause, action in MIS:
 
 **Debe pasar:** 4 líneas `... FAILED`. Mirá un caso con `SELECT * FROM ops_pipeline_runs WHERE batch_id LIKE '%-mis'`: el `error_message` contiene algo como "Path does not exist" o "PATH_NOT_FOUND" (el texto exacto depende de la versión).
 
+**Resultado real:** `B-20261201-mis FAILED` (y los otros 3). El mensaje real: `[PATH_NOT_FOUND] Path does not exist: dbfs:/.../orders.csv. SQLSTATE: 42K03`.
+
 #### Celda 6 — Armar los casos de evaluación
 
 ```python
@@ -2997,13 +3064,17 @@ rows = spark.sql("""
 
 eval_data = [{"inputs": {"batch_id": r.batch_id},
               "expectations": {"root_cause": r.expected_root_cause, "action": r.expected_action}}
-             for r in rows]
+             for r in rows][::PASO]
 print(len(eval_data), "casos de evaluación")
 ```
 
 **Qué hace:** convierte las filas de `ops_scenarios` en el formato que pide MLflow: cada caso tiene `inputs` (lo que recibe la función a evaluar) y `expectations` (la respuesta correcta).
 
+- 🔧 `[::PASO]`: al final de la lista, toma uno de cada `PASO` casos. Con `PASO=1` (el valor por defecto) son todos.
+
 **Debe pasar:** `28 casos de evaluación`.
+
+**Resultado real:** `28 casos de evaluación`.
 
 #### Celda 7 — La línea base sin IA
 
@@ -3153,6 +3224,14 @@ print(resumen_base)
 
 **Debe pasar:** `root_cause_correct` y `action_correct` cerca de **0.86** (acierta los 24 casos del catálogo y falla los 4 de `missing_file`, porque no tiene regla para ellos). Es muy rápido: no usa modelos.
 
+**Resultado real:**
+
+```text
+{'root_cause_correct': 0.857, 'action_correct': 0.857, 'used_evidence_tools': 1.0, 'proposed': 1.0, 'evidence_cites_signal': 0.714}
+```
+
+Exactamente lo anticipado: 24 de 28. Falla los 4 `missing_file` (los manda a `unknown` / `ESCALATE_TO_HUMAN`).
+
 #### Celda 11 — Evaluar el agente
 
 ```python
@@ -3164,7 +3243,18 @@ print(usage_summary(store_agente))
 
 **Qué hace:** evalúa el agente con el modelo elegido sobre los 28 casos y muestra el consumo promedio.
 
-**Cuánto tarda:** 28 casos × varias llamadas al modelo: puede llevar varios minutos. **Si tu cuota se agota**, evaluá primero un subconjunto (`eval_data[::4]` toma uno de cada cuatro) y seguí otro día.
+**Cuánto tarda:** 28 casos × varias llamadas al modelo: puede llevar varios minutos. **Si tu cuota se agota**, evaluá primero un subconjunto (poné `PASO` en `4` arriba del notebook: toma uno de cada cuatro) y seguí otro día.
+
+**Resultado real** (diseño original, **sin** el refuerzo de la Fase 8b; es decir, `investigate(..., exigir_runbook=False)`):
+
+```text
+{'root_cause_correct': 1.0, 'action_correct': 0.893, 'used_evidence_tools': 1.0, 'proposed': 1.0, 'evidence_cites_signal': 0.964}
+{'avg_tokens': 3474, 'avg_seconds': 35.2, 'avg_tool_calls': 3.0}
+```
+
+Tardó ~10 minutos. Una curiosidad: MLflow **corre una vez de más el primer caso** para validar que la función anda (`Testing model prediction with the first sample...`). Las notas no cambian, pero los promedios de tokens incluyen esa corrida extra.
+
+> Con el código de esta guía (refuerzo activado), el resultado medido fue: causa **1,0** · acción **0,929** · ~7,4 mil tokens y ~52 s por investigación. Ver Fase 8b.
 
 #### Celda 12 — La tabla comparativa (para tu README)
 
@@ -3174,6 +3264,16 @@ display(tabla)
 ```
 
 **Cómo leerla:** una columna por sistema, una fila por métrica. **Esta tabla va tal cual en el README.**
+
+**Resultado real** (`display()` no se pudo leer desde el Job de prueba; estos valores salen de la tabla `ops_eval_results`, que guarda lo mismo):
+
+| Métrica | Baseline sin IA | Agente gpt-oss-20b (original) | Agente gpt-oss-20b (reforzado, 8b) |
+|---|---|---|---|
+| `root_cause_correct` | 0,86 | **1,00** | **1,00** |
+| `action_correct` | 0,86 | 0,89 | **0,93** |
+| `used_evidence_tools` | 1,00 | 1,00 | 1,00 |
+| `proposed` | 1,00 | 1,00 | 1,00 |
+| `evidence_cites_signal` | 0,71 | 0,96 | 1,00 |
 
 #### Celda 13 — Ver exactamente dónde se equivocó el agente
 
@@ -3202,10 +3302,19 @@ display(spark.createDataFrame(
 
 **Regla de oro:** cambiá **una** cosa por vez y volvé a medir. Anotá el antes/después: esa tabla es oro para el README.
 
+**Resultado real** (diseño original): 3 fallos, **los tres de `late_data`**, y los tres con la causa bien y la acción mal:
+
+| batch_id | causa esperada | causa agente | acción esperada | acción agente |
+|---|---|---|---|---|
+| `B-20261120-lat` | late_data | late_data | ESCALATE_TO_HUMAN | REQUEST_SOURCE_RESEND |
+| `B-20261126-lat` | late_data | late_data | ESCALATE_TO_HUMAN | QUARANTINE_BAD_ROWS |
+| `B-20261202-lat` | late_data | late_data | ESCALATE_TO_HUMAN | REQUEST_SOURCE_RESEND |
+
+Al abrir las trazas, el patrón fue el de la fila "No consulta runbooks" de la tabla de arriba: en esos casos **nunca llamó a `search_runbooks`**, y en toda la evaluación lo hizo 1 vez de 28. Lo que se hizo al respecto está en la Fase 8b.
+
 #### Celda 14 — La compuerta de calidad
 
 ```python
-GATE = 0.80
 rc = resumen_agente["root_cause_correct"]
 ac = resumen_agente["action_correct"]
 print(f"Causa correcta: {rc} | Acción correcta: {ac} | Umbral: {GATE}")
@@ -3217,12 +3326,29 @@ print("GATE OK")
 
 **Qué hace:** si el agente baja del 80 %, **la celda falla** (el `assert` dispara un error). En la Fase 10, esta celda dentro de un Job hará que **la tarea quede en rojo y se bloquee el cambio**.
 
-**Cómo probarlo:** cambiá temporalmente `GATE = 1.01` y ejecutá: debe fallar con "GATE FALLÓ". Volvé a `0.80`.
+🔧 `GATE` ya no se escribe acá: viene de la celda 4b.
+
+**Cómo probarlo:** arriba del notebook, en la cajita `GATE`, escribí `1.01` y ejecutá esta celda: debe fallar con `GATE FALLÓ`. Volvé a poner `0.80`. En la Fase 10 lo vas a hacer como parámetro del Job, sin tocar el notebook.
+
+**Resultado real:** `Causa correcta: 1.0 | Acción correcta: 0.8928571428571429 | Umbral: 0.8` → `GATE OK`. Con `GATE=1.01` (probado en el Job de la Fase 10): `AssertionError: GATE FALLÓ: causa correcta = 1.0`.
+
+#### Celda 14b — Terminar después de la compuerta (nueva)
+
+```python
+if COMPARAR_MODELOS == "no":
+    dbutils.notebook.exit(f"GATE OK (causa {rc:.3f}, acción {ac:.3f}); comparación de modelos omitida")
+```
+
+**Qué hace:** si `COMPARAR_MODELOS` es `"no"`, el notebook **termina acá con éxito** y devuelve un mensaje corto. `dbutils.notebook.exit(texto)` corta la ejecución y deja ese texto como resultado: en un Job se ve en la salida de la tarea.
+
+**Por qué:** las celdas 15 y 16 son análisis (comparar modelos, juez), no parte de la compuerta, y cuestan ~170 mil tokens. En un Job que corre seguido no tiene sentido pagarlas cada vez.
+
+**Resultado real (en el Job):** `GATE OK (causa 1.000, acción 1.000); comparación de modelos omitida`. Ojo: en el detalle de la ejecución, las celdas que siguen al `exit` aparecen como "error". Es solo la forma de mostrar que no se ejecutaron; la tarea termina en `SUCCESS`.
 
 #### Celda 15 (opcional) — Comparar dos modelos con la misma evaluación
 
 ```python
-CANDIDATOS = ["PEGÁ_ACÁ_MODELO_1", "PEGÁ_ACÁ_MODELO_2"]
+CANDIDATOS = ["databricks-gpt-oss-20b", "databricks-meta-llama-3-3-70b-instruct"]
 muestra = eval_data[::3]          # un caso de cada tres: ahorra cuota
 
 comparacion = {}
@@ -3235,13 +3361,29 @@ display(pd.DataFrame(comparacion).round(2))
 
 **Qué hace:** repite la evaluación con cada modelo candidato sobre una muestra y arma una tabla de **calidad vs. costo** (tokens y segundos promedio). **Elegí el modelo más barato y rápido que cumpla el umbral.** Esa decisión, con números, es un párrafo excelente para tu README.
 
+**Resultado real** (10 casos por modelo, diseño original, 1 corrida):
+
+| | gpt-oss-20b | llama-3-3-70b |
+|---|---|---|
+| Causa correcta | 1,00 | 1,00 |
+| Acción correcta | 0,70 | **1,00** |
+| Evidencia cita una señal | 1,00 | 0,60 |
+| Consultó runbooks | 0 de 10 | **10 de 10** |
+| Tokens promedio | ~3.200 | ~8.800 |
+| Segundos promedio | ~21 | ~35 |
+
+La muestra (`eval_data[::3]`) incluyó 3 lotes `late_data`: gpt-oss erró los 3 y Llama los acertó. Llama **sí** obedece la regla "consultá los runbooks". En B2 está cómo se decidió entre los dos.
+
 #### Celda 16 (opcional) — Un juez de IA para la calidad de la evidencia
 
 ```python
 from mlflow.genai.scorers import Guidelines
 
+# model=...: sin esto, el juez usa el modelo por defecto de Databricks, que necesita el paquete
+# databricks-agents (no instalado). Falla EN SILENCIO: métricas {} y el notebook termina en SUCCESS.
 evidence_quality = Guidelines(
     name="evidence_quality",
+    model="databricks:/databricks-gpt-oss-20b",
     guidelines=("La respuesta describe una causa y una acción para un incidente de datos. "
                 "Debe basarse en evidencia concreta (nombres de controles, números de filas, "
                 "mensajes de error) y no afirmar hechos que no se puedan sostener con esa evidencia."),
@@ -3253,7 +3395,11 @@ print(r.metrics)
 
 **Qué hace:** usa **otro modelo como juez** para puntuar algo que una regla no puede (la calidad de la redacción de la evidencia).
 
+- 🔧 `model="databricks:/databricks-gpt-oss-20b"`: **qué modelo hace de juez**. El formato es `databricks:/` + el nombre del endpoint. Sin esta línea, el juez usa un modelo "gestionado" de Databricks que necesita la librería `databricks-agents`, y falla **en silencio** (ver abajo).
+
 **Advertencias:** es **opcional** porque consume cuota extra y los jueces también varían entre ejecuciones. Usalo como señal secundaria; confiá más en los scorers de regla.
+
+**Resultado real:** con el código original (sin `model=`), `print(r.metrics)` mostró `{}` y el notebook terminó en `SUCCESS`. Con `model=...` (probado en 3 casos): `{'evidence_quality/mean': 1.0}`, cada caso con una justificación escrita, por ejemplo: *"The evidence presented contains concrete, verifiable data: a DQ check name ('max_lag_days'), the resulting metric (5.0)..."*.
 
 ### Estructura del notebook `08_eval`
 
@@ -3263,6 +3409,7 @@ print(r.metrics)
 | 2 | `%run` (sola en su celda) | `%run ./03_pipeline` |
 | 3 | `%run` (sola en su celda) | `%run ./05_tools` |
 | 4 | `%run` (sola en su celda) | `%run ./06_agent` |
+| 4b | Python | Parámetros (widgets) — **nueva** |
 | 5 | Python | Crear los 4 lotes de robustez (el archivo nunca llega) |
 | 6 | Python | Armar los casos de evaluación |
 | 7 | Python | La línea base sin IA |
@@ -3273,16 +3420,18 @@ print(r.metrics)
 | 12 | Python | La tabla comparativa (para tu README) |
 | 13 | Python | Ver exactamente dónde se equivocó el agente |
 | 14 | Python | La compuerta de calidad |
+| 14b | Python | Terminar después de la compuerta — **nueva** |
 | 15 | Python | Comparar dos modelos con la misma evaluación |
 | 16 | Python | Un juez de IA para la calidad de la evidencia |
 
-Total: **16 celdas**. El código completo está en el Anexo.
+Total: **18 celdas** (16 de la guía original + 2 nuevas). El código completo está en el Anexo.
 
 ### Errores comunes
 
 | Síntoma | Causa | Solución |
 |---|---|---|
-| La evaluación tarda mucho | 28 casos × varias llamadas | Es normal; usá `eval_data[::4]` para pruebas |
+| El juez imprime `{}` y el notebook termina bien | Al `Guidelines` le falta `model=` y no está `databricks-agents` (el error queda escondido en las trazas como `SCORER_ERROR`) | Agregá `model="databricks:/<tu modelo>"` |
+| La evaluación tarda mucho | 28 casos × varias llamadas | Es normal; usá `PASO = 4` para pruebas |
 | Error 429 durante la evaluación | Demasiadas llamadas | Mantené `MAX_WORKERS = 2`, esperá y reintentá |
 | `KeyError` en un scorer | La salida no trae algún campo | `investigate` y la línea base devuelven todos; no los modifiques |
 | Todo da 100 % o 0 % | Error en la expectativa o en el scorer | Revisá 3 casos a mano con la traza |
@@ -3292,6 +3441,130 @@ Total: **16 celdas**. El código completo está en el Anexo.
 | Cambié el prompt y empeoró | Para eso sirve la evaluación | Revertí y documentalo en el registro de decisiones |
 
 **Qué aprendiste:** evaluación de sistemas con LLM (el área más buscada hoy), *ground truth*, scorers de regla vs. juez de IA, **línea base**, compuertas de calidad, e iterar con evidencia en lugar de intuición.
+
+### 🧪 Qué pasó cuando lo probé
+
+**1. Medir primero, reforzar después.** Desde la Fase 7 ya se sabía que el agente casi no consultaba runbooks. Se podía arreglar antes de evaluar, pero se decidió evaluar **el diseño tal cual**: así queda un "antes" con números reales y la mejora se puede **demostrar**, no solo afirmar. Arreglar antes de medir esconde el problema.
+
+**2. Lo que dijeron los números** (28 casos, 1 corrida):
+- La regla fija sin IA: 0,857 / 0,857. Falla exactamente los 4 `missing_file`: ahí no falla ningún control, el error está en el historial (`PATH_NOT_FOUND`) y la regla no lo lee.
+- El agente: causa **1,00** y acción **0,893** → **pasa la compuerta (≥ 0,80)**. Le gana a la regla justo donde hay que **leer** en vez de mapear: acertó los 4 `missing_file`.
+- **Pero:** los 3 errores son todos `late_data` (acertó 1 de 4). Un promedio alto puede esconder una categoría entera mal. **Hay que mirar los errores caso por caso.**
+
+**3. El juez que "funcionó" sin funcionar.** La celda 16 imprimió `{}` y el notebook terminó en `SUCCESS`, sin ningún error rojo. Cómo lo investigué:
+1. `{}` no es "nota cero": es "**ninguna** métrica".
+2. Abrí las trazas de esa evaluación en MLflow: cada caso tenía una evaluación `evidence_quality` con `SCORER_ERROR: No module named 'databricks.agents'`.
+3. Probé `import databricks.agents`: no estaba instalado. MLflow atrapa el error de cada juez para no cortar toda la evaluación; por eso no "explota".
+
+Opciones: (a) instalar `databricks-agents`, un paquete pesado (en la Fase 0 otra librería parecida se colgó 25 minutos); (b) decirle al juez qué modelo usar, uno de nuestros endpoints. **Decisión: (b).** Probado en 3 casos: 3 evaluaciones `yes` con justificación.
+
+**Lo que hay que saber del juez:** le dio `yes` a un caso `late_data` con la acción **equivocada**. Evalúa si la evidencia es concreta y coherente, no si la decisión es correcta. Por eso la exactitud se mide con scorers de regla, y el juez solo agrega una opinión sobre la calidad.
+
+**Lección para el post:** "el pipeline de evaluación decía SUCCESS y no había medido nada. Revisar las trazas, no solo el semáforo verde, fue lo que lo detectó".
+
+**4. Consumo real:** ~250 mil tokens: 28 investigaciones del agente + 10 + 10 de candidatos + 7 del juez fallido. Sin errores de cuota.
+
+---
+
+## Fase 8b (nueva) — ¿Hace trampa? Y el refuerzo: una regla en el código, no en el prompt
+
+**Estado: `PROBADO`** — `08b_eval_neutral`: `SUCCESS` en 1.125 s, ~170 mil tokens. Agente reforzado sobre los 28 casos originales: 963 s, ~215 mil tokens.
+
+**Objetivo:** responder dos preguntas que dejó la Fase 8:
+
+1. **¿El agente acierta porque el nombre del lote le "sopla" la respuesta?** Los lotes se llaman `B-20261114-lat`; un modelo podría leer `lat` sin investigar.
+2. **¿Se puede arreglar el error de `late_data`** sin cambiar de modelo?
+
+**Por qué:** un 100 % en causa raíz es sospechosamente alto. Antes de contarlo hay que descartar la trampa. Y un error que se repite siempre igual (no consultar runbooks) es una oportunidad de arreglo medible.
+
+### El refuerzo (ya está en `06_agent`)
+
+En la Fase 6 viste estas líneas dentro de `investigate`:
+
+```python
+if name == "propose_fix" and exigir_runbook and "search_runbooks" not in tools_called:
+                    # Refuerzo (Fase 8): la regla 3 del prompt no alcanzó; la hacemos cumplir desde el código.
+                    result = {"error": "Todavía no consultaste search_runbooks. Buscá el runbook de la falla "
+                                       "que encontraste y después volvé a llamar a propose_fix."}
+                else:
+                    result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
+```
+
+**Cómo funciona:** cuando el modelo pide `propose_fix` sin haber llamado antes a `search_runbooks`, **la herramienta no se ejecuta**. El modelo recibe un error, lo lee (como cualquier resultado de herramienta), busca el runbook y vuelve a proponer. El patrón que se ve en las trazas es: `get_run_history → get_dq_results → propose_fix (rechazado) → search_runbooks → propose_fix`.
+
+**Opciones que había:**
+
+| Opción | A favor | En contra |
+|---|---|---|
+| (a) Escribir la regla más fuerte en el prompt | Gratis | Es pedirle por favor otra vez; el modelo ya la ignoraba |
+| **(b) Hacerla cumplir desde el código** | Determinista, 5 líneas, se puede apagar para medir | Una ronda extra de llamadas (más tokens) |
+| (c) Cambiar a Llama 3.3 | Obedece la regla de fábrica (10/10) | ~7× más caro por token |
+| (d) Buscar el runbook desde el código y dárselo al modelo | Probablemente lo más barato | **NO PROBADO** |
+
+**Decisión: (b).** Las reglas importantes no se piden: se hacen cumplir en el código. Y como es un parámetro (`exigir_runbook`), el mismo código mide el antes y el después.
+
+### Notebook `08b_eval_neutral`
+
+Usa los lotes `R-` de la Fase 3c, que tienen **ids neutros** y **datos que el agente nunca vio**. 12 celdas; el código completo está en el Anexo.
+
+| Celda | Qué hace |
+|---|---|
+| 1–4 | `%run` de `00_config`, `03_pipeline`, `05_tools` y `06_agent` (cada uno en su celda) |
+| 5 | Corre `run_pipeline` sobre los 13 lotes `R-` que deben fallar (la Fase 3c los había limpiado) |
+| 6 | Arma `eval_neutral` con los 12 que tienen **una** respuesta correcta. El caso con dos fallas a la vez se investiga aparte, sin nota |
+| 7 | Los scorers: causa, acción y **`used_runbooks`** (¿consultó runbooks?) y la función `evaluar(nombre, exigir)` |
+| 8 | `MLFLOW_GENAI_EVAL_MAX_WORKERS=2` y evaluación **sin** refuerzo (`exigir=False`) |
+| 9 | Evaluación **con** refuerzo (`exigir=True`) |
+| 10 | Imprime caso por caso (`OK`/`FALLA`) e investiga el caso combinado en las dos versiones |
+| 11 | Limpia las filas `R-` de las tablas del pipeline (para que `07a` no las investigue después) |
+| 12 | Devuelve todo en JSON |
+
+**Debe pasar:** dos líneas, `SIN refuerzo: {...}` y `CON refuerzo: {...}`, y una lista `OK`/`FALLA` por caso.
+
+**Resultado real** (12 lotes neutros, 1 corrida de cada versión):
+
+| | Causa | Acción | Consultó runbooks | Tokens promedio |
+|---|---|---|---|---|
+| Sin refuerzo | 1,000 | 0,917 | 0,083 (1 de 12) | 3.498 |
+| **Con refuerzo** | 1,000 | **1,000** | **1,000** | 7.836 |
+
+```text
+FALLA sin atraso_3d late_data/ESCALATE_TO_HUMAN -> late_data/REQUEST_SOURCE_RESEND | get_run_history,get_dq_results,propose_fix
+OK    con atraso_3d late_data/ESCALATE_TO_HUMAN -> late_data/ESCALATE_TO_HUMAN | get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix
+```
+
+### Y sobre los 28 casos originales
+
+Se repitió la evaluación de la Fase 8 (solo el agente, hasta la compuerta) con el refuerzo activado:
+
+| Agente gpt-oss-20b, 28 lotes | Causa | Acción | Consultó runbooks | Tokens prom. | Segundos prom. |
+|---|---|---|---|---|---|
+| Sin refuerzo (Fase 8) | 1,000 | 0,893 | 1 de 28 | 3.487 | 36 |
+| Con refuerzo | 1,000 | **0,929** | **29 de 29** | 7.367 | 52 |
+
+Errores con refuerzo: `B-20261117-sch` → `QUARANTINE_BAD_ROWS` (esperado `REQUEST_SOURCE_RESEND`) y `B-20261202-lat` → `QUARANTINE_BAD_ROWS` (esperado `ESCALATE_TO_HUMAN`). En los dos, **el agente leyó el runbook y aun así eligió mal.**
+
+### 🧪 Qué pasó cuando lo probé
+
+**1. No hacía trampa.** Con ids neutros y datos nuevos, el agente sin refuerzo sacó 1,00 / 0,917, igual o mejor que con los ids `B-...-lat` (1,00 / 0,893). **El nombre no inflaba la nota:** lee la evidencia de verdad.
+
+**2. El refuerzo funciona, con un costo.** En los lotes neutros la acción pasó a 100 %. Los tokens se duplicaron (×2,2), porque hay una ronda extra: propone, lo frenan, busca y vuelve a proponer.
+
+**3. La lectura honesta de los 28 casos.** La mejora fue de **+1 caso neto**: arregló 2 `late_data`, pero apareció un error nuevo en un `schema_drift`. Con una sola corrida por versión, una diferencia de 1 caso puede ser azar (el modelo no es determinista ni con `temperature=0`). Lo firme es el **comportamiento**: consultar runbooks pasó de 4 % a 100 %, y `late_data` mejoró en los dos conjuntos.
+
+**4. Leer una regla no es cumplirla.** Dos errores ocurrieron después de leer el runbook. Ideas para seguir (**NO PROBADAS**):
+- validar en `propose_fix` que la acción coincida con la `safe_action` del runbook de esa causa (otra regla dura en código);
+- correr cada evaluación 3 veces y reportar el rango.
+
+**5. El caso con dos fallas a la vez** (duplicados 5 % + nulos 2 %): sin refuerzo propuso `duplicates` / `QUARANTINE_BAD_ROWS` (causa y acción que no se corresponden); con refuerzo, `null_keys` / `QUARANTINE_BAD_ROWS`. En los dos casos la evidencia menciona **las dos** fallas, pero ninguno escaló a una persona. Es un **límite del diseño**: `propose_fix` admite una sola causa. Queda como mejora para una versión futura.
+
+**6. Dos rarezas que muestran las trazas:**
+- Una vez, gpt-oss pidió una herramienta llamada `propose_fix<|channel|>commentary`: se le "filtró" un marcador interno de su formato. El agente respondió "Herramienta desconocida" y el modelo se corrigió solo en el paso siguiente. Gracias a que **los errores de herramienta vuelven al modelo**, eso no rompió nada.
+- 13 de 26 investigaciones tardaron más de 60 s: el mismo límite de pedidos por segundo de la Fase 6. Más llamadas por investigación significan más esperas.
+
+**Para contar:** "las reglas importantes no se piden en el prompt: se hacen cumplir en el código. Con 5 líneas, el agente pasó de 92 % a 100 % de acciones correctas en lotes que nunca había visto. En el conjunto grande la mejora fue menor (89 % → 93 %), y eso también lo cuento".
+
+**Qué aprendiste:** evaluar con datos que no delatan la respuesta, *guardrails* en código, medir antes y después con el mismo código, y leer resultados con la variación del modelo en mente.
 
 ---
 
