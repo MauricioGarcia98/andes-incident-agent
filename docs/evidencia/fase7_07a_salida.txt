@@ -1,0 +1,67 @@
+# 07a_investigate_pending: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+[notice] A new release of pip is available: 24.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+--- celda 3 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+
+--- celda 9 [finished]
+
+--- celda 10 [finished]
+
+--- celda 11 [finished]
+
+--- celda 12 [finished]
+
+--- celda 13 [finished]
+
+--- celda 14 [finished]
+
+--- celda 15 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 16 [finished]
+
+--- celda 17 [finished]
+
+--- celda 18 [finished]
+
+--- celda 19 [finished]
+
+--- celda 20 [finished]
+
+--- celda 21 [finished]
+
+--- celda 22 [finished]
+
+--- celda 23 [finished]
+
+--- celda 24 [finished]
+
+--- celda 25 [finished]
+
+--- celda 26 [finished]
+18 lotes fallados sin propuesta
+B-20261117-sch -> schema_drift | REQUEST_SOURCE_RESEND | PROPOSED
+B-20261118-dup -> duplicates | DEDUPLICATE_BATCH | PROPOSED
+B-20261119-nul -> null_keys | QUARANTINE_BAD_ROWS | PROPOSED
+B-20261120-lat -> late_data | REQUEST_SOURCE_RESEND | PROPOSED
+B-20261121-vol -> volume_drop | REQUEST_SOURCE_RESEND | PROPOSED
+B-20261122-bad -> bad_type | QUARANTINE_BAD_ROWS | PROPOSED

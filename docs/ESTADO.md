@@ -31,7 +31,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | 4 | PROBADO | 2026-12-17 | 0 tokens LLM; 42 s | Sin cambios. `ops_runbooks` = 9 filas, sin campos vacíos, todas las `safe_action` en la lista cerrada de 4. |
 | 5 | PROBADO CON CAMBIOS | 2026-12-17 | ~10 llamadas de embeddings; jobs de 33–42 s | `05b_test_tools` reproduce todos los valores de referencia. **Agujero de seguridad** en `run_readonly_sql`: 4 formas de leer `ops_scenarios` (las respuestas). Arreglado con un control por plan de Spark (`EXPLAIN`). 14/14 intentos bloqueados; consultas legítimas OK. |
 | 6 | PROBADO CON CAMBIOS | 2026-12-17 | ~80 mil tokens de chat (11 investigaciones + 1 de medición); `06b` 506 s | Agente funciona con modelo real. Comparación (3 lotes c/u): `gpt-oss-20b` 3/3 (3,4–6,7 mil tokens), `llama-3-3-70b` 3/3 (~8,7 mil), `qwen3-next-80b` 0/3 (escribe `propose_fix` como texto). ~60 s extra en 6/11 investigaciones, probable espera por 429. Cambios: MLflow 3 en `00_config`, `CANDIDATOS` completados. Elección de `MODEL`: pendiente de Nahuel. |
-| 7 | PENDIENTE | | | |
+| 7 | PROBADO CON CAMBIOS | 2026-12-17 | ~44 mil tokens (12 investigaciones con gpt-oss-20b) | `MODEL = databricks-gpt-oss-20b` (decisión de Nahuel). `07a`: 12 propuestas reales; causa 12/12, acción 10/12 (falla `late_data`). Aprobaciones reproducen la guía: 1000 / 970+30 / 900+100; reenvío → ACKNOWLEDGED; rechazo → nada ejecutado; idempotente. `review()` ahora avisa si no cambió nada. |
 | 8 | PENDIENTE | | | |
 | 9 | PENDIENTE | | | |
 | 10 | PENDIENTE | | | |
@@ -209,3 +209,22 @@ Pruebas: `03c_robustez` → 21/21 (`columna_extra` → `SUCCESS` con el aviso); 
 - **Por qué falla qwen3** (trazas MLflow, `docs/evidencia/fase6_trazas_resumen.json`): investiga bien (usa las 4 herramientas, incluso una consulta SQL que encuentra ids repetidos) pero al final **escribe `propose_fix(...)` como texto** (`finish_reason=stop`) en vez de pedir la herramienta. El agente da un recordatorio, qwen3 repite el texto y el agente termina sin propuesta. Arreglo posible (no aplicado): en el recordatorio, pasar `tool_choice="required"` (que qwen3 sí aceptó en la Fase 0).
 - **Tiempos de ~64 s:** en 6 de 11 investigaciones, **una** llamada al modelo tardó 60–71 s y el resto < 1 s. Causa probable: límite de pedidos del workspace → el cliente OpenAI espera lo que indica el servidor y reintenta (la traza no muestra el 429, así que no está confirmado). No es lentitud del modelo. Para la Fase 8 (28 casos) conviene espaciar las llamadas.
 - Todas las corridas con `dry_run=True`: no se escribieron propuestas ni auditoría.
+
+## Fase 7 — detalle (2026-12-17)
+
+- `MODEL` cambiado a `databricks-gpt-oss-20b` en `00_config` (decisión de Nahuel tras la Fase 6).
+- **`07a_investigate_pending` corrió dos veces** (18:55 y 19:00 UTC). La segunda es la lanzada a propósito (103 s); la primera no fue lanzada conscientemente (probable reintento de la herramienta de la sesión). Sin daño: la 2ª corrida imprimió `18 lotes fallados sin propuesta` y salteó los 6 que ya tenían propuesta (el diseño evita duplicados). Resultado: 12 propuestas `PENDING_APPROVAL` + 12 filas de auditoría.
+- **Calidad medida de gpt-oss-20b** (12 investigaciones, lotes `B-` del 11 al 22/11): causa raíz 12/12; acción 10/12. Errores: `B-20261114-lat` → `QUARANTINE_BAD_ROWS` y `B-20261120-lat` → `REQUEST_SOURCE_RESEND` (correcta: `ESCALATE_TO_HUMAN`). **Solo 1 de 12 investigaciones usó `search_runbooks`**, aunque el prompt lo exige; RB-04 es justamente el que dice escalar. Tokens: 3.1–5,0 mil por investigación (2.747–4.426 de prompt). Dos investigaciones con ~66–72 s (misma espera de ~60 s que en la Fase 6).
+- **`07b_review_and_apply`** (verificación `tools/verificacion/v07_aprobar.py`, propuestas reales):
+
+| Propuesta | Decisión | Estado final | silver / cuarentena / gold |
+|---|---|---|---|
+| `B-20261112-dup` DEDUPLICATE_BATCH | APPROVED | APPLIED | 1000 / 0 / 8 |
+| `B-20261113-nul` QUARANTINE_BAD_ROWS | APPROVED | APPLIED | 970 / 30 / 8 |
+| `B-20261116-bad` QUARANTINE_BAD_ROWS | APPROVED | APPLIED | 900 / 100 / 8 |
+| `B-20261111-sch` REQUEST_SOURCE_RESEND | APPROVED | ACKNOWLEDGED | 0 / 0 / 0 (no se toca nada) |
+| `B-20261114-lat` QUARANTINE_BAD_ROWS (incorrecta) | REJECTED | REJECTED | 0 / 0 / 0 (no se ejecutó) |
+
+  Idempotencia: re-aprobar una propuesta ya `APPLIED`, aprobar un id inexistente y re-aplicar → conteos idénticos. Evidencia: `docs/evidencia/fase7_aprobacion.json`.
+- **Mejora a `review()`**: usa `num_affected_rows` del `UPDATE` e imprime `No se cambió nada: <id> no existe o ya no está PENDING_APPROVAL.` (en la guía, un id mal pegado no daba ningún aviso). Probado con la celda de ejemplo (`PEGÁ_ACÁ_UN_proposal_id`).
+- Quedan 7 propuestas `PENDING_APPROVAL` (útiles para la Fase 9).

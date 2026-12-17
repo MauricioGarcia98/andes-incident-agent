@@ -166,3 +166,23 @@ databricks-meta-llama-3-3-70b-instruct volume_drop  -> volume_drop    REQUEST_SO
 Medido con 1 corrida por lote (no determinista; 3 lotes por modelo es una muestra chica). Los "seg≈64" incluyen ~60 s de espera de una sola llamada (ver ESTADO). Ojo: estos lotes se llaman `B-...-dup/bad/vol`, un nombre que delata la falla; la evaluación sin esa pista queda para la Fase 8 con los lotes `R-`.
 
 **Consumo:** ~80 mil tokens de chat. **Tiempo:** 506 s el notebook completo.
+
+## Fase 7 — Aprobación humana — PROBADO CON CAMBIOS
+
+**Evidencia (`07a`, salida real)**
+
+```
+18 lotes fallados sin propuesta
+B-20261117-sch -> schema_drift | REQUEST_SOURCE_RESEND | PROPOSED
+B-20261118-dup -> duplicates | DEDUPLICATE_BATCH | PROPOSED
+B-20261119-nul -> null_keys | QUARANTINE_BAD_ROWS | PROPOSED
+B-20261120-lat -> late_data | REQUEST_SOURCE_RESEND | PROPOSED
+B-20261121-vol -> volume_drop | REQUEST_SOURCE_RESEND | PROPOSED
+B-20261122-bad -> bad_type | QUARANTINE_BAD_ROWS | PROPOSED
+```
+
+(18 y no 24 porque hubo una corrida previa no intencional que ya había investigado 6; ver ESTADO.)
+
+**Aprobaciones** (valores de referencia de la guía reproducidos): duplicados → 1000 en silver; nulos → 970 + 30 en cuarentena; tipos → 900 + 100; reenvío → `ACKNOWLEDGED`; rechazo → no se ejecuta nada; re-aprobar → sin cambios.
+
+**Consumo:** ~44 mil tokens (12 investigaciones). **Tiempo:** `07a` 103 s; verificación de aprobaciones 156 s.

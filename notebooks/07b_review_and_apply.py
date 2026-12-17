@@ -17,11 +17,16 @@
 
 def review(proposal_id, decision, reviewer, comment=""):
     assert decision in ("APPROVED", "REJECTED"), "decision debe ser APPROVED o REJECTED"
-    spark.sql(
+    res = spark.sql(
         "UPDATE ops_incident_proposals "
         "SET status = :d, reviewed_by = :r, reviewed_at = current_timestamp(), review_comment = :c "
         "WHERE proposal_id = :p AND status = 'PENDING_APPROVAL'",
-        {"d": decision, "r": reviewer, "c": comment, "p": proposal_id})
+        {"d": decision, "r": reviewer, "c": comment, "p": proposal_id}).first()
+    n = res["num_affected_rows"]
+    if n == 0:
+        print(f"No se cambió nada: {proposal_id} no existe o ya no está PENDING_APPROVAL.")
+    else:
+        print(f"{proposal_id} -> {decision}")
 
 
 SAFE_ACTIONS = {"QUARANTINE_BAD_ROWS", "DEDUPLICATE_BATCH"}      # lista blanca de acciones ejecutables

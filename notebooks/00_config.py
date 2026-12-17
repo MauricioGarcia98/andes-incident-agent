@@ -31,7 +31,7 @@ spark.sql(f"CREATE VOLUME IF NOT EXISTS {CATALOG}.{SCHEMA}.landing")
 LANDING = f"/Volumes/{CATALOG}/{SCHEMA}/landing"
 
 # 2) Qué modelos de IA vas a usar (los elegiste en la Fase 0)
-MODEL = "databricks-meta-llama-3-3-70b-instruct"
+MODEL = "databricks-gpt-oss-20b"
 EMB_MODEL = "databricks-qwen3-embedding-0-6b"
 
 # 3) Cliente para hablar con esos modelos
