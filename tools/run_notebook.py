@@ -26,7 +26,7 @@ t0 = time.time()
 waiter = w.jobs.submit(run_name=f"andes-{files[0].stem}", tasks=[jobs.SubmitTask(
     task_key="t", notebook_task=jobs.NotebookTask(notebook_path=target))])
 try:
-    run = waiter.result(timeout=datetime.timedelta(minutes=30))
+    run = waiter.result(timeout=datetime.timedelta(minutes=int(__import__("os").environ.get("TIMEOUT_MIN", "30"))))
 except Exception as e:
     run = w.jobs.get_run(waiter.run_id)
 print(f"notebook: {files[0].stem}  estado: {run.state.life_cycle_state.value}/"

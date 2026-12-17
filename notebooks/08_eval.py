@@ -186,7 +186,7 @@ print("GATE OK")
 
 # COMMAND ----------
 
-CANDIDATOS = ["PEGÁ_ACÁ_MODELO_1", "PEGÁ_ACÁ_MODELO_2"]
+CANDIDATOS = ["databricks-gpt-oss-20b", "databricks-meta-llama-3-3-70b-instruct"]
 muestra = eval_data[::3]          # un caso de cada tres: ahorra cuota
 
 comparacion = {}

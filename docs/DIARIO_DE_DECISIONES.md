@@ -1,0 +1,207 @@
+# Diario de decisiones — cómo se probó (y se arregló) el agente de incidentes
+
+Este documento cuenta **la historia real** de llevar una guía escrita sin acceso a Databricks a algo que funciona en Databricks Free Edition. No es el tutorial (eso es `PASO_A_PASO.md`); es el **por qué** detrás de cada cambio.
+
+Cada entrada sigue el mismo formato:
+
+- **Contexto:** qué estábamos intentando hacer.
+- **Qué pasó:** el resultado real, con el error exacto si lo hubo.
+- **Cómo lo investigué:** los pasos para llegar a la causa (esto es lo que más se aprende).
+- **Opciones:** qué otras salidas había.
+- **Decisión y por qué.**
+- **Qué aprendí / para contar:** la idea que te llevás a una entrevista o a un post.
+
+Todos los números salen de corridas reales (ver `docs/evidencia/` y `docs/REPORTE_DE_PRUEBAS.md`). Cuando algo depende de un modelo de lenguaje, se dice cuántas veces se midió.
+
+---
+
+## Parte 1 — Acceso y forma de trabajar
+
+### D1. El token "funcionaba" pero no servía para nada
+
+- **Contexto:** primera prueba de acceso a Databricks desde la sesión de Claude Code en la web.
+- **Qué pasó:** `current_user.me()` respondió bien, así que parecía que el acceso estaba listo. Pero **todas** las demás llamadas fallaron con `PermissionDenied: Provided access token does not have required scopes: unity-catalog` (y lo mismo con `model-serving`, `workspace`, `jobs`, `sql`, `mlflow`).
+- **Cómo lo investigué:** en lugar de probar una sola llamada, armé una prueba de humo con 7 llamadas a APIs distintas. Así se vio el patrón: "quién soy" anda, todo lo demás no. El mensaje de error nombraba el *scope* que faltaba.
+- **Opciones:** (a) generar un token sin scopes, como decía la guía; (b) generar uno con los scopes necesarios uno por uno; (c) uno con `all-apis`.
+- **Decisión:** la interfaz actual **no deja** generar un token sin scopes (el botón queda deshabilitado), así que la guía estaba desactualizada. Se generó uno con `all-apis`.
+- **Qué aprendí:** una prueba de humo que solo pregunta "¿quién soy?" engaña. **Probá una llamada de cada servicio que vas a usar.**
+
+### D2. Cómo ejecutar notebooks sin hacer clics
+
+- **Contexto:** la sesión corre en la nube, sin interfaz de Databricks. Necesitaba correr notebooks de forma automática y leer el resultado.
+- **Opciones:** (a) CLI de Databricks (no estaba instalado en la sesión); (b) *Asset Bundles* (potente, pero mucha configuración para pruebas sueltas); (c) SDK de Python: subir el notebook (`workspace.import_`) y lanzarlo como *job* de una sola vez (`jobs.submit`).
+- **Decisión:** (c). Un `jobs.submit` **sin** cluster corre en serverless. El notebook devuelve un resumen con `dbutils.notebook.exit(...)` y se lee con `jobs.get_run_output`. Primer notebook de humo: `SUCCESS` en 33 s.
+- **Detalle que costó descubrir:** la salida de `print` de cada celda no viene en `get_run_output`; hay que exportar la corrida (`jobs.export_run`) y decodificar el modelo del notebook. Eso quedó en `tools/salidas_corrida.py`. Las tablas de `display()` y de `%sql` **no** aparecen en esa exportación, así que las verificaciones se hacen con notebooks aparte que devuelven JSON.
+- **Para contar:** "armé un ejecutor de notebooks por API para poder probar todo de punta a punta sin interfaz".
+
+### D3. Un `404` en todos los modelos, con un host que "andaba"
+
+- **Contexto:** medir modelos desde la sesión con el cliente `openai`.
+- **Qué pasó:** `NotFoundError: Error code: 404` en **todos** los endpoints, incluso los que sabíamos que existían.
+- **Cómo lo investigué:** si falla todo igual, el problema no es el modelo sino la dirección. Comparé (sin imprimir el valor) la forma de `DATABRICKS_HOST` contra el host que usa el SDK: el de la variable tenía 72 caracteres, un `?` y terminaba en `/?o=<id>` (la URL copiada del navegador); el del SDK, 46. El SDK limpia eso solo; el cliente `openai` armado a mano, no.
+- **Decisión:** tomar el host de `WorkspaceClient().config.host`.
+- **Qué aprendí:** cuando *todo* falla igual, sospechá de lo que todas las llamadas tienen en común.
+
+### D4. El primer `429`: límite por segundo, no cuota diaria
+
+- **Qué pasó:** después de 3 llamadas seguidas (en ~1,5 s) a `gpt-oss-20b`: `429 REQUEST_LIMIT_EXCEEDED: Exceeded workspace QPS rate limit`.
+- **Cómo lo investigué:** el mensaje dice **QPS** (consultas por segundo), no cuota diaria. Paré (regla del proyecto) y pregunté.
+- **Decisión:** pausa fija de 4 s entre llamadas; ante un 429, esperar 30 s **una** vez y, si vuelve, saltear ese modelo. Con eso, 0 errores en ~50 llamadas.
+- **Consecuencia que apareció más tarde (D14):** el agente hace varias llamadas seguidas y algunas quedaban esperando ~60 s.
+- **Para contar:** Free Edition limita la velocidad, no solo el volumen; un agente tiene que estar diseñado para eso.
+
+---
+
+## Parte 2 — Instalar lo que falta en serverless
+
+### D5. El cliente de modelos: tres intentos y un cuarto que funcionó
+
+- **Contexto:** la guía crea el cliente con `w.serving_endpoints.get_open_ai_client()`, que necesita el paquete `openai`.
+- **Qué pasó, en orden:**
+  1. Sin instalar nada (guía original): `ImportError: Open AI is not installed`. Nahuel ya lo había visto a mano y lo arregló con `%pip install openai`.
+  2. `%pip install openai databricks-openai` + reinicio: el job quedó **colgado 25 min**. Cancelado.
+  3. Lo mismo, con solo 2 llamadas de prueba: colgado >10 min. Eso descartó al modelo como culpable: el problema estaba en la instalación o en `DatabricksOpenAI()`.
+  4. Solo `%pip install openai` + reinicio: `ModuleNotFoundError: No module named 'httpx'`.
+  5. `%pip install openai httpx` + reinicio: `SUCCESS` en 42 s.
+- **Cómo lo investigué:** achicando el problema. Cada intento sacaba una pieza (primero el modelo, después el paquete extra) hasta aislar la que fallaba. Un notebook mínimo de diagnóstico vale más que uno grande que se cuelga sin decir dónde.
+- **¿Por qué a Nahuel le alcanzó con `openai` y a mí no?** El notebook interactivo y el job serverless **no arrancan con el mismo entorno**. Medí el del job: Python 3.11.10, `databricks-sdk` 0.40.0, sin `mlflow` (solo `mlflow-skinny` 2.11.4), sin `httpx`.
+- **Opciones:** (a) `openai` + `httpx` con `get_open_ai_client()`; (b) `DatabricksOpenAI` (la recomendación oficial nueva), descartada porque colgó dos veces; (c) el cliente de MLflow, que ya viene instalado: no hay que instalar nada, pero cambia el código y es menos estándar fuera de Databricks; (d) `pip install databricks-sdk[openai]`, como sugiere el error: descartada porque reinstala un paquete base del entorno.
+- **Decisión:** (a), elegida por Nahuel: mantiene el estilo OpenAI, el más usado en la industria.
+- **Qué aprendí:** "funciona en mi notebook" no es "funciona en un job". **Probá en el mismo tipo de cómputo en el que va a correr.**
+
+### D6. Instalar dentro de un `%run` sin borrar lo anterior
+
+- **Contexto:** todos los notebooks empiezan con `%run ./00_config`, que crea el cliente. Así que la instalación tenía que vivir ahí.
+- **Qué pasó:**
+  1. `%pip install` sin reinicio: falla con `cannot import name 'Sentinel' from 'typing_extensions'`. Instalar `openai` actualiza `pydantic`, que choca con la versión vieja de `typing_extensions` **ya cargada en memoria**. Hace falta reiniciar Python.
+  2. Con reinicio: funciona. Pero al mirar los notebooks vi que se encadenan: `08_eval` corre `00_config`, `03_pipeline`, `05_tools` y `06_agent`, y cada uno vuelve a correr `00_config`. Un reinicio en cada `%run` **borraría** lo definido por los anteriores.
+- **Decisión:** instalar y reiniciar **solo si falta algo** (se revisa con `importlib.metadata`). La primera vez instala y reinicia; las siguientes no hace nada. Lo probé con un `%run` doble: una variable y una función definidas en el medio sobrevivieron. Después se sumó `mlflow>=3` a la misma condición (D13).
+- **Por qué `subprocess` y no `%pip`:** `%pip` es un comando "mágico" y no se puede poner dentro de un `if`.
+- **Qué aprendí:** un problema que todavía no ocurrió pero que se ve venir leyendo el código es más barato de arreglar antes.
+
+---
+
+## Parte 3 — Los modelos de IA: por qué cada uno
+
+### D7. Modelo de embeddings: `databricks-qwen3-embedding-0-6b`
+
+- **Contexto:** los runbooks se buscan por significado. Están en **español**, y la guía advertía que `gte-large-en` es solo inglés.
+- **Cómo lo medí:** 5 consultas en español contra los 9 runbooks, viendo si el correcto sale primero (y con cuánta distancia del segundo).
+- **Resultado:**
+
+| Modelo | Dimensión | Aciertos | Falló en |
+|---|---|---|---|
+| `gte-large-en` | 1024 | 4/5 | "cambiaron los nombres de las columnas" → RB-05 |
+| `bge-large-en` | 1024 | 4/5 | "llegaron menos filas que siempre" → RB-08 |
+| `qwen3-embedding-0-6b` | 1024 | **5/5** | — |
+
+- **Decisión:** `qwen3-embedding-0-6b`: es el único con 5/5 y es multilingüe. Los dos ejemplos de la guía (`order_id repetidos` → RB-02, `archivo no encontrado` → RB-09) los aciertan los tres, así que la prueba de la guía no alcanzaba para elegir.
+- **Para contar:** "la prueba del tutorial no distinguía los modelos; agregué consultas más difíciles y ahí apareció la diferencia".
+
+### D8. Modelo de chat: de 7 candidatos a `gpt-oss-20b`
+
+**Paso 1 — ¿quién puede ser un agente?** (Fase 0, 7 modelos, 1 corrida por prueba)
+
+| Modelo | Acepta herramientas | Forzar una herramienta | Con `max_tokens` bajo | Tokens por llamada con herramientas |
+|---|---|---|---|---|
+| `gpt-oss-20b` | sí | sí | **respuesta vacía** (razona antes) | ~180–260 |
+| `gpt-oss-120b` | sí | sí | respuesta vacía | ~190–260 |
+| `llama-3-3-70b` | sí | sí | OK | **~650–870** |
+| `llama-4-maverick` | sí | sí | OK | ~335–515 |
+| `qwen3-next-80b` | sí | **falla (400)** | OK | ~170–320 |
+| `qwen35-122b` | sí | sí | razonamiento cortado; **`content` como lista** | ~330–500 |
+| `gemma-3-12b` | sí | sí | OK | ~440–660 |
+
+Los 7 sirven en teoría. Elegimos 3 candidatos con perfiles distintos: el barato y rápido (`gpt-oss-20b`), el "clásico estable" que recomendaba la guía (`llama-3-3-70b`) y el más rápido y con menos tokens (`qwen3-next-80b`). `qwen35-122b` quedó afuera porque devuelve el texto en un formato que el código del agente descarta.
+
+**Paso 2 — ¿quién investiga bien?** (Fase 6, mismos 3 lotes, 1 corrida cada uno)
+
+| Modelo | Aciertos | Tokens por investigación |
+|---|---|---|
+| `gpt-oss-20b` | 3/3 | 3.410–6.710 |
+| `llama-3-3-70b` | 3/3 | ~8.740 |
+| `qwen3-next-80b` | **0/3** | ~9.300–9.600 |
+
+**Paso 3 — ¿por qué falló qwen3?** Leyendo las trazas de MLflow (no alcanza con mirar el resultado final): qwen3 **investigó bien**. Usó las 4 herramientas, hizo una consulta SQL que encontró ids repetidos y escribió una evidencia correcta. Pero en el último paso, en vez de *pedir* la herramienta `propose_fix`, la **escribió como texto**: `propose_fix(batch_id="B-20261112-dup", root_cause="duplicates", ...)`. El agente le recordó una vez, qwen3 repitió el texto y el agente terminó sin propuesta. Es coherente con la Fase 0, donde qwen3 también falló cuando se le forzó una herramienta.
+
+- **Arreglo posible (no aplicado):** en el recordatorio, mandar `tool_choice="required"`, que qwen3 sí aceptó en la Fase 0.
+- **Decisión (de Nahuel):** `gpt-oss-20b`. Acierta igual que Llama gastando la mitad de tokens, y eso importa con una cuota diaria.
+- **Limitaciones honestas:** 3 lotes por modelo es poco, y los lotes tenían nombres que delatan la falla (D10). La medición de verdad es la de la Fase 8.
+- **Para contar:** "el modelo 'que falló' en realidad razonaba bien; fallaba en el *formato* de la llamada. Lo vi en las trazas, no en la métrica".
+
+### D9. Lo que mostró usar `gpt-oss-20b` en serio (Fase 7, 12 investigaciones)
+
+- Causa raíz: **12/12**. Acción: **10/12**. Los dos errores fueron en `late_data`: una vez propuso cuarentena y otra reenvío, cuando lo correcto es escalar a una persona.
+- **Por qué:** gpt-oss-20b llamó a `search_runbooks` en **1 de 12** investigaciones, aunque el prompt lo pide. El runbook RB-04 es justamente el que dice "no cargar automáticamente, escalar". Sin leerlo, el modelo eligió una acción "razonable" pero equivocada.
+- **Decisión (de Nahuel):** evaluar primero **tal cual** (Fase 8) para tener el número real del diseño original, y recién después reforzar y medir la mejora.
+
+---
+
+## Parte 4 — El pipeline y los datos
+
+### D10. "¿Los datos están hechos para que pasen las pruebas?" (pregunta de Nahuel)
+
+- **Contexto:** la Fase 2 genera 30 lotes reproducibles. Nahuel preguntó si cambiar la semilla probaría que el sistema no está hecho a medida.
+- **Análisis:** cambiar solo la semilla **prueba poco**. La semilla cambia *qué* filas se rompen, pero las tasas son fijas (8 % de duplicados, 3 % de nulos, 10 % de `N/A`, 40 filas, −5 días). Además apareció un problema más serio: los ids **delatan la respuesta** (`B-20261112-dup`, `-nul`, `-bad`...). El agente recibe el id, así que un modelo podría "acertar" leyendo el nombre.
+- **Decisión:** un conjunto de robustez nuevo (`notebooks/03c_robustez.py`) con 21 lotes:
+  - intensidades distintas a la guía (2 % y 15 % de duplicados, 3 y 10 días de atraso, etc.);
+  - casos **en el borde** que **no** deben frenarse (0,5 % de duplicados con umbral 1 %, nulos justo en el umbral, etc.);
+  - esquemas rotos de otras formas;
+  - dos fallas a la vez;
+  - ids **neutros** (`R-20261215-05`).
+  Sus respuestas viven en una tabla aparte y, al terminar, se borran sus filas de las tablas del pipeline para no mezclarlas con las del agente.
+- **Resultado:** 20/21 a la primera, y el que falló era un bug real (D11).
+- **Para contar:** "probé el sistema con datos que no diseñé para que pasen, incluidos casos en el borde que *no* deben disparar alertas".
+
+### D11. Bug: una columna de más rompía la ingesta
+
+- **Qué pasó:** un CSV con las 5 columnas esperadas **más** `channel` falló en `ingest_bronze` con `AnalysisException: [DELTA_METADATA_MISMATCH]`.
+- **Por qué:** el control de esquema de la guía solo buscaba columnas **faltantes**. Una sobrante pasaba el control y rompía la escritura en Delta. La guía decía que ese control "evita" ese error: era falso para este caso. Además, el agente habría visto un error técnico genérico, no un "cambio de esquema".
+- **Opciones:** (A) tolerar: guardar solo las columnas esperadas y registrar un aviso; (B) rechazar: tratarla como cambio de esquema y pedir reenvío.
+- **Decisión (de Nahuel):** A, que es lo habitual en la práctica: que la fuente agregue un campo no debería parar la carga. Queda un `WARN` en `ops_dq_results` con `Columnas extra ignoradas: ['channel']`. Robustez: **21/21**, sin cambios en los 30 lotes originales.
+
+### D12. Por qué el pipeline (Fases 2–4) funcionó a la primera
+
+No todo falló, y también hay que entender por qué. El generador, el pipeline y los runbooks son código **determinista** (sin modelo de lenguaje), con operaciones estándar de Spark y Delta (`saveAsTable`, `DELETE`, `try_cast`), y su lógica ya se había probado en local. Lo que la prueba local **no** podía cubrir (serverless, Unity Catalog, volúmenes, SQL en modo ANSI) resultó compatible: `try_cast` evita el error de conversión que el modo ANSI de serverless daría con un `cast` común. Verificado:
+- 6 lotes OK y 24 fallidos;
+- cada falla frena con **su** control;
+- idempotencia comprobada (re-procesar da los mismos conteos);
+- reproducibilidad comprobada (mismos md5 en los 30 archivos).
+
+---
+
+## Parte 5 — Seguridad del agente
+
+### D13. MLflow 3 para las trazas
+
+- **Qué pasó:** `06_agent` usa `@mlflow.trace`, que no existe en el `mlflow-skinny` 2.11 del job.
+- **Decisión:** sumar `mlflow>=3` a la instalación condicional (se instaló la 3.18.2). Las trazas se guardan en un experimento con el nombre del notebook, dentro de la carpeta del usuario. Esas trazas son las que permitieron entender D8 y D14.
+
+### D14. Las investigaciones de 64 segundos
+
+- **Qué pasó:** 6 de 11 investigaciones tardaron ~64 s en vez de 4–10 s.
+- **Cómo lo investigué:** en las trazas de MLflow, en cada caso **una sola** llamada al modelo tardaba 60–71 s y todas las demás menos de 1 s. Que sean casi exactamente 60 s apunta a que el cliente de OpenAI esperó lo que le indicó el servidor tras un 429 y reintentó. La traza no muestra el 429, así que queda como **causa probable**.
+- **Qué aprendí:** un promedio de tiempo puede mentir. Mirá la distribución, y las trazas.
+
+### D15. El agente podía leer las respuestas correctas
+
+- **Contexto:** `run_readonly_sql` deja al agente hacer consultas, pero solo sobre una lista de tablas. `ops_scenarios` (las respuestas correctas) **no** está en la lista.
+- **Qué pasó:** probé formas de escribir la misma consulta. Con el código de la guía, **4 pasaron y devolvieron las respuestas**: `FROM bronze_orders, ops_scenarios` (coma), lo mismo con alias, `` FROM `ops_scenarios` `` (comillas invertidas) y `FROM /* x */ ops_scenarios` (comentario).
+- **Por qué:** el control leía el **texto** con una expresión regular y solo tomaba el nombre que sigue a `FROM`/`JOIN`. SQL tiene demasiadas formas de escribir lo mismo para cubrirlas con regex.
+- **Opciones:** (a) mejorar la regex (frágil, siempre aparece otro caso); (b) un parser de SQL como `sqlglot` (otra dependencia más); (c) **preguntarle a Spark** qué va a leer: `EXPLAIN` analiza la consulta sin ejecutarla y devuelve el plan con el nombre completo de cada tabla ya resuelto; (d) lo que se haría en producción: que el agente use una identidad con permisos **solo** sobre las tablas permitidas (no se pudo probar en Free Edition sin crear identidades nuevas).
+- **Decisión:** (c), como segundo control. Resultado: 14/14 intentos bloqueados (incluido leer un archivo con `read_files` y una tabla de otro catálogo); las consultas legítimas, incluso un `JOIN` entre tablas permitidas, siguen andando.
+- **Para contar:** "si el agente pudiera leer las respuestas, la evaluación mediría trampa, no inteligencia. Encontré 4 formas de hacerlo y lo cerré validando el plan de ejecución en vez del texto".
+
+### D16. `review()` no avisaba si te equivocabas
+
+- **Qué pasó:** en la guía, si pegás mal un `proposal_id`, el `UPDATE` no cambia nada **y no avisa**.
+- **Decisión:** leer `num_affected_rows` y decir "No se cambió nada: el id no existe o ya no está pendiente". Pensado para la persona que aprueba, que es parte del sistema.
+
+### D17. Una corrida que no lancé
+
+- **Qué pasó:** `07a` corrió dos veces (18:55 y 19:00 UTC); la primera fue probablemente un reintento automático de la herramienta de la sesión.
+- **Por qué no hubo daño:** `07a` solo investiga lotes **sin propuesta**. La segunda corrida dijo "18 lotes fallados sin propuesta" y salteó los 6 ya investigados. El diseño idempotente protegió el sistema de un error operativo real.
+
+---
+
+*(Continúa en la Fase 8: evaluación del diseño original, y después el refuerzo y su medición.)*
