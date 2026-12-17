@@ -26,7 +26,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | 0 | PROBADO CON CAMBIOS | 2026-12-17 | ~16,8 mil tokens de chat (medición) + ~0,3 mil (00a); 7 jobs serverless | `00a_modelos` final: `SUCCESS` en 103 s. Cambios: celdas `%pip install -q openai httpx` + `restartPython()`; `MODEL=databricks-meta-llama-3-3-70b-instruct` (provisorio hasta la Fase 6); `EMB_MODEL=databricks-qwen3-embedding-0-6b` (medido). Cliente: `get_open_ai_client()`. |
 | 1 | PROBADO CON CAMBIOS | 2026-12-17 | 0 tokens LLM; 4 jobs serverless (33–72 s) | `01_setup_tables` `SUCCESS` (42 s), idempotente. 5 tablas `ops_*` + volumen `landing` verificados por SDK. `00_config`: esquema `andes_incident_test`, modelos de la Fase 0 e instalación **condicional** de `openai`+`httpx` con reinicio (ver detalle). |
 | 2 | PROBADO | 2026-12-17 | 0 tokens LLM; 2 corridas de 41–52 s + 2 verificaciones de 26 s | Sin cambios al notebook. 30 lotes (6 sanos + 4 por cada una de las 6 fallas), `ops_scenarios` con 30 filas. Fallas medidas = catálogo de la guía. Reproducible: 2ª corrida → mismos md5 en los 30 CSV y la tabla sigue en 30 filas. |
-| 3 | PENDIENTE | | | |
+| 3 | PROBADO | 2026-12-17 | 0 tokens LLM; `03b_run_all` 598 s (~20 s por lote) + verificaciones | Sin cambios a `03_pipeline`/`03b_run_all`. `SUCCESS: 6 \| FAILED: 24`; los 30 lotes coinciden 1 a 1 con lo que promete la guía (estado por tarea y control en FAIL). Idempotencia verificada re-corriendo 4 lotes: conteos idénticos. |
 | 4 | PENDIENTE | | | |
 | 5 | PENDIENTE | | | |
 | 6 | PENDIENTE | | | |
@@ -143,3 +143,16 @@ Verificación (SDK, fuera del notebook): tablas `ops_agent_audit` (9 columnas), 
 Chequeo de compatibilidad serverless sobre los 15 notebooks (búsqueda de RDD, `sc.`, `.cache()`, `.persist()`, `spark.conf.set`, DBFS, streaming, Hive): **nada encontrado**. Solo quedan `mlflow` (fases 6–8) y los `%run` encadenados (resueltos con la instalación condicional).
 
 Nota: `display()` en un job no deja la tabla en la exportación de la corrida; por eso la verificación se hace con el SDK.
+
+## Fase 3 — detalle (2026-12-17)
+
+- `03b_run_all` en job serverless: `TERMINATED/SUCCESS` en 598 s (30 lotes ≈ 20 s cada uno; muchas escrituras Delta chicas). La guía dice "varios minutos": correcto.
+- Verificación lote por lote (`tools/verificacion/v03_pipeline.py`): 0 diferencias con la guía. `ops_pipeline_runs` = 90 filas (30 × 3 tareas), `ops_dq_results` = 130 (26 lotes × 5 controles; los `schema_drift` no llegan a los controles). Cada lote fallido falla **un solo** control, el que corresponde.
+- Conteos: sano → bronze 1000, silver 1000, gold 8 (una fila por tienda); `duplicates` → bronze 1080, silver 0; `null_keys` → cuarentena 30; `bad_type` → cuarentena 100; `volume_drop` → bronze 40; `schema_drift` → nada escrito.
+- Idempotencia (`tools/verificacion/v03_idempotencia.py`): re-correr `run_pipeline` sobre 4 lotes deja los 6 conteos iguales.
+- Las celdas `%sql` (4 y 5) corren bien, pero su tabla no aparece en la exportación de la corrida (igual que `display`). Se verificó con el notebook de verificación.
+
+### Riesgos detectados para fases siguientes (a raíz de una pregunta de Nahuel)
+
+1. **El `batch_id` delata la respuesta.** Los ids terminan en `-dup`, `-nul`, `-bad`, `-lat`, `-vol`, `-sch`, `-ok`. El agente recibe el `batch_id`, así que un modelo podría "acertar" leyendo el sufijo sin investigar. La evaluación de la Fase 8 quedaría inflada. Propuesta: evaluar también con ids neutros.
+2. **Cambiar solo la semilla prueba poco**: las tasas de falla son fijas (8 %, 3 %, 10 %, 40 filas, −5 días). Propuesta: un conjunto de robustez `R-...` con intensidades variables, casos en el borde de los umbrales (que **no** deben frenar el lote) e ids neutros, reutilizable como datos "nunca vistos" en la Fase 8. **Pendiente de OK de Nahuel.**

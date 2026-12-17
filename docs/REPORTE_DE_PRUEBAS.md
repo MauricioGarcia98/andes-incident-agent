@@ -81,3 +81,33 @@ Archivo: /Volumes/workspace/andes_incident_test/landing/B-20261113-nul/orders.cs
 `ops_scenarios`: 30 filas, 30 `batch_id` distintos. Reproducibilidad: la 2ª corrida produjo los mismos md5 en los 30 archivos y la tabla quedó en 30 filas (el `overwrite` funciona). Detalle: `docs/evidencia/fase2_verificacion.json`.
 
 **Consumo:** 0 tokens LLM. **Tiempo:** 41–52 s por corrida.
+
+## Fase 3 — Pipeline — PROBADO
+
+**Qué se probó:** `03b_run_all` (con `%run` de `00_config` y `03_pipeline`) en job serverless sobre los 30 lotes; verificación lote por lote contra la guía; idempotencia re-corriendo 4 lotes.
+
+**Evidencia (salida real de la celda 3)**
+
+```
+SUCCESS: 6  |  FAILED: 24
+```
+
+Ejemplo de error registrado para `schema_drift`:
+
+```
+SchemaError: Columnas faltantes: ['amount']. Columnas recibidas: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amount']
+```
+
+| Tipo de lote | ingest_bronze | build_silver | build_gold | Control en FAIL | bronze / silver / cuarentena / gold |
+|---|---|---|---|---|---|
+| sano (6) | SUCCESS | SUCCESS | SUCCESS | — | 1000 / 1000 / 0 / 8 |
+| `schema_drift` (4) | FAILED (`SchemaError`) | SKIPPED | SKIPPED | — | 0 / 0 / 0 / 0 |
+| `duplicates` (4) | SUCCESS | DQ_FAILED | SKIPPED | `dup_rate` | 1080 / 0 / 0 / 0 |
+| `null_keys` (4) | SUCCESS | DQ_FAILED | SKIPPED | `null_key_rate` | 1000 / 0 / 30 / 0 |
+| `late_data` (4) | SUCCESS | DQ_FAILED | SKIPPED | `max_lag_days` | 1000 / 0 / 0 / 0 |
+| `volume_drop` (4) | SUCCESS | DQ_FAILED | SKIPPED | `min_rows` | 40 / 0 / 0 / 0 |
+| `bad_type` (4) | SUCCESS | DQ_FAILED | SKIPPED | `bad_type_rate` | 1000 / 0 / 100 / 0 |
+
+Idempotencia: `{"antes": {"bronze_orders": 3080, "silver_orders": 1000, "silver_quarantine": 30, "gold_daily_sales": 8, "ops_pipeline_runs": 12, "ops_dq_results": 15}, "despues": {...idéntico...}, "iguales": true}`.
+
+**Consumo:** 0 tokens LLM. **Tiempo:** 598 s la corrida completa; 114 s la prueba de idempotencia.

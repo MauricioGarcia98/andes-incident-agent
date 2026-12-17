@@ -1,0 +1,33 @@
+# 03b_run_all: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+[notice] A new release of pip is available: 24.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+--- celda 3 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+
+--- celda 9 [finished]
+
+--- celda 10 [finished]
+
+--- celda 11 [finished]
+SUCCESS: 6  |  FAILED: 24
+--- celda 12 [finished]
+
+--- celda 13 [finished]
+
