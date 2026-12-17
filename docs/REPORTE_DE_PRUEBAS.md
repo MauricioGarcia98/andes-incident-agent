@@ -143,3 +143,26 @@ propose_fix("B-NO-EXISTE", ...)    -> El lote B-NO-EXISTE no existe en ops_pipel
 **Seguridad (prueba extra):** con el código de la guía, 4 consultas leían `ops_scenarios` (coma, alias, comillas invertidas, comentario). Con el control por `EXPLAIN`: 14/14 bloqueadas, 3/3 legítimas OK.
 
 **Consumo:** ~10 llamadas de embeddings (9 runbooks en un solo pedido + consultas). **Tiempo:** 33–42 s por job.
+
+## Fase 6 — Agente — PROBADO CON CAMBIOS
+
+**Evidencia (salida real de `06b_test_agent`, recortada)**
+
+```
+late_data | ESCALATE_TO_HUMAN |
+Evidencia: DQ_FAILED en build_silver debido a max_lag_days con metric=5.0 y threshold=2.0
+
+databricks-gpt-oss-20b                 duplicates   -> duplicates     DEDUPLICATE_BATCH      pasos=3 tokens=3410 seg=3.7
+databricks-gpt-oss-20b                 bad_type     -> bad_type       QUARANTINE_BAD_ROWS    pasos=3 tokens=3459 seg=64.02
+databricks-gpt-oss-20b                 volume_drop  -> volume_drop    REQUEST_SOURCE_RESEND  pasos=5 tokens=6710 seg=64.87
+databricks-qwen3-next-80b-a3b-instruct duplicates   -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9634 seg=5.51
+databricks-qwen3-next-80b-a3b-instruct bad_type     -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9361 seg=65.49
+databricks-qwen3-next-80b-a3b-instruct volume_drop  -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9276 seg=65.16
+databricks-meta-llama-3-3-70b-instruct duplicates   -> duplicates     DEDUPLICATE_BATCH      pasos=4 tokens=8745 seg=10.5
+databricks-meta-llama-3-3-70b-instruct bad_type     -> bad_type       QUARANTINE_BAD_ROWS    pasos=4 tokens=8738 seg=64.66
+databricks-meta-llama-3-3-70b-instruct volume_drop  -> volume_drop    REQUEST_SOURCE_RESEND  pasos=4 tokens=8729 seg=74.12
+```
+
+Medido con 1 corrida por lote (no determinista; 3 lotes por modelo es una muestra chica). Los "seg≈64" incluyen ~60 s de espera de una sola llamada (ver ESTADO). Ojo: estos lotes se llaman `B-...-dup/bad/vol`, un nombre que delata la falla; la evaluación sin esa pista queda para la Fase 8 con los lotes `R-`.
+
+**Consumo:** ~80 mil tokens de chat. **Tiempo:** 506 s el notebook completo.

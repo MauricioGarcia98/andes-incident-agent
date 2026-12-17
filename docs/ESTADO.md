@@ -30,7 +30,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | 3c (robustez, extra) | PROBADO CON CAMBIOS | 2026-12-17 | 0 tokens LLM; ~500 s | 21 lotes `R-` con ids neutros. 1ª corrida 20/21 (bug de columna extra). Arreglado `ingest_bronze` (opción A de Nahuel: tolerar y avisar) → **21/21**. Sin regresión en lotes `B-`. |
 | 4 | PROBADO | 2026-12-17 | 0 tokens LLM; 42 s | Sin cambios. `ops_runbooks` = 9 filas, sin campos vacíos, todas las `safe_action` en la lista cerrada de 4. |
 | 5 | PROBADO CON CAMBIOS | 2026-12-17 | ~10 llamadas de embeddings; jobs de 33–42 s | `05b_test_tools` reproduce todos los valores de referencia. **Agujero de seguridad** en `run_readonly_sql`: 4 formas de leer `ops_scenarios` (las respuestas). Arreglado con un control por plan de Spark (`EXPLAIN`). 14/14 intentos bloqueados; consultas legítimas OK. |
-| 6 | PENDIENTE | | | |
+| 6 | PROBADO CON CAMBIOS | 2026-12-17 | ~80 mil tokens de chat (11 investigaciones + 1 de medición); `06b` 506 s | Agente funciona con modelo real. Comparación (3 lotes c/u): `gpt-oss-20b` 3/3 (3,4–6,7 mil tokens), `llama-3-3-70b` 3/3 (~8,7 mil), `qwen3-next-80b` 0/3 (escribe `propose_fix` como texto). ~60 s extra en 6/11 investigaciones, probable espera por 429. Cambios: MLflow 3 en `00_config`, `CANDIDATOS` completados. Elección de `MODEL`: pendiente de Nahuel. |
 | 7 | PENDIENTE | | | |
 | 8 | PENDIENTE | | | |
 | 9 | PENDIENTE | | | |
@@ -190,3 +190,22 @@ Pruebas: `03c_robustez` → 21/21 (`columna_extra` → `SUCCESS` con el aviso); 
 - **Arreglo:** segundo control que pregunta a Spark las fuentes reales con `EXPLAIN EXTENDED` (analiza, no ejecuta) y exige que todas sean `workspace.andes_incident_test.<tabla permitida>`; cualquier fuente sin nombre (archivos vía `read_files`) o de otro esquema se rechaza. Si la consulta ni siquiera se puede analizar, se devuelve el error de Spark.
 - Resultado: 14 intentos de evasión bloqueados (incluye `read_files` después de una coma y `samples.nyctaxi.trips`); 3 consultas legítimas (simple, `JOIN` entre permitidas, `SELECT 1`) siguen funcionando. `05b` re-corrido: mismos resultados. Evidencia: `docs/evidencia/fase5_seguridad_sql.json`.
 - NO PROBADO: una tabla real con el mismo nombre en **otro** esquema (no se pueden crear objetos fuera del esquema de prueba). El control compara el nombre completo, así que debería bloquearla.
+
+## Fase 6 — detalle (2026-12-17)
+
+- **MLflow:** el job trae `mlflow-skinny` 2.11 (sin `@mlflow.trace`). Diagnóstico `d5_mlflow`: `%pip install "mlflow>=3"` → MLflow 3.18.2; `mlflow.openai.autolog()` OK, `@mlflow.trace` guarda trazas en el experimento del notebook (`/Users/<TU_CORREO>/andes-incident-agent-test/<notebook>`), `mlflow.genai.scorers` importa OK. Se sumó `mlflow>=3` a la instalación condicional de `00_config` (versión mayor < 3 → instala).
+- **Una investigación medida** (Llama 3.3 70B, lote `B-20261111-sch`, `dry_run=True`): `get_run_history → get_dq_results → search_runbooks → propose_fix`; `schema_drift` / `REQUEST_SOURCE_RESEND`; evidencia `Columnas faltantes: ['amount']` + RB-01; 8.187 + 157 tokens; 8,7 s.
+- **`06b_test_agent`** (con `CANDIDATOS` = `gpt-oss-20b`, `qwen3-next-80b-a3b-instruct`, `meta-llama-3-3-70b-instruct`): `SUCCESS` en 506 s.
+  - Celda 1 (Llama, `schema_drift`): correcto, 4 pasos, 8.358 tokens.
+  - Celda 2 (Llama, `late_data`): `late_data | ESCALATE_TO_HUMAN`, evidencia `max_lag_days con metric=5.0 y threshold=2.0`.
+  - Comparación (1 corrida por lote, `temperature=0`):
+
+| Modelo | duplicates | bad_type | volume_drop | Tokens por investigación | Pasos |
+|---|---|---|---|---|---|
+| `gpt-oss-20b` | ✅ | ✅ | ✅ | 3.410 / 3.459 / 6.710 | 3–5 |
+| `qwen3-next-80b-a3b-instruct` | ❌ unknown | ❌ unknown | ❌ unknown | 9.276–9.634 | 4 |
+| `meta-llama-3-3-70b-instruct` | ✅ | ✅ | ✅ | 8.729–8.745 | 4 |
+
+- **Por qué falla qwen3** (trazas MLflow, `docs/evidencia/fase6_trazas_resumen.json`): investiga bien (usa las 4 herramientas, incluso una consulta SQL que encuentra ids repetidos) pero al final **escribe `propose_fix(...)` como texto** (`finish_reason=stop`) en vez de pedir la herramienta. El agente da un recordatorio, qwen3 repite el texto y el agente termina sin propuesta. Arreglo posible (no aplicado): en el recordatorio, pasar `tool_choice="required"` (que qwen3 sí aceptó en la Fase 0).
+- **Tiempos de ~64 s:** en 6 de 11 investigaciones, **una** llamada al modelo tardó 60–71 s y el resto < 1 s. Causa probable: límite de pedidos del workspace → el cliente OpenAI espera lo que indica el servidor y reintenta (la traza no muestra el 429, así que no está confirmado). No es lentitud del modelo. Para la Fase 8 (28 casos) conviene espaciar las llamadas.
+- Todas las corridas con `dry_run=True`: no se escribieron propuestas ni auditoría.
