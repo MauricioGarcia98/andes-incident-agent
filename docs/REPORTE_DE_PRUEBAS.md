@@ -186,3 +186,26 @@ B-20261122-bad -> bad_type | QUARANTINE_BAD_ROWS | PROPOSED
 **Aprobaciones** (valores de referencia de la guía reproducidos): duplicados → 1000 en silver; nulos → 970 + 30 en cuarentena; tipos → 900 + 100; reenvío → `ACKNOWLEDGED`; rechazo → no se ejecuta nada; re-aprobar → sin cambios.
 
 **Consumo:** ~44 mil tokens (12 investigaciones). **Tiempo:** `07a` 103 s; verificación de aprobaciones 156 s.
+
+## Fase 8 — Evaluación — PROBADO CON CAMBIOS
+
+**Salida real (`08_eval`, 1.386 s):**
+
+```
+B-20261201-mis FAILED   (x4: los 4 lotes missing_file nuevos)
+28 casos de evaluación
+baseline: {'root_cause_correct': 0.857, 'action_correct': 0.857, 'used_evidence_tools': 1.0, 'proposed': 1.0, 'evidence_cites_signal': 0.714}
+agente:   {'root_cause_correct': 1.0,   'action_correct': 0.893, 'used_evidence_tools': 1.0, 'proposed': 1.0, 'evidence_cites_signal': 0.964}
+          {'avg_tokens': 3474, 'avg_seconds': 35.2, 'avg_tool_calls': 3.0}
+Causa correcta: 1.0 | Acción correcta: 0.8928571428571429 | Umbral: 0.8
+GATE OK
+juez Guidelines: {}   <- falla silenciosa (ver abajo)
+```
+
+**Fallos del agente (leídos de las trazas):** los 3 son `late_data` con acción distinta de `ESCALATE_TO_HUMAN` (RESEND, QUARANTINE, RESEND).
+
+**Candidatos (10 casos):** gpt-oss-20b causa 1,0 / acción 0,7 (~3,2 mil tokens); Llama 3.3 70B causa 1,0 / acción 1,0 (~8,8 mil tokens; consultó runbooks en 10/10).
+
+**Juez:** `SCORER_ERROR: No module named 'databricks.agents'` en las 7 trazas. Con `model="databricks:/databricks-gpt-oss-20b"`: `{'evidence_quality/mean': 1.0}` en 3 casos (prueba aparte).
+
+**Consumo:** ~250 mil tokens de chat en total. Sin 429 de cuota diaria.

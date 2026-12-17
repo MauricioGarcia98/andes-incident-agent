@@ -200,8 +200,11 @@ display(pd.DataFrame(comparacion).round(2))
 
 from mlflow.genai.scorers import Guidelines
 
+# model=...: sin esto, el juez usa el modelo por defecto de Databricks, que necesita el paquete
+# databricks-agents (no instalado). Falla EN SILENCIO: métricas {} y el notebook termina en SUCCESS.
 evidence_quality = Guidelines(
     name="evidence_quality",
+    model="databricks:/databricks-gpt-oss-20b",
     guidelines=("La respuesta describe una causa y una acción para un incidente de datos. "
                 "Debe basarse en evidencia concreta (nombres de controles, números de filas, "
                 "mensajes de error) y no afirmar hechos que no se puedan sostener con esa evidencia."),

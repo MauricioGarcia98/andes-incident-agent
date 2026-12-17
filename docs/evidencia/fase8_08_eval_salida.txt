@@ -1,0 +1,110 @@
+# 08_eval: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+[notice] A new release of pip is available: 24.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+--- celda 3 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+
+--- celda 9 [finished]
+
+--- celda 10 [finished]
+
+--- celda 11 [finished]
+
+--- celda 12 [finished]
+
+--- celda 13 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 14 [finished]
+
+--- celda 15 [finished]
+
+--- celda 16 [finished]
+
+--- celda 17 [finished]
+
+--- celda 18 [finished]
+
+--- celda 19 [finished]
+
+--- celda 20 [finished]
+
+--- celda 21 [finished]
+
+--- celda 22 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 23 [finished]
+
+--- celda 24 [finished]
+
+--- celda 25 [finished]
+
+--- celda 26 [finished]
+
+--- celda 27 [finished]
+
+--- celda 28 [finished]
+
+--- celda 29 [finished]
+
+--- celda 30 [finished]
+
+--- celda 31 [finished]
+
+--- celda 32 [finished]
+
+--- celda 33 [finished]
+B-20261201-mis FAILED
+B-20261202-mis FAILED
+B-20261203-mis FAILED
+B-20261204-mis FAILED
+--- celda 34 [finished]
+28 casos de evaluación
+--- celda 35 [finished]
+
+--- celda 36 [finished]
+
+--- celda 37 [finished]
+
+--- celda 38 [finished]
+2026/12/17 19:19:21 INFO mlflow.models.evaluation.utils.trace: Auto tracing is temporarily enabled during the model evaluation for computing some metrics and debugging. To disable tracing, call `mlflow.autolog(disable=True)`.
+2026/12/17 19:19:21 INFO mlflow.genai.utils.data_validation: Testing model prediction with the first sample in the dataset. To disable this check, set the MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION environment variable to True.
+{'root_cause_correct': 0.8571428571428571, 'action_correct': 0.8571428571428571, 'used_evidence_tools': 1.0, 'proposed': 1.0, 'evidence_cites_signal': 0.7142857142857143}
+--- celda 39 [finished]
+2026/12/17 19:19:54 INFO mlflow.genai.utils.data_validation: Testing model prediction with the first sample in the dataset. To disable this check, set the MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION environment variable to True.
+{'root_cause_correct': 1.0, 'action_correct': 0.8928571428571429, 'used_evidence_tools': 1.0, 'proposed': 1.0, 'evidence_cites_signal': 0.9642857142857143}
+{'avg_tokens': 3474, 'avg_seconds': 35.2, 'avg_tool_calls': 3.0}
+--- celda 40 [finished]
+
+--- celda 41 [finished]
+
+--- celda 42 [finished]
+Causa correcta: 1.0 | Acción correcta: 0.8928571428571429 | Umbral: 0.8
+GATE OK
+--- celda 43 [finished]
+2026/12/17 19:30:02 INFO mlflow.genai.utils.data_validation: Testing model prediction with the first sample in the dataset. To disable this check, set the MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION environment variable to True.
+2026/12/17 19:33:21 INFO mlflow.genai.utils.data_validation: Testing model prediction with the first sample in the dataset. To disable this check, set the MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION environment variable to True.
+--- celda 44 [finished]
+2026/12/17 19:38:03 INFO mlflow.genai.utils.data_validation: Testing model prediction with the first sample in the dataset. To disable this check, set the MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION environment variable to True.
+2026/12/17 19:40:17 WARNING mlflow.genai.evaluation.harness: Some scorer invocations failed during evaluation. Failure summary: 'evidence_quality': 7/7 failed. Check individual trace assessments for detailed error messages.
+{}

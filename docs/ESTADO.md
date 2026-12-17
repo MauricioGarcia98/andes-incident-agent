@@ -40,7 +40,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | 5 | PROBADO CON CAMBIOS | 2026-12-17 | ~10 llamadas de embeddings; jobs de 33–42 s | `05b_test_tools` reproduce todos los valores de referencia. **Agujero de seguridad** en `run_readonly_sql`: 4 formas de leer `ops_scenarios` (las respuestas). Arreglado con un control por plan de Spark (`EXPLAIN`). 14/14 intentos bloqueados; consultas legítimas OK. |
 | 6 | PROBADO CON CAMBIOS | 2026-12-17 | ~80 mil tokens de chat (11 investigaciones + 1 de medición); `06b` 506 s | Agente funciona con modelo real. Comparación (3 lotes c/u): `gpt-oss-20b` 3/3 (3,4–6,7 mil tokens), `llama-3-3-70b` 3/3 (~8,7 mil), `qwen3-next-80b` 0/3 (escribe `propose_fix` como texto). ~60 s extra en 6/11 investigaciones, probable espera por 429. Cambios: MLflow 3 en `00_config`, `CANDIDATOS` completados. Elección de `MODEL`: pendiente de Nahuel. |
 | 7 | PROBADO CON CAMBIOS | 2026-12-17 | ~44 mil tokens (12 investigaciones con gpt-oss-20b) | `MODEL = databricks-gpt-oss-20b` (decisión de Nahuel). `07a`: 12 propuestas reales; causa 12/12, acción 10/12 (falla `late_data`). Aprobaciones reproducen la guía: 1000 / 970+30 / 900+100; reenvío → ACKNOWLEDGED; rechazo → nada ejecutado; idempotente. `review()` ahora avisa si no cambió nada. |
-| 8 | PENDIENTE | | | |
+| 8 | PROBADO CON CAMBIOS | 2026-12-17 | ~250 mil tokens de chat (28 + 10 + 10 + 7 investigaciones, + prueba del juez); `08_eval` 1.386 s (23 min) | **Diseño original, sin reforzar.** Baseline sin IA: causa 0,857 / acción 0,857 (falla los 4 `missing_file`). Agente gpt-oss-20b (28): causa **1,00** / acción **0,893** → **GATE OK**. Los 3 errores son `late_data` (acción). Candidatos (10): gpt-oss 1,00/0,70; Llama 3.3 1,00/**1,00** (usó `search_runbooks` 10/10; gpt-oss 1/28). Juez `Guidelines` falló en silencio (`databricks.agents` no instalado) → arreglado con `model="databricks:/databricks-gpt-oss-20b"`, probado en 3 casos. |
 | 9 | PENDIENTE | | | |
 | 10 | PENDIENTE | | | |
 
@@ -236,3 +236,22 @@ Pruebas: `03c_robustez` → 21/21 (`columna_extra` → `SUCCESS` con el aviso); 
   Idempotencia: re-aprobar una propuesta ya `APPLIED`, aprobar un id inexistente y re-aplicar → conteos idénticos. Evidencia: `docs/evidencia/fase7_aprobacion.json`.
 - **Mejora a `review()`**: usa `num_affected_rows` del `UPDATE` e imprime `No se cambió nada: <id> no existe o ya no está PENDING_APPROVAL.` (en la guía, un id mal pegado no daba ningún aviso). Probado con la celda de ejemplo (`PEGÁ_ACÁ_UN_proposal_id`).
 - Quedan 7 propuestas `PENDING_APPROVAL` (útiles para la Fase 9).
+
+## Fase 8 — detalle (2026-12-17)
+
+- Corrida: `andes-08_eval`, `SUCCESS` en 1.386 s (23 min). Sin 429 de cuota diaria. Evidencia: `docs/evidencia/fase8_08_eval_salida.txt` y `docs/evidencia/fase8_resultados.json` (salidas caso por caso leídas de las trazas MLflow con `tools/verificacion/v08_resultados.py`, porque `display()` no aparece en el export del job).
+- Se corrió **tal cual el diseño de la guía, sin reforzar** (decisión de Nahuel: medir primero, reforzar después).
+
+| Sistema | n | Causa | Acción | Usa herramientas de evidencia | Propone | Evidencia cita una señal |
+|---|---|---|---|---|---|---|
+| Baseline sin IA (regla fija) | 28 | 0,857 | 0,857 | 1,00 | 1,00 | 0,714 |
+| Agente `gpt-oss-20b` | 28 | **1,000** | **0,893** | 1,00 | 1,00 | 0,964 |
+| Candidato `gpt-oss-20b` (`eval_data[::3]`) | 10 | 1,000 | 0,700 | 1,00 | 1,00 | 1,00 |
+| Candidato `llama-3-3-70b` (`eval_data[::3]`) | 10 | 1,000 | **1,000** | 1,00 | 1,00 | 0,60 |
+
+- **Baseline**: falla exactamente los 4 `missing_file` (no hay control DQ que falle; el error está en el historial como `PATH_NOT_FOUND`, la regla no lo mira) → `unknown`/`ESCALATE`. Coincide con el ≈0,857 que anticipa la guía.
+- **Agente gpt-oss-20b**: los 4 `missing_file` bien (lee el error del historial). Errores: `B-20261120-lat` → RESEND, `B-20261126-lat` → QUARANTINE, `B-20261202-lat` → RESEND (correcto: `ESCALATE_TO_HUMAN`). Acertó 1 de 4 `late_data`. Usó `search_runbooks` en 1 de 28 investigaciones.
+- **Llama 3.3** usó `search_runbooks` en **10 de 10** y acertó todas las acciones (incluidos 3 `late_data`), a cambio de ~2,7× tokens (8.764 vs 3.200 promedio) y evidencia que cita menos señales (0,60).
+- Tokens/tiempos medidos: gpt-oss 3.487 tokens promedio (1.997–5.279), 36 s promedio, 13 de 28 con >60 s (esperas por límite de pedidos); Llama 8.764 (8.340–9.668), 35 s.
+- **Juez `Guidelines`**: métricas `{}` con el notebook en `SUCCESS`. Las trazas muestran `SCORER_ERROR: No module named 'databricks.agents'`. Arreglo (1 intento): `Guidelines(..., model="databricks:/databricks-gpt-oss-20b")` → 3/3 evaluados (`evidence_quality/mean = 1.0`, con justificación). Probado con `tools/verificacion/v08_juez_fix.py`; el `08_eval.py` completo **no** se re-corrió con el arreglo. Observación: el juez dio "yes" a un caso `late_data` con acción equivocada: mide calidad de la evidencia, no si la acción es correcta.
+- Siguiente (pedido por Nahuel): evaluar en lotes `R-` (ids neutros) y luego reforzar el uso de runbooks y volver a medir.

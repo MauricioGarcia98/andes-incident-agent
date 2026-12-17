@@ -204,4 +204,30 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 
 ---
 
-*(Continúa en la Fase 8: evaluación del diseño original, y después el refuerzo y su medición.)*
+## Parte 6 — Evaluar: ¿el agente es mejor que una regla fija?
+
+### D18. Medir primero, reforzar después
+
+- **Contexto:** en la Fase 7 ya se veía que el agente casi no consultaba los runbooks y fallaba la acción de `late_data`. Se podía arreglar antes de evaluar.
+- **Decisión (de Nahuel):** evaluar **el diseño tal cual** y reforzar después. Así queda un "antes" con números reales y la mejora se puede demostrar, no solo afirmar. Arreglar antes de medir esconde el problema y deja una historia sin evidencia.
+
+### D19. Qué dijo la evaluación (28 casos)
+
+- **Cómo se mide:** `mlflow.genai.evaluate` corre el sistema sobre 28 lotes fallados con respuesta conocida (`ops_scenarios`) y le pone nota con 5 "scorers", funciones simples que comparan la salida con lo esperado. Hay un **baseline sin IA**: una regla fija "el primer control que falló → su causa". Si el agente no le gana a una regla de 15 líneas, no vale lo que cuesta.
+- **Resultado:** el baseline acierta 0,857 en causa y acción. Falla exactamente los 4 `missing_file`, porque ahí no falla ningún control: el error está en el historial (`PATH_NOT_FOUND`) y la regla no lo mira. El agente (gpt-oss-20b) acierta **1,00 en causa y 0,893 en acción → pasa el GATE (≥0,80)**. Gana justamente donde hace falta leer, no solo mapear.
+- **Pero:** los 3 errores son todos `late_data` (acertó 1 de 4). El runbook RB-04 dice "escalar a un humano"; el agente lo consultó en **1 de 28** investigaciones, aunque el prompt dice "consultá search_runbooks antes de proponer". Elige la acción "por intuición": a veces reenvío, a veces cuarentena.
+- **Comparación de candidatos (10 casos):** Llama 3.3 70B usó `search_runbooks` en **10 de 10** y acertó **todas** las acciones; gpt-oss-20b, 0,70. Llama cuesta ~2,7× tokens (8,8 mil vs 3,2 mil). Su evidencia cita menos señales concretas (0,60 vs 1,00): dice más "según el runbook" y menos "max_lag_days = 5".
+- **Qué aprendí:** (1) el GATE pasó, pero un promedio alto puede esconder una categoría entera mal; hay que mirar los errores **caso por caso**. (2) Un modelo que "investiga bien" puede ignorar una instrucción del prompt; otro modelo la cumple siempre. Elegir modelo no es solo precio y acierto: también es **obediencia a las reglas**. (3) Dos caminos para arreglarlo: cambiar a Llama (más caro) o **hacer cumplir la regla desde el código** (barato y no depende del modelo). Eso es la Fase 8b.
+
+### D20. El juez que "funcionó" sin funcionar
+
+- **Qué pasó:** la última celda usa un **juez LLM** (`Guidelines`): otro modelo lee la respuesta y dice si la evidencia es concreta. Imprimió `{}` y el notebook terminó en `SUCCESS`. Sin error rojo.
+- **Cómo lo investigué:** (1) `{}` significa "ninguna métrica", no "nota cero". (2) Leí las trazas de esa corrida en MLflow (`tools/verificacion/v08_juez.py`): cada caso tenía una evaluación `evidence_quality` con `SCORER_ERROR: No module named 'databricks.agents'`. (3) `import databricks.agents` → no instalado. MLflow atrapa el error de cada juez para no cortar toda la evaluación, y por eso no "explota".
+- **Opciones:** (a) instalar `databricks-agents` (paquete pesado; en la Fase 0 la instalación de `databricks-openai` se colgó 25 min); (b) decirle al juez **qué modelo usar**, uno de nuestros endpoints: `model="databricks:/databricks-gpt-oss-20b"`.
+- **Decisión:** (b). Probado en 3 casos: 3 evaluaciones `yes` con justificación escrita.
+- **Lo que hay que saber del juez:** dio `yes` a un caso `late_data` con la acción **equivocada**. Evalúa si la evidencia es concreta y coherente, no si la decisión es correcta. Por eso la exactitud se mide con scorers deterministas y el juez solo agrega una opinión sobre la calidad.
+- **Para contar:** "el pipeline de evaluación decía SUCCESS y no había medido nada. Revisar las trazas, no solo el semáforo verde, fue lo que lo detectó".
+
+---
+
+*(Continúa en la Fase 8b: evaluación con ids neutros, refuerzo del uso de runbooks y nueva medición.)*
