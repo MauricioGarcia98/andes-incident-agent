@@ -8,7 +8,7 @@ Método de ejecución de notebooks: **sin definir** (bloqueado por el token, ver
 | Fase | Estado | Fecha | Consumo | Notas |
 |---|---|---|---|---|
 | A (acceso y humo) | BLOQUEADO | 2026-12-17 | 0 tokens LLM | El token autentica (`current_user.me` OK) pero tiene *scopes* limitados: falla `unity-catalog`, `model-serving`, `workspace`, `jobs`, `sql`, `mlflow`. Hay que generar un token **sin scopes**. |
-| B (preparar material) | BLOQUEADO | 2026-12-17 | — | Falta `docs/original/Proyecto_DE3_Agente_Incidentes_v2.md` en el repo (el Anexo E con los notebooks está ahí). |
+| B (preparar material) | PENDIENTE | 2026-12-17 | — | Guía v2 subida a `docs/original/` (4297 líneas; Anexo E desde la línea 3046). |
 | 0 | PENDIENTE | | | |
 | 1 | PENDIENTE | | | |
 | 2 | PENDIENTE | | | |
