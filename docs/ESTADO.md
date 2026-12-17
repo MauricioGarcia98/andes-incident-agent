@@ -24,7 +24,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | A (acceso y humo) | PROBADO | 2026-12-17 | ~90 tokens LLM; 1 job serverless de 33 s | Token nuevo con `all-apis`: las 7 llamadas de humo OK. Esquema y carpeta creados. Notebook de humo en serverless: `SUCCESS`. Llama 3.3 70B responde; Llama 3.1 8B sigue deprecado. |
 | B (preparar material) | PROBADO | 2026-12-17 | — | `tools/extraer_notebooks.py` sacó del Anexo E **15 notebooks, 82 celdas** (coincide con la guía) a `notebooks/`. Ejecutor reutilizable: `tools/run_notebook.py <nb.py> [deps.py ...]`. |
 | 0 | PROBADO CON CAMBIOS | 2026-12-17 | ~16,8 mil tokens de chat (medición) + ~0,3 mil (00a); 7 jobs serverless | `00a_modelos` final: `SUCCESS` en 103 s. Cambios: celdas `%pip install -q openai httpx` + `restartPython()`; `MODEL=databricks-meta-llama-3-3-70b-instruct` (provisorio hasta la Fase 6); `EMB_MODEL=databricks-qwen3-embedding-0-6b` (medido). Cliente: `get_open_ai_client()`. |
-| 1 | PENDIENTE | | | |
+| 1 | PROBADO CON CAMBIOS | 2026-12-17 | 0 tokens LLM; 4 jobs serverless (33–72 s) | `01_setup_tables` `SUCCESS` (42 s), idempotente. 5 tablas `ops_*` + volumen `landing` verificados por SDK. `00_config`: esquema `andes_incident_test`, modelos de la Fase 0 e instalación **condicional** de `openai`+`httpx` con reinicio (ver detalle). |
 | 2 | PENDIENTE | | | |
 | 3 | PENDIENTE | | | |
 | 4 | PENDIENTE | | | |
@@ -128,3 +128,18 @@ Referencias de la guía reproducidas: `order_id repetidos` → RB-02 y `archivo 
 - `00a_modelos` final en job serverless: `SUCCESS` en 103 s. Salida por celda en `docs/evidencia/fase0_00a_modelos_salida.txt`. Coincide con la prueba manual de Nahuel (`hola`, 47 tokens; `obtener_hora` con `'{}'`).
 - **Riesgo anotado para las fases 6–8:** `mlflow.genai.evaluate` y `Guidelines` necesitan MLflow 3; el job arranca con `mlflow-skinny` 2.11. Habrá que instalar `mlflow>=3` con `%pip` o fijar un entorno serverless más nuevo.
 - Herramienta nueva: `tools/salidas_corrida.py <nombre>` muestra la salida real de cada celda de la última corrida.
+
+## Fase 1 — detalle (2026-12-17)
+
+| Intento | `00_config` | Resultado |
+|---|---|---|
+| 1 | Celda `%pip install -q openai httpx`, **sin** reinicio | `FAILED`: `ImportError: cannot import name 'Sentinel' from 'typing_extensions'` → `Open AI is not installed`. `%pip` sí corre dentro de un `%run`, pero `openai` actualiza `pydantic` y choca con el `typing_extensions` viejo ya cargado en memoria. |
+| 2 | `%pip` + `dbutils.library.restartPython()` dentro de `00_config` | `SUCCESS` (72 s). El reinicio funciona aun dentro de un `%run`. |
+| — | Problema previsto: los notebooks encadenan `%run` (p. ej. `08_eval` → `00_config`, `03_pipeline`, `05_tools`, `06_agent`, que a su vez corren `00_config`). Un reinicio en cada `%run` borraría lo definido antes. | |
+| 3 | Instalación **condicional**: `importlib.util.find_spec` → si falta `openai` o `httpx`, `pip install` (por `subprocess`) + `restartPython()`; si ya están, no hace nada | Prueba de `%run` doble (`d3_run_anidado`): una variable y una función definidas entre los dos `%run` **sobreviven**; `SUCCESS` en 33 s. `01_setup_tables` con este `00_config`: `SUCCESS` en 42 s. |
+
+Verificación (SDK, fuera del notebook): tablas `ops_agent_audit` (9 columnas), `ops_dq_results` (7), `ops_incident_proposals` (12), `ops_pipeline_runs` (9), `ops_runbooks` (5) y volumen `landing` en `workspace.andes_incident_test`.
+
+Chequeo de compatibilidad serverless sobre los 15 notebooks (búsqueda de RDD, `sc.`, `.cache()`, `.persist()`, `spark.conf.set`, DBFS, streaming, Hive): **nada encontrado**. Solo quedan `mlflow` (fases 6–8) y los `%run` encadenados (resueltos con la instalación condicional).
+
+Nota: `display()` en un job no deja la tabla en la exportación de la corrida; por eso la verificación se hace con el SDK.

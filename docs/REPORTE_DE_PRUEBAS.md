@@ -32,3 +32,21 @@ Tokens usados: CompletionUsage(completion_tokens=3, prompt_tokens=44, total_toke
 **Consumo:** ~16,8 mil tokens de chat en la medición; ~0,3 mil en `00a`. Un 429 por límite de pedidos por segundo (QPS) al llamar sin pausas.
 
 **Tiempo:** jobs de 42–103 s cada uno (más 2 jobs colgados cancelados a los 10 y 25 min).
+
+## Fase 1 — Configuración y tablas operativas — PROBADO CON CAMBIOS
+
+**Qué se probó:** `01_setup_tables` (con `%run ./00_config`) en job serverless, 3 versiones de `00_config` (ver `docs/ESTADO.md`), y un `%run` doble para confirmar que no se pierde estado.
+
+**Evidencia (salida real, recortada)**
+
+```
+--- celda 3 (00_config)
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+```
+
+Verificación por SDK: `['ops_agent_audit', 'ops_dq_results', 'ops_incident_proposals', 'ops_pipeline_runs', 'ops_runbooks'] ['landing']` → OK.
+Prueba de `%run` doble: `{"MARCA": "sigo vivo", "funcion": 42, "client": "OpenAI", "SCHEMA": "andes_incident_test"}`.
+
+**Consumo:** 0 tokens LLM. **Tiempo:** jobs de 33–72 s.

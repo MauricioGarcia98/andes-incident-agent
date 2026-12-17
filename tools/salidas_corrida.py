@@ -20,7 +20,15 @@ lineas = [f"# {nombre}: {run.state.life_cycle_state.value}/{run.state.result_sta
 for i, cmd in enumerate(nb["commands"], 1):
     res = cmd.get("results") or {}
     datos = res.get("data")
-    texto = "".join(d.get("data", "") for d in datos if isinstance(d, dict)) if isinstance(datos, list) else str(datos or "")
+    if res.get("type") == "table":  # salida de display(): filas + esquema
+        cols = [c.get("name") for c in res.get("schema", [])]
+        texto = " | ".join(cols) + "\n" + "\n".join(" | ".join(map(str, f)) for f in (datos or [])[:30])
+    elif isinstance(datos, list):
+        texto = "".join(d["data"] if isinstance(d, dict) and isinstance(d.get("data"), str) else "" for d in datos)
+    else:
+        texto = str(datos or "")
+    if res.get("cause") or res.get("summary"):
+        texto += "\nERROR: " + str(res.get("summary") or res.get("cause"))[:500]
     lineas.append(f"--- celda {i} [{cmd.get('state')}]\n{limpiar(texto).rstrip()}")
 salida = "\n".join(lineas)
 print(salida)
