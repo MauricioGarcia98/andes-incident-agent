@@ -22,7 +22,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | Fase | Estado | Fecha | Consumo | Notas |
 |---|---|---|---|---|
 | A (acceso y humo) | PROBADO | 2026-12-17 | ~90 tokens LLM; 1 job serverless de 33 s | Token nuevo con `all-apis`: las 7 llamadas de humo OK. Esquema y carpeta creados. Notebook de humo en serverless: `SUCCESS`. Llama 3.3 70B responde; Llama 3.1 8B sigue deprecado. |
-| B (preparar material) | PENDIENTE | 2026-12-17 | — | Guía v2 subida a `docs/original/` (4297 líneas; Anexo E desde la línea 3046). |
+| B (preparar material) | PROBADO | 2026-12-17 | — | `tools/extraer_notebooks.py` sacó del Anexo E **15 notebooks, 82 celdas** (coincide con la guía) a `notebooks/`. Ejecutor reutilizable: `tools/run_notebook.py <nb.py> [deps.py ...]`. |
 | 0 | PENDIENTE | | | |
 | 1 | PENDIENTE | | | |
 | 2 | PENDIENTE | | | |
