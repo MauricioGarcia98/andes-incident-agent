@@ -23,7 +23,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 |---|---|---|---|---|
 | A (acceso y humo) | PROBADO | 2026-12-17 | ~90 tokens LLM; 1 job serverless de 33 s | Token nuevo con `all-apis`: las 7 llamadas de humo OK. Esquema y carpeta creados. Notebook de humo en serverless: `SUCCESS`. Llama 3.3 70B responde; Llama 3.1 8B sigue deprecado. |
 | B (preparar material) | PROBADO | 2026-12-17 | — | `tools/extraer_notebooks.py` sacó del Anexo E **15 notebooks, 82 celdas** (coincide con la guía) a `notebooks/`. Ejecutor reutilizable: `tools/run_notebook.py <nb.py> [deps.py ...]`. |
-| 0 | EN PAUSA (429) | 2026-12-17 | < 100 tokens hoy en la fase | Ver "Fase 0 — detalle". `00a` original reproduce el `ImportError` de `openai`. La medición de modelos frenó por límite de pedidos por segundo (429 QPS), no por cuota diaria. Esperando OK de Nahuel para reintentar con pausas. |
+| 0 | EN PAUSA (cliente en serverless) | 2026-12-17 | ~16,7 mil tokens de chat + 3×14 textos de embeddings | Medición de 7 modelos de chat y 3 de embeddings **hecha** (sin 429 con pausas de 4 s). Elección de embeddings: `qwen3-embedding-0-6b`. Bloqueo: instalar el cliente `openai` en un job serverless (3 intentos fallidos, ver detalle). Esperando decisión de Nahuel. |
 | 1 | PENDIENTE | | | |
 | 2 | PENDIENTE | | | |
 | 3 | PENDIENTE | | | |
@@ -83,3 +83,38 @@ Pendiente para la Fase 0: repetir `00a_modelos` (tool calling con 3–4 modelos)
 4. **Medición desde la sesión** (`tools/medir_modelos.py`, timeout 90 s, sin reintentos): las 3 primeras llamadas a `databricks-gpt-oss-20b` respondieron (0,3–0,7 s); la 4ª devolvió `429 REQUEST_LIMIT_EXCEEDED: Exceeded workspace QPS rate limit for databricks-gpt-oss-20b`. Es un **límite por segundo** del workspace Free Edition, no la cuota diaria. Se paró según `CLAUDE.md`.
 
 Propuesta para seguir (requiere OK): repetir con **una pausa fija entre llamadas** (p. ej. 3–5 s) y, ante un 429, esperar 30 s una sola vez y si vuelve, saltar ese modelo. Esto también le importa al agente y a la evaluación de la Fase 8 (muchas llamadas seguidas).
+
+### Medición de modelos (2026-12-17, `tools/medir_modelos.py`, 1 corrida por prueba, `temperature=0`, pausa 4 s)
+
+Evidencia completa: `docs/evidencia/fase0_medicion.json`. Sin ningún 429 con las pausas. Total: 16.701 tokens de chat.
+
+| Modelo | `max_tokens=10` | `tools` auto / `required` | `tool_choice` forzado a una función | Ida y vuelta (pide `consultar_lote`, recibe evidencia, responde) | Tokens por llamada con tools | Latencia típica |
+|---|---|---|---|---|---|---|
+| `gpt-oss-20b` | **vacío** (`finish=length`: gasta los tokens razonando) | OK / OK | OK | OK, `batch_id` correcto | ~180–260 | 0,3–2 s |
+| `gpt-oss-120b` | **vacío** (igual) | OK / OK | OK | OK; paso 2 tardó 8,4 s | ~190–260 | 0,7–8 s |
+| `meta-llama-3-3-70b-instruct` | OK | OK / OK | OK | OK | **~650–870** (el prompt de tools le agrega mucho) | 0,2–2 s |
+| `llama-4-maverick` | OK | OK / OK | OK | OK | ~335–515 | 0,4–1,4 s |
+| `qwen3-next-80b-a3b-instruct` | OK | OK / OK | **400** `Model output is not in expected format` | OK | ~170–320 | 0,2–0,6 s |
+| `qwen35-122b-a10b` | razonamiento cortado | OK / OK | OK | OK, pero `content` viene como **lista de bloques** (`reasoning` + `text`), no texto | ~330–500 | 1,4–6,7 s |
+| `gemma-3-12b` | OK | OK / OK | OK | OK | ~440–660 | 0,2–0,9 s |
+
+Notas:
+- Los 7 aceptan `tools` y `tool_choice="required"`. El agente de la guía (`06_agent`) **no** usa `tool_choice`, así que la falla de qwen3-next no lo afecta.
+- Riesgo para la Fase 6: `_text()` en `06_agent` devuelve `""` si `content` es lista → con `qwen35-122b` se perdería el texto. Arreglar extrayendo los bloques `type == "text"` si se usa ese modelo.
+- Elección **provisoria** de chat para `00_config`: se decide en la Fase 6 corriendo los mismos lotes con 3 candidatos (protocolo B2 de la guía). Candidatos: `gpt-oss-20b`, `qwen3-next-80b-a3b-instruct`, `meta-llama-3-3-70b-instruct`.
+
+| Embeddings | Dimensión | Aciertos top-1 (5 consultas en español contra los 9 runbooks) | Detalle |
+|---|---|---|---|
+| `gte-large-en` | 1024 | 4/5 | Falla "cambiaron los nombres de las columnas" (da RB-05) |
+| `bge-large-en` | 1024 | 4/5 | Falla "llegaron menos filas que siempre" (da RB-08) |
+| `qwen3-embedding-0-6b` | 1024 | **5/5** | Mayor distancia entre 1º y 2º en casi todas → **elegido** |
+
+Referencias de la guía reproducidas: `order_id repetidos` → RB-02 y `archivo no encontrado` → RB-09 con los tres modelos.
+
+### Bloqueo: cliente `openai` dentro de un job serverless (3 intentos)
+
+| Intento | Notebook | Resultado |
+|---|---|---|
+| 1 | `%pip install -q openai databricks-openai` + `restartPython()` + medición | Corriendo 25 min sin terminar; cancelado. |
+| 2 | Igual, solo con las 2 llamadas de prueba de clientes (`notebooks/00b_clientes.py`) | Corriendo >10 min sin terminar; cancelado. → el cuelgue **no** es del modelo: está en instalar/reiniciar o en `DatabricksOpenAI()`. |
+| 3 | `%pip install -q openai` + `restartPython()` + `get_open_ai_client()` | `FAILED` en 72 s: `ModuleNotFoundError: No module named 'httpx'` (lo importa `databricks/sdk/mixins/open_ai_client.py`). |

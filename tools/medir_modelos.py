@@ -39,21 +39,46 @@ EVIDENCIA = json.dumps({"batch_id": "B-0007", "task": "dq_checks", "status": "FA
                         "check": "dup_rate", "metric": 0.05, "threshold": 0.0})
 
 class CuotaAgotada(Exception):
-    pass
+    """429 que no es por segundo (cuota diaria u otro): se corta toda la medición."""
+
+class SaltarModelo(Exception):
+    """429 por segundo que se repitió después de esperar: se saltea el modelo."""
+
+PAUSA = 4      # segundos entre llamadas (límite de pedidos por segundo de Free Edition)
+ESPERA_429 = 30
+EVENTOS_429 = []
+
+def crear(fn, modelo, **kw):
+    """Llama con pausa previa; ante un 429 por segundo espera 30 s y reintenta UNA vez."""
+    for intento in (1, 2):
+        time.sleep(PAUSA)
+        t0 = time.time()
+        try:
+            return fn(model=modelo, **kw), time.time() - t0
+        except Exception as e:
+            txt = str(e)
+            if "429" not in txt and "RESOURCE_EXHAUSTED" not in txt:
+                raise
+            EVENTOS_429.append(f"{modelo} intento {intento}: {txt[:160]}")
+            print(f"  429 en {modelo} (intento {intento})", flush=True)
+            if "QPS" not in txt:
+                raise CuotaAgotada(txt[:300])
+            if intento == 2:
+                raise SaltarModelo(txt[:200])
+            time.sleep(ESPERA_429)
 
 def llamar(modelo, **kw):
     t0 = time.time()
     try:
-        r = client.chat.completions.create(model=modelo, temperature=0, **kw)
-        print(f"  {modelo} {time.time()-t0:.1f}s", flush=True)
+        r, seg = crear(client.chat.completions.create, modelo, temperature=0, **kw)
+        print(f"  {modelo} {seg:.1f}s", flush=True)
+    except (CuotaAgotada, SaltarModelo):
+        raise
     except Exception as e:
-        txt = str(e)
-        if "429" in txt or "RESOURCE_EXHAUSTED" in txt or "rate limit" in txt.lower():
-            raise CuotaAgotada(txt[:300])
-        return {"error": f"{type(e).__name__}: {txt[:220]}", "seg": round(time.time() - t0, 1)}
+        return {"error": f"{type(e).__name__}: {str(e)[:220]}", "seg": round(time.time() - t0, 1)}
     m = r.choices[0].message
     tc = [{"name": t.function.name, "args": t.function.arguments} for t in (m.tool_calls or [])]
-    return {"seg": round(time.time() - t0, 1), "tokens": r.usage.total_tokens if r.usage else None,
+    return {"seg": round(seg, 1), "tokens": r.usage.total_tokens if r.usage else None,
             "finish": r.choices[0].finish_reason, "texto": (m.content or "")[:160], "tool_calls": tc, "_msg": m}
 
 def limpio(d):
@@ -62,7 +87,8 @@ def limpio(d):
 medicion, tokens_totales = {}, 0
 try:
     for mod in MODELOS:
-        res = {}
+      res = {}
+      try:
         hola = [{"role": "user", "content": "Respondé solo con la palabra: hola"}]
         res["hola_max10"] = llamar(mod, messages=hola, max_tokens=10)
         res["hola_max300"] = llamar(mod, messages=hola, max_tokens=300)
@@ -87,10 +113,12 @@ try:
                                       "function": {"name": tc0.function.name, "arguments": tc0.function.arguments}}]},
                      {"role": "tool", "tool_call_id": tc0.id, "content": EVIDENCIA}]
             res["agente_paso2"] = llamar(mod, messages=msgs, tools=AGENTE, max_tokens=800)
-        for v in res.values():
-            tokens_totales += v.get("tokens") or 0
-        medicion[mod] = {k: limpio(v) for k, v in res.items()}
-        print(mod, "listo", flush=True)
+      except SaltarModelo as e:
+        res["salteado"] = {"error": f"429 repetido tras esperar {ESPERA_429}s: {e}"}
+      for v in res.values():
+          tokens_totales += v.get("tokens") or 0
+      medicion[mod] = {k: limpio(v) for k, v in res.items()}
+      print(mod, "listo", flush=True)
 except CuotaAgotada as e:
     RESULT["cuota_agotada"] = str(e)
 
@@ -124,8 +152,8 @@ for mod in ["databricks-gte-large-en", "databricks-bge-large-en", "databricks-qw
     try:
         t0 = time.time()
         ids = list(RUNBOOKS)
-        vr = [d.embedding for d in client.embeddings.create(model=mod, input=list(RUNBOOKS.values())).data]
-        vq = [d.embedding for d in client.embeddings.create(model=mod, input=list(CONSULTAS)).data]
+        vr = [d.embedding for d in crear(client.embeddings.create, mod, input=list(RUNBOOKS.values()))[0].data]
+        vq = [d.embedding for d in crear(client.embeddings.create, mod, input=list(CONSULTAS))[0].data]
         detalle, aciertos = {}, 0
         for (q, esperado), v in zip(CONSULTAS.items(), vq):
             sims = sorted(((coseno(v, r), i) for r, i in zip(vr, ids)), reverse=True)
@@ -136,6 +164,8 @@ for mod in ["databricks-gte-large-en", "databricks-bge-large-en", "databricks-qw
     except Exception as e:
         emb[mod] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
 RESULT["embeddings"] = emb
+RESULT["eventos_429"] = EVENTOS_429
+RESULT["pausa_entre_llamadas_s"] = PAUSA
 
 
 salida = sys.argv[1] if len(sys.argv) > 1 else "docs/evidencia/fase0_medicion.json"
