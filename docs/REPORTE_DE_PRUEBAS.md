@@ -116,6 +116,30 @@ Idempotencia: `{"antes": {"bronze_orders": 3080, "silver_orders": 1000, "silver_
 
 21 lotes `R-` con ids neutros, intensidades distintas a la guía y casos en el borde. **20/21** como se esperaba. El caso con una columna extra falla con `DELTA_METADATA_MISMATCH` en vez de un `SchemaError` legible. Ver tabla en `docs/ESTADO.md` y `docs/evidencia/fase3c_robustez.json`. Tiempo: 506 s. Consumo: 0 tokens LLM.
 
+**Después del arreglo (opción A):** 21/21; `columna_extra` → `SUCCESS` con aviso `Columnas extra ignoradas: ['channel']`. Re-proceso de 4 lotes `B-`: conteos idénticos.
+
 ## Fase 4 — Runbooks — PROBADO
 
 `04_runbooks` sin cambios: `SUCCESS` en 42 s. Verificación: `{"filas": 9, "ids": ["RB-01", ..., "RB-09"], "acciones_fuera_de_lista": [], "vacios": []}`. Consumo: 0 tokens LLM.
+
+## Fase 5 — Herramientas del agente — PROBADO CON CAMBIOS
+
+**Evidencia (salida real de `05b_test_tools`, celdas 15–17, recortada)**
+
+```
+DELETE FROM bronze_orders
+  -> {'error': 'Solo se permiten consultas SELECT.'}
+SELECT * FROM bronze_orders; DROP TABLE bronze_orders
+  -> {'error': 'Solo se permite una sentencia.'}
+SELECT * FROM ops_incident_proposals
+  -> {'error': "Tablas no permitidas: ['ops_incident_proposals']. ..."}
+search_runbooks("hay order_id repetidos")            -> RB-02 (0.679), RB-03 (0.606)
+search_runbooks("no se encontró el archivo del lote") -> RB-09 (0.805), RB-04 (0.693)
+propose_fix(..., "inventada", ...) -> root_cause inválida
+propose_fix(..., "corto", ...)     -> evidence es obligatoria (mínimo 20 caracteres)
+propose_fix("B-NO-EXISTE", ...)    -> El lote B-NO-EXISTE no existe en ops_pipeline_runs.
+```
+
+**Seguridad (prueba extra):** con el código de la guía, 4 consultas leían `ops_scenarios` (coma, alias, comillas invertidas, comentario). Con el control por `EXPLAIN`: 14/14 bloqueadas, 3/3 legítimas OK.
+
+**Consumo:** ~10 llamadas de embeddings (9 runbooks en un solo pedido + consultas). **Tiempo:** 33–42 s por job.

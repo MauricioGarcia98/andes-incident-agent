@@ -40,6 +40,22 @@ def tool_get_dq_results(batch_id: str):
 
 # COMMAND ----------
 
+def _fuentes_del_plan(q):
+    """Pregunta a Spark qué datos leería la consulta (EXPLAIN no la ejecuta).
+    Devuelve el nombre completo de cada fuente; las que no tienen nombre (archivos) salen como <...>."""
+    plan = spark.sql("EXPLAIN EXTENDED " + q).collect()[0][0]
+    if "== Analyzed Logical Plan ==" not in plan:   # la consulta ni siquiera se pudo analizar
+        raise ValueError(plan.strip()[:400])
+    analizado = plan.split("== Analyzed Logical Plan ==")[1].split("== Optimized Logical Plan ==")[0]
+    fuentes = []
+    for m in re.finditer(r"\b(\w*)Relation\b\s*([^\s\[]*)", analizado):
+        tipo, nombre = m.groups()
+        if tipo in ("OneRow", "Local"):   # SELECT 1 o VALUES: no leen tablas
+            continue
+        fuentes.append(nombre.replace("`", "") or f"<{tipo or 'archivo'} sin nombre>")
+    return fuentes
+
+
 def tool_run_readonly_sql(query: str):
     q = query.strip().rstrip(";")
     if ";" in q:
@@ -51,6 +67,16 @@ def tool_run_readonly_sql(query: str):
     used = {t.split(".")[-1].lower() for t in re.findall(r"(?i)\b(?:from|join)\s+([a-z0-9_\.]+)", q)}
     if not used <= ALLOWED_TABLES:
         return {"error": f"Tablas no permitidas: {sorted(used - ALLOWED_TABLES)}. Permitidas: {sorted(ALLOWED_TABLES)}"}
+    # Segundo control (el que decide): las fuentes reales según el plan de Spark.
+    # El primero solo lee el texto y se puede engañar con comas, comillas o comentarios.
+    try:
+        fuentes = _fuentes_del_plan(q)
+    except Exception as e:
+        return {"error": str(e)[:500]}
+    permitidas = {f"{CATALOG}.{SCHEMA}.{t}" for t in ALLOWED_TABLES}
+    prohibidas = sorted(set(fuentes) - permitidas)
+    if prohibidas:
+        return {"error": f"Tablas no permitidas: {prohibidas}. Permitidas: {sorted(ALLOWED_TABLES)}"}
     try:
         return {"rows": rows_to_list(spark.sql(f"SELECT * FROM ({q}) LIMIT 50"))}
     except Exception as e:

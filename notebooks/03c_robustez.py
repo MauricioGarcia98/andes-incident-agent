@@ -96,10 +96,12 @@ for bid, caso, estado, checks, causa, accion in filas:
     real = run_pipeline(bid)
     fallos = sorted(r.check_name for r in spark.table("ops_dq_results")
                     .where((F.col("batch_id") == bid) & (F.col("status") == "FAIL")).collect())
+    avisos = [r.detail for r in spark.table("ops_dq_results")
+              .where((F.col("batch_id") == bid) & (F.col("status") == "WARN")).collect()]
     err = [f"{r.task}: {r.error_type}: {(r.error_message or '')[:120]}" for r in spark.table("ops_pipeline_runs")
            .where((F.col("batch_id") == bid) & (F.col("status") == "FAILED")).collect()]
     ok = (real == estado) and (",".join(fallos) == checks)
-    resultados.append((caso, bid, estado, real, checks, ",".join(fallos), "OK" if ok else "DIFERENTE", "; ".join(err)))
+    resultados.append((caso, bid, estado, real, checks, ",".join(fallos), "OK" if ok else "DIFERENTE", "; ".join(err + avisos)))
 
 for r in resultados:
     print(f"{r[6]:9s} {r[0]:22s} esperado={r[2]:7s} real={r[3]:7s} checks_esp=[{r[4]}] checks_real=[{r[5]}] {r[7]}")

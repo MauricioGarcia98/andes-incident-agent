@@ -27,9 +27,9 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | 1 | PROBADO CON CAMBIOS | 2026-12-17 | 0 tokens LLM; 4 jobs serverless (33–72 s) | `01_setup_tables` `SUCCESS` (42 s), idempotente. 5 tablas `ops_*` + volumen `landing` verificados por SDK. `00_config`: esquema `andes_incident_test`, modelos de la Fase 0 e instalación **condicional** de `openai`+`httpx` con reinicio (ver detalle). |
 | 2 | PROBADO | 2026-12-17 | 0 tokens LLM; 2 corridas de 41–52 s + 2 verificaciones de 26 s | Sin cambios al notebook. 30 lotes (6 sanos + 4 por cada una de las 6 fallas), `ops_scenarios` con 30 filas. Fallas medidas = catálogo de la guía. Reproducible: 2ª corrida → mismos md5 en los 30 CSV y la tabla sigue en 30 filas. |
 | 3 | PROBADO | 2026-12-17 | 0 tokens LLM; `03b_run_all` 598 s (~20 s por lote) + verificaciones | Sin cambios a `03_pipeline`/`03b_run_all`. `SUCCESS: 6 \| FAILED: 24`; los 30 lotes coinciden 1 a 1 con lo que promete la guía (estado por tarea y control en FAIL). Idempotencia verificada re-corriendo 4 lotes: conteos idénticos. |
-| 3c (robustez, extra) | PROBADO — 1 bug hallado | 2026-12-17 | 0 tokens LLM; 506 s | Notebook nuevo `03c_robustez`: 21 lotes `R-` con ids neutros. 20/21 como se esperaba. **Bug:** columna extra → `DELTA_METADATA_MISMATCH` en `ingest_bronze` (no `SchemaError`). Decisión pendiente de Nahuel. Filas `R-` limpiadas; quedan CSV + `ops_scenarios_robustez` (21) para la Fase 8. |
+| 3c (robustez, extra) | PROBADO CON CAMBIOS | 2026-12-17 | 0 tokens LLM; ~500 s | 21 lotes `R-` con ids neutros. 1ª corrida 20/21 (bug de columna extra). Arreglado `ingest_bronze` (opción A de Nahuel: tolerar y avisar) → **21/21**. Sin regresión en lotes `B-`. |
 | 4 | PROBADO | 2026-12-17 | 0 tokens LLM; 42 s | Sin cambios. `ops_runbooks` = 9 filas, sin campos vacíos, todas las `safe_action` en la lista cerrada de 4. |
-| 5 | PENDIENTE | | | |
+| 5 | PROBADO CON CAMBIOS | 2026-12-17 | ~10 llamadas de embeddings; jobs de 33–42 s | `05b_test_tools` reproduce todos los valores de referencia. **Agujero de seguridad** en `run_readonly_sql`: 4 formas de leer `ops_scenarios` (las respuestas). Arreglado con un control por plan de Spark (`EXPLAIN`). 14/14 intentos bloqueados; consultas legítimas OK. |
 | 6 | PENDIENTE | | | |
 | 7 | PENDIENTE | | | |
 | 8 | PENDIENTE | | | |
@@ -177,3 +177,16 @@ Resultado: **20/21**. Detalle: `docs/evidencia/fase3c_robustez.json`. Limpieza v
 **Bug en `03_pipeline.ingest_bronze`:** el control de esquema solo detecta columnas **faltantes**. Una columna **sobrante** pasa el control y rompe el `append` a Delta con un error técnico genérico, que el agente vería como `AnalysisException` y no como un cambio de esquema. Pendiente: decidir con Nahuel cómo corregirlo.
 
 Pendiente para la Fase 8: definir causa/acción esperadas del caso combinado (hoy `NULL`).
+
+## Arreglo del bug de columna extra (opción A, aprobada por Nahuel) — 2026-12-17
+
+`03_pipeline.ingest_bronze`: después del control de columnas faltantes, las columnas **sobrantes** se ignoran (`df.select(*BRONZE_COLS)`, orden fijo) y se registran en `ops_dq_results` con `check_name = 'extra_columns'`, `status = 'WARN'`, `detail = "Columnas extra ignoradas: [...]"`. `log_dq` acepta un `status` opcional.
+Pruebas: `03c_robustez` → 21/21 (`columna_extra` → `SUCCESS` con el aviso); re-proceso de 4 lotes `B-` → conteos idénticos.
+
+## Fase 5 — detalle (2026-12-17)
+
+- `05b_test_tools` (sin cambios): `SUCCESS` en 41 s. Reproduce los valores de referencia: rechaza `DELETE`, dos sentencias con `;` y `ops_incident_proposals`; `hay order_id repetidos` → RB-02 (0,679), `no se encontró el archivo del lote` → RB-09 (0,805); `propose_fix` rechaza causa inventada, evidencia corta y lote inexistente.
+- **Agujero de seguridad** (`tools/verificacion/v05_seguridad_sql.py`): el control de tablas de la guía lee el texto con una expresión regular y toma solo el nombre que sigue a `FROM`/`JOIN`. Con el código original **pasaron y devolvieron las respuestas correctas de `ops_scenarios`**: `FROM bronze_orders, ops_scenarios` (coma), lo mismo con alias, `` FROM `ops_scenarios` `` (comillas invertidas) y `FROM /* x */ ops_scenarios` (comentario). Además, `workspace.default.bronze_orders` pasaba el control (solo mira la última parte del nombre).
+- **Arreglo:** segundo control que pregunta a Spark las fuentes reales con `EXPLAIN EXTENDED` (analiza, no ejecuta) y exige que todas sean `workspace.andes_incident_test.<tabla permitida>`; cualquier fuente sin nombre (archivos vía `read_files`) o de otro esquema se rechaza. Si la consulta ni siquiera se puede analizar, se devuelve el error de Spark.
+- Resultado: 14 intentos de evasión bloqueados (incluye `read_files` después de una coma y `samples.nyctaxi.trips`); 3 consultas legítimas (simple, `JOIN` entre permitidas, `SELECT 1`) siguen funcionando. `05b` re-corrido: mismos resultados. Evidencia: `docs/evidencia/fase5_seguridad_sql.json`.
+- NO PROBADO: una tabla real con el mismo nombre en **otro** esquema (no se pueden crear objetos fuera del esquema de prueba). El control compara el nombre completo, así que debería bloquearla.

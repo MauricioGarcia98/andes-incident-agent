@@ -6,7 +6,8 @@
 import datetime as dt
 from pyspark.sql import functions as F
 
-EXPECTED_COLS = {"order_id", "store_id", "order_date", "customer_id", "amount"}
+BRONZE_COLS = ["order_id", "store_id", "order_date", "customer_id", "amount"]  # orden fijo
+EXPECTED_COLS = set(BRONZE_COLS)
 MIN_ROWS = 500
 THRESHOLDS = {"null_key_rate": 0.001, "bad_type_rate": 0.01, "dup_rate": 0.01, "max_lag_days": 2}
 
@@ -28,8 +29,8 @@ def log_run(batch_id, task, status, started, rows_in=None, rows_out=None, err=No
     spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_pipeline_runs")
 
 
-def log_dq(batch_id, check, ok, metric, threshold, detail=""):
-    row = [(batch_id, check, "PASS" if ok else "FAIL", float(metric), float(threshold), detail, now())]
+def log_dq(batch_id, check, ok, metric, threshold, detail="", status=None):
+    row = [(batch_id, check, status or ("PASS" if ok else "FAIL"), float(metric), float(threshold), detail, now())]
     schema = ("batch_id string, check_name string, status string, metric double, "
               "threshold double, detail string, checked_at timestamp")
     spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_dq_results")
@@ -51,7 +52,13 @@ def ingest_bronze(batch_id):
         if missing:
             raise SchemaError(
                 f"Columnas faltantes: {sorted(missing)}. Columnas recibidas: {df.columns}")
-        df = (df.withColumn("batch_id", F.lit(batch_id))
+        # Columnas de más: no frenan el lote. Se ignoran y quedan registradas como aviso (WARN).
+        extra = sorted(set(df.columns) - EXPECTED_COLS)
+        if extra:
+            log_dq(batch_id, "extra_columns", True, len(extra), 0,
+                   f"Columnas extra ignoradas: {extra}", status="WARN")
+        df = (df.select(*BRONZE_COLS)
+                .withColumn("batch_id", F.lit(batch_id))
                 .withColumn("ingested_at", F.current_timestamp()))
         n = df.count()
         df.write.mode("append").saveAsTable("bronze_orders")

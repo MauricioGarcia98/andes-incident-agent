@@ -193,11 +193,11 @@
   "caso": "columna_extra",
   "batch_id": "R-20261229-19",
   "esperado": "SUCCESS",
-  "real": "FAILED",
+  "real": "SUCCESS",
   "checks_esp": "",
   "checks_real": "",
-  "veredicto": "DIFERENTE",
-  "errores": "ingest_bronze: AnalysisException: [DELTA_METADATA_MISMATCH] A metadata mismatch was detected when writing to the Delta table.\n- A schema mismatch detected"
+  "veredicto": "OK",
+  "errores": "Columnas extra ignoradas: ['channel']"
  },
  {
   "caso": "combo_dup5_nulos2",
