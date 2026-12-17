@@ -23,7 +23,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 |---|---|---|---|---|
 | A (acceso y humo) | PROBADO | 2026-12-17 | ~90 tokens LLM; 1 job serverless de 33 s | Token nuevo con `all-apis`: las 7 llamadas de humo OK. Esquema y carpeta creados. Notebook de humo en serverless: `SUCCESS`. Llama 3.3 70B responde; Llama 3.1 8B sigue deprecado. |
 | B (preparar material) | PROBADO | 2026-12-17 | — | `tools/extraer_notebooks.py` sacó del Anexo E **15 notebooks, 82 celdas** (coincide con la guía) a `notebooks/`. Ejecutor reutilizable: `tools/run_notebook.py <nb.py> [deps.py ...]`. |
-| 0 | PENDIENTE | | | |
+| 0 | EN PAUSA (429) | 2026-12-17 | < 100 tokens hoy en la fase | Ver "Fase 0 — detalle". `00a` original reproduce el `ImportError` de `openai`. La medición de modelos frenó por límite de pedidos por segundo (429 QPS), no por cuota diaria. Esperando OK de Nahuel para reintentar con pausas. |
 | 1 | PENDIENTE | | | |
 | 2 | PENDIENTE | | | |
 | 3 | PENDIENTE | | | |
@@ -74,3 +74,12 @@ Arreglo: generar un PAT nuevo **sin scopes** (o con todos los anteriores) y reem
 | `databricks-meta-llama-3-1-8b-instruct` | `400 BAD_REQUEST ... is deprecated` (confirmado) |
 
 Pendiente para la Fase 0: repetir `00a_modelos` (tool calling con 3–4 modelos) y elegir cliente (`get_open_ai_client()` vs `DatabricksOpenAI`).
+
+## Fase 0 — detalle (2026-12-17)
+
+1. **`00a_modelos` original** (modelos completados: Llama 3.3 70B y `qwen3-embedding-0-6b`) en job serverless: `FAILED` en 42 s, `ImportError: Open AI is not installed. Please install ... databricks-sdk[openai]` (causa: `ModuleNotFoundError: No module named 'openai'`). Confirma lo que Nahuel vio a mano: falta la celda `%pip install openai`.
+2. **Medición dentro de un notebook** (`notebooks/00b_medicion_modelos.py`): quedó corriendo 25 min sin terminar; se canceló. No hay salida intermedia visible por API mientras corre. Causa más probable (ver punto 4): el cliente reintentaba en silencio los 429 con espera.
+3. **`DATABRICKS_HOST` del entorno termina en `/?o=<id>`** (URL copiada del navegador). El SDK lo normaliza solo; el cliente `openai` armado a mano con ese host da `404` en todos los endpoints. Arreglo: tomar `WorkspaceClient().config.host`.
+4. **Medición desde la sesión** (`tools/medir_modelos.py`, timeout 90 s, sin reintentos): las 3 primeras llamadas a `databricks-gpt-oss-20b` respondieron (0,3–0,7 s); la 4ª devolvió `429 REQUEST_LIMIT_EXCEEDED: Exceeded workspace QPS rate limit for databricks-gpt-oss-20b`. Es un **límite por segundo** del workspace Free Edition, no la cuota diaria. Se paró según `CLAUDE.md`.
+
+Propuesta para seguir (requiere OK): repetir con **una pausa fija entre llamadas** (p. ej. 3–5 s) y, ante un 429, esperar 30 s una sola vez y si vuelve, saltar ese modelo. Esto también le importa al agente y a la evaluación de la Fase 8 (muchas llamadas seguidas).
