@@ -1,0 +1,92 @@
+# 06b_test_agent: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+[notice] A new release of pip is available: 24.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+--- celda 3 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+
+--- celda 9 [finished]
+
+--- celda 10 [finished]
+
+--- celda 11 [finished]
+
+--- celda 12 [finished]
+
+--- celda 13 [finished]
+
+--- celda 14 [finished]
+
+--- celda 15 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 16 [finished]
+
+--- celda 17 [finished]
+
+--- celda 18 [finished]
+
+--- celda 19 [finished]
+
+--- celda 20 [finished]
+
+--- celda 21 [finished]
+
+--- celda 22 [finished]
+
+--- celda 23 [finished]
+
+--- celda 24 [finished]
+
+--- celda 25 [finished]
+
+--- celda 26 [finished]
+{
+  "batch_id": "B-20261111-sch",
+  "root_cause": "schema_drift",
+  "action": "REQUEST_SOURCE_RESEND",
+  "evidence": "Error de esquema en la tarea ingest_bronze. Columnas faltantes: ['amount']. Runbook RB-01 sugiere cambio de esquema en el archivo de origen.",
+  "confidence": 0.85,
+  "proposal_id": "61ce9eb0",
+  "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "search_runbooks",
+    "propose_fix"
+  ],
+  "steps": 4,
+  "prompt_tokens": 8187,
+  "completion_tokens": 171,
+  "duration_s": 5.76,
+  "outcome": "PROPOSED"
+}
+--- celda 27 [finished]
+late_data | ESCALATE_TO_HUMAN | 
+Evidencia: DQ_FAILED en build_silver debido a max_lag_days con metric=5.0 y threshold=2.0
+--- celda 28 [finished]
+databricks-gpt-oss-20b                        duplicates   -> duplicates     DEDUPLICATE_BATCH      pasos=3 tokens=3410 seg=3.7
+databricks-gpt-oss-20b                        bad_type     -> bad_type       QUARANTINE_BAD_ROWS    pasos=3 tokens=3459 seg=64.02
+databricks-gpt-oss-20b                        volume_drop  -> volume_drop    REQUEST_SOURCE_RESEND  pasos=5 tokens=6710 seg=64.87
+databricks-qwen3-next-80b-a3b-instruct        duplicates   -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9634 seg=5.51
+databricks-qwen3-next-80b-a3b-instruct        bad_type     -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9361 seg=65.49
+databricks-qwen3-next-80b-a3b-instruct        volume_drop  -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9276 seg=65.16
+databricks-meta-llama-3-3-70b-instruct        duplicates   -> duplicates     DEDUPLICATE_BATCH      pasos=4 tokens=8745 seg=10.5
+databricks-meta-llama-3-3-70b-instruct        bad_type     -> bad_type       QUARANTINE_BAD_ROWS    pasos=4 tokens=8738 seg=64.66
+databricks-meta-llama-3-3-70b-instruct        volume_drop  -> volume_drop    REQUEST_SOURCE_RESEND  pasos=4 tokens=8729 seg=74.12

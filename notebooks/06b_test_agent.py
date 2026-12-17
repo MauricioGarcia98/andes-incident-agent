@@ -31,7 +31,8 @@ print("Evidencia:", resultado["evidence"])
 
 # COMMAND ----------
 
-CANDIDATOS = ["PEGÁ_ACÁ_MODELO_1", "PEGÁ_ACÁ_MODELO_2"]
+CANDIDATOS = ["databricks-gpt-oss-20b", "databricks-qwen3-next-80b-a3b-instruct",
+              "databricks-meta-llama-3-3-70b-instruct"]
 
 for m in CANDIDATOS:
     for falla in ["duplicates", "bad_type", "volume_drop"]:

@@ -1,10 +1,19 @@
 # Databricks notebook source
-# 0) Instalar el cliente de modelos SOLO si falta (ver explicación en la guía).
+# 0) Instalar lo que falta SOLO si falta (ver explicación en la guía):
+#    el cliente de modelos (openai + httpx) y MLflow 3 (trazas y evaluación).
 #    Si instaláramos y reiniciáramos siempre, cada "%run ./00_config" encadenado
 #    borraría lo que definieron los notebooks anteriores.
-import importlib.util, subprocess, sys
-if importlib.util.find_spec("openai") is None or importlib.util.find_spec("httpx") is None:
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "openai", "httpx"])
+import importlib.metadata as md, subprocess, sys
+
+def _falta(paquete, version_minima=None):
+    try:
+        v = md.version(paquete)
+    except md.PackageNotFoundError:
+        return True
+    return version_minima is not None and int(v.split(".")[0]) < version_minima
+
+if _falta("openai") or _falta("httpx") or _falta("mlflow", 3):
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "openai", "httpx", "mlflow>=3"])
     dbutils.library.restartPython()
 
 # COMMAND ----------
