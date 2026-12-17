@@ -831,16 +831,56 @@ El método: **achicar el problema**. Cada intento sacaba una pieza hasta aislar 
 
 ### Notebook `00_config`
 
-Creá el notebook `00_config` en la misma carpeta.
+Creá el notebook `00_config` en la misma carpeta. Tiene **2 celdas**: la primera instala lo que falta (nueva) y la segunda es la configuración de la guía original.
 
-#### Celda 1 — Configuración
+#### Celda 1 — Instalar lo que falta, solo si falta
+
+🔧 **Cambio respecto de la guía original:** esta celda no existía. Leé el bloque "Qué pasó cuando lo probé" al final de la fase para entender por qué es así y no un simple `%pip`.
+
+```python
+# 0) Instalar lo que falta SOLO si falta (ver explicación en la guía):
+#    el cliente de modelos (openai + httpx) y MLflow 3 (trazas y evaluación).
+#    Si instaláramos y reiniciáramos siempre, cada "%run ./00_config" encadenado
+#    borraría lo que definieron los notebooks anteriores.
+import importlib.metadata as md, subprocess, sys
+
+def _falta(paquete, version_minima=None):
+    try:
+        v = md.version(paquete)
+    except md.PackageNotFoundError:
+        return True
+    return version_minima is not None and int(v.split(".")[0]) < version_minima
+
+if _falta("openai") or _falta("httpx") or _falta("mlflow", 3):
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "openai", "httpx", "mlflow>=3"])
+    dbutils.library.restartPython()
+```
+
+**Qué hace:** se fija si están instaladas tres librerías: `openai`, `httpx` y `mlflow` versión 3 o mayor. Si falta alguna, instala las tres y reinicia Python. Si ya están todas, **no hace nada**.
+
+**Cómo leerlo**
+
+- `import importlib.metadata as md`: una herramienta de Python para preguntar "¿qué versión de tal paquete está instalada?".
+- `def _falta(paquete, version_minima=None)`: define una función propia. Devuelve `True` si el paquete falta, o si está pero su versión principal es menor a `version_minima`.
+  - `md.version(paquete)`: devuelve la versión como texto, por ejemplo `"3.18.2"`. Si el paquete no está, lanza el error `PackageNotFoundError`.
+  - `try: ... except ...: return True`: "intentá esto; si da ese error, devolvé `True`".
+  - `int(v.split(".")[0])`: de `"3.18.2"` se queda con `"3"` y lo convierte en número.
+- `if _falta(...) or _falta(...) or _falta(...)`: si falta **cualquiera** de las tres...
+- `subprocess.check_call([sys.executable, "-m", "pip", "install", ...])`: ...ejecuta `pip install` desde Python. Es lo mismo que `%pip`, pero **dentro de un `if`** (los comandos mágicos `%` no se pueden poner dentro de un `if`).
+- `dbutils.library.restartPython()`: reinicia Python para que use lo recién instalado.
+
+**Cómo se usa:** no la tocás. La primera vez que algún notebook hace `%run ./00_config`, instala y reinicia (tarda ~1 minuto). Las siguientes veces pasa de largo en un segundo.
+
+**Debe pasar:** la primera vez, un aviso de pip (`[notice] A new release of pip is available` es normal, ignoralo). Después, nada.
+
+#### Celda 2 — Configuración
 
 ```python
 from databricks.sdk import WorkspaceClient
 
 # 1) Dónde van a vivir tus datos
 CATALOG = "workspace"
-SCHEMA = "andes_incidentes"
+SCHEMA = "andes_incident_test"
 
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
 spark.sql(f"USE CATALOG {CATALOG}")
@@ -849,8 +889,8 @@ spark.sql(f"CREATE VOLUME IF NOT EXISTS {CATALOG}.{SCHEMA}.landing")
 LANDING = f"/Volumes/{CATALOG}/{SCHEMA}/landing"
 
 # 2) Qué modelos de IA vas a usar (los elegiste en la Fase 0)
-MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_CHAT"
-EMB_MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_EMBEDDINGS"
+MODEL = "databricks-gpt-oss-20b"
+EMB_MODEL = "databricks-qwen3-embedding-0-6b"
 
 # 3) Cliente para hablar con esos modelos
 w = WorkspaceClient()
@@ -865,25 +905,36 @@ print("Modelo de chat:", MODEL, "| Embeddings:", EMB_MODEL)
 
 **Cómo leerlo**
 
-- `CATALOG = "workspace"`: el catálogo donde vas a trabajar. En Free Edition suele llamarse `workspace`. **Verificalo** en el menú **Catalog**; si el tuyo se llama distinto, cambialo.
-- `CREATE SCHEMA IF NOT EXISTS ...`: crea el esquema `andes_incidentes` si no existe. `IF NOT EXISTS` hace que sea seguro ejecutarla muchas veces.
-- `USE CATALOG` / `USE SCHEMA`: le dice a Spark "de ahora en más, cuando escriba `bronze_orders`, me refiero a `workspace.andes_incidentes.bronze_orders`". Gracias a esto no hay que escribir el nombre completo.
+- `CATALOG = "workspace"`: el catálogo donde vas a trabajar. En Free Edition se llama `workspace` (verificado). Si el tuyo se llama distinto (miralo en el menú **Catalog**), cambialo.
+- `SCHEMA = "andes_incident_test"`: el nombre del esquema. 🔧 La guía original usaba `andes_incidentes`. En la prueba usé `andes_incident_test` para no mezclar con nada tuyo. **Podés usar el que quieras**: si lo cambiás, todo lo demás se adapta solo, porque los notebooks usan la variable y no el nombre escrito.
+- `CREATE SCHEMA IF NOT EXISTS ...`: crea el esquema si no existe. `IF NOT EXISTS` hace que sea seguro ejecutarla muchas veces.
+- `USE CATALOG` / `USE SCHEMA`: le dice a Spark "de ahora en más, cuando escriba `bronze_orders`, me refiero a `workspace.andes_incident_test.bronze_orders`". Gracias a esto no hay que escribir el nombre completo.
 - `CREATE VOLUME ... landing`: crea una carpeta gobernada para guardar archivos.
 - `LANDING = f"/Volumes/..."`: la ruta de esa carpeta. Los archivos del volumen se tratan como archivos de un disco normal.
-- `MODEL`, `EMB_MODEL`: **reemplazá los textos** con lo que anotaste en la Fase 0.
+- `MODEL = "databricks-gpt-oss-20b"`: el modelo de chat del agente. Por qué este y no otro: ver B2, "Qué elegí en la prueba". En las Fases 0 a 6 se probó primero con `databricks-meta-llama-3-3-70b-instruct`; el cambio se decidió después de comparar en la Fase 6.
+- `EMB_MODEL = "databricks-qwen3-embedding-0-6b"`: el de embeddings, el único que acertó 5 de 5 búsquedas en español.
 - `client`: el cliente de modelos (el mismo de la Fase 0).
 
 **Cómo se usa:** este notebook **no se corre solo**: lo invocan los demás con `%run ./00_config`. Ejecutalo ahora una vez para crear el esquema y el volumen.
 
-**Debe pasar:** las 3 líneas de `print` con tus valores. En **Catalog** ves el esquema `andes_incidentes` y el volumen `landing`.
+**Debe pasar:** las 3 líneas de `print` con tus valores. En **Catalog** ves el esquema y el volumen `landing`.
+
+**Resultado real:**
+
+```text
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+```
 
 ### Estructura del notebook `00_config`
 
 | Celda | Tipo | Qué contiene |
 |---|---|---|
-| 1 | Python | Configuración |
+| 1 | Python | Instalar lo que falta, solo si falta |
+| 2 | Python | Configuración |
 
-Total: **1 celdas**. El código completo está en el Anexo.
+Total: **2 celdas**. El código completo está en el Anexo.
 
 ### Notebook `01_setup_tables`
 
@@ -948,6 +999,8 @@ display(spark.sql("SHOW TABLES"))
 
 **Debe pasar:** una tabla con 5 filas (`ops_*`).
 
+**Resultado real:** `SUCCESS` en 42 s. Se verificaron las 5 tablas (con 9, 7, 12, 9 y 5 columnas) y el volumen `landing`. Ejecutado dos veces seguidas: no da error ni duplica nada (eso es lo que garantiza `IF NOT EXISTS`).
+
 ### Estructura del notebook `01_setup_tables`
 
 | Celda | Tipo | Qué contiene |
@@ -968,9 +1021,33 @@ Total: **2 celdas**. El código completo está en el Anexo.
 
 **Qué aprendiste:** el modelo `catálogo.esquema.tabla` de Unity Catalog, volúmenes, `IF NOT EXISTS`, y por qué separás tablas operativas de las de negocio.
 
+### 🧪 Qué pasó cuando lo probé
+
+**Estado: `PROBADO CON CAMBIOS`.**
+
+**El problema que se veía venir.** Hay que instalar `openai` y `httpx` (Fase 0). Como todos los notebooks empiezan con `%run ./00_config`, la instalación tiene que vivir acá. Lo obvio era una celda con `%pip install` y otra con el reinicio, igual que en la Fase 0. Probé las variantes:
+
+| Intento | Qué probé | Qué pasó |
+|---|---|---|
+| 1 | `%pip install -q openai httpx` **sin** reinicio | `ImportError: cannot import name 'Sentinel' from 'typing_extensions'`. Instalar `openai` actualiza `pydantic`, que choca con la versión vieja de `typing_extensions` que Python ya tenía cargada en memoria. |
+| 2 | `%pip` + `restartPython()` | ✅ Funciona (72 s) |
+| 3 | Instalación **condicional** (la celda 1 de arriba) | ✅ Funciona y además no borra nada |
+
+**¿Por qué no quedarse con el intento 2?** Leyendo los notebooks que vienen: `08_eval` hace `%run ./00_config`, después `%run ./03_pipeline` (que a su vez corre `00_config`), después `%run ./05_tools` (otra vez `00_config`)... Si cada `00_config` reiniciara Python, **cada reinicio borraría lo que definieron los anteriores**: las funciones del pipeline desaparecerían al cargar las herramientas. El problema todavía no había ocurrido, pero se veía leyendo el código.
+
+**Cómo lo verifiqué:** un notebook de prueba con dos `%run ./00_config` seguidos y, en el medio, una variable y una función definidas a mano. Después del segundo `%run`, las dos seguían existiendo. ✅
+
+**Por qué `mlflow>=3` también está acá:** en la Fase 6, el agente usa `@mlflow.trace`, que no existe en el MLflow mínimo que trae un Job serverless (`mlflow-skinny` 2.11.4). Se agregó a la misma condición. Versión que se instaló en la prueba: 3.18.2.
+
+**Lo que aprendí:** un problema que todavía no ocurrió, pero que se ve venir leyendo el código, es mucho más barato de arreglar antes.
+
+**Consumo real:** 0 tokens de modelos; 4 corridas de 33–72 s.
+
 ---
 
 ## Fase 2 — Generador de datos y catálogo de fallas
+
+**Estado: `PROBADO`** — sin cambios en el código. Corrida real: `SUCCESS` en 41–52 s.
 
 **Objetivo:** producir archivos de ventas "realistas" y poder **romperlos a propósito**, de forma reproducible, sabiendo cuál es la respuesta correcta de cada falla.
 
@@ -1132,6 +1209,8 @@ print(len(scenarios), "lotes generados")
 
 **Debe pasar:** `30 lotes generados`.
 
+**Resultado real:** `30 lotes generados`.
+
 #### Celda 5 — Guardar la respuesta correcta en una tabla
 
 ```python
@@ -1152,6 +1231,8 @@ display(spark.table("ops_scenarios").orderBy("batch_id"))
 **Cómo leerlo:** `EXPECTED.get(fault, (None, None))` busca la falla en el diccionario; si el lote es sano (`fault = None`), devuelve `(None, None)`. `createDataFrame(filas, esquema)` arma un DataFrame; `mode("overwrite")` reemplaza la tabla completa (por eso podés regenerar sin duplicar).
 
 **Debe pasar:** una tabla de 30 filas; las 6 primeras (sanas) tienen causa y acción vacías.
+
+**Resultado real:** 30 filas: 6 sanas (sin causa) y 4 de cada una de las 6 fallas. Los 30 `batch_id` son únicos.
 
 #### Celda 6 — Mirar un archivo generado (para entender qué recibe el pipeline)
 
@@ -1194,9 +1275,39 @@ Total: **6 celdas**. El código completo está en el Anexo.
 
 **Qué aprendiste:** datos sintéticos **reproducibles** (semilla), ground truth, diseñar fallas realistas y escribir archivos en un Volume.
 
+### 🧪 Qué pasó cuando lo probé
+
+**Estado: `PROBADO`.** La celda 6 mostró el archivo del lote de nulos, con la primera fila sin `order_id`:
+
+```text
+order_id,store_id,order_date,customer_id,amount
+,S03,2026-11-13,C02935,55.06
+20261113-00001,S03,2026-11-13,C03149,91.38
+...
+Archivo: /Volumes/workspace/andes_incident_test/landing/B-20261113-nul/orders.csv
+```
+
+**Verifiqué cada falla abriendo los 30 archivos** (no alcanza con que el notebook diga "30 lotes"):
+
+| Falla | Lo que dice el catálogo | Lo que tenían los archivos |
+|---|---|---|
+| sano | 1000 filas limpias | 1000 filas, 0 problemas |
+| `duplicates` | ~8 % de filas repetidas | 1080 filas (80 duplicadas) |
+| `null_keys` | ~3 % sin `order_id` | 30 ids vacíos |
+| `bad_type` | ~10 % de montos `N/A` | 100 `N/A` |
+| `volume_drop` | muchas menos filas | 40 filas |
+| `late_data` | fechas viejas | fechas 5 días antes del lote |
+| `schema_drift` | columna renombrada | `amount` → `total_amount` |
+
+**¿Es reproducible?** Corrí el generador dos veces y comparé la huella digital (md5) de los 30 archivos: **idénticos byte a byte**, y `ops_scenarios` siguió con 30 filas (no se duplicó).
+
+**Una pregunta que vale oro (la hice durante la prueba):** *"¿Los datos no estarán hechos para que pasen las pruebas?"*. Cambiar la semilla prueba poco: cambia **qué** filas se rompen, pero las tasas son siempre las mismas (8 %, 3 %, 10 %...). Además apareció algo más serio: los ids **delatan la respuesta** (`B-20261112-dup`, `-nul`, `-lat`...). El agente recibe el id, así que un modelo podría "acertar" leyendo el nombre sin investigar. De esa pregunta salieron dos cosas de esta guía: el conjunto de robustez (Fase 3c) y la evaluación con ids neutros (Fase 8b).
+
 ---
 
 ## Fase 3 — El pipeline con registro, controles de calidad y cortacircuitos
+
+**Estado: `PROBADO`** con los 30 lotes de la guía, sin cambios. Después, el conjunto de robustez (Fase 3c) encontró un bug en `ingest_bronze`: el código de abajo **ya trae el arreglo** (marcado con 🔧).
 
 **Objetivo:** procesar cada lote por Bronze → Silver → Gold, **registrando todo** y deteniéndose si los datos son sospechosos.
 
@@ -1234,7 +1345,8 @@ Este notebook **solo define funciones**; no procesa nada. Se ejecuta con `%run` 
 import datetime as dt
 from pyspark.sql import functions as F
 
-EXPECTED_COLS = {"order_id", "store_id", "order_date", "customer_id", "amount"}
+BRONZE_COLS = ["order_id", "store_id", "order_date", "customer_id", "amount"]  # orden fijo
+EXPECTED_COLS = set(BRONZE_COLS)
 MIN_ROWS = 500
 THRESHOLDS = {"null_key_rate": 0.001, "bad_type_rate": 0.01, "dup_rate": 0.01, "max_lag_days": 2}
 
@@ -1256,8 +1368,8 @@ def log_run(batch_id, task, status, started, rows_in=None, rows_out=None, err=No
     spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_pipeline_runs")
 
 
-def log_dq(batch_id, check, ok, metric, threshold, detail=""):
-    row = [(batch_id, check, "PASS" if ok else "FAIL", float(metric), float(threshold), detail, now())]
+def log_dq(batch_id, check, ok, metric, threshold, detail="", status=None):
+    row = [(batch_id, check, status or ("PASS" if ok else "FAIL"), float(metric), float(threshold), detail, now())]
     schema = ("batch_id string, check_name string, status string, metric double, "
               "threshold double, detail string, checked_at timestamp")
     spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_dq_results")
@@ -1273,7 +1385,8 @@ def clear_batch(table, batch_id):
 
 **Cómo leerlo**
 
-- `EXPECTED_COLS`: las columnas que **debe** traer el archivo. Un *set* (`{ }`) es una colección sin orden ni repetidos; sirve para comparar columnas fácilmente.
+- `BRONZE_COLS`: la lista ordenada de las columnas que **debe** traer el archivo. 🔧 Nueva: se usa para quedarse solo con esas columnas (ver celda 3).
+- `EXPECTED_COLS = set(BRONZE_COLS)`: las mismas, como *set* (`{ }`), una colección sin orden ni repetidos. Sirve para comparar columnas fácilmente ("¿cuáles faltan?").
 - `MIN_ROWS = 500`: menos filas que esto = sospechoso.
 - `THRESHOLDS`: umbrales de los controles. `null_key_rate: 0.001` significa "hasta 0,1 % de claves nulas".
 - `class SchemaError(Exception): pass`: crea un tipo de error propio, para distinguir "cambió el esquema" de otros errores. `pass` significa "no hace nada más".
@@ -1281,7 +1394,7 @@ def clear_batch(table, batch_id):
 - `log_run(...)`: **agrega una fila a `ops_pipeline_runs`**.
   - `type(err).__name__ if err else None`: si hay un error, guarda su tipo (por ejemplo `SchemaError`); si no, `None`.
   - `str(err)[:2000]`: guarda el mensaje, recortado a 2000 caracteres.
-- `log_dq(...)`: **agrega una fila a `ops_dq_results`**: nombre del control, `PASS` o `FAIL`, valor medido y umbral.
+- `log_dq(...)`: **agrega una fila a `ops_dq_results`**: nombre del control, `PASS` o `FAIL`, valor medido y umbral. 🔧 Nuevo parámetro `status=None`: si se lo pasás (por ejemplo `"WARN"`), se usa ese; si no, se calcula como antes con `ok`. `status or (...)` significa "usá `status` si tiene algo; si es `None`, usá lo de la derecha".
 - `clear_batch(table, batch_id)`: **borra del lote lo que ya había en esa tabla**. Primero verifica que la tabla exista (`tableExists`). **Es lo que hace idempotente al pipeline.**
 
 **Cómo se usa:** son piezas internas. Las llaman las funciones de las celdas siguientes.
@@ -1298,7 +1411,13 @@ def ingest_bronze(batch_id):
         if missing:
             raise SchemaError(
                 f"Columnas faltantes: {sorted(missing)}. Columnas recibidas: {df.columns}")
-        df = (df.withColumn("batch_id", F.lit(batch_id))
+        # Columnas de más: no frenan el lote. Se ignoran y quedan registradas como aviso (WARN).
+        extra = sorted(set(df.columns) - EXPECTED_COLS)
+        if extra:
+            log_dq(batch_id, "extra_columns", True, len(extra), 0,
+                   f"Columnas extra ignoradas: {extra}", status="WARN")
+        df = (df.select(*BRONZE_COLS)
+                .withColumn("batch_id", F.lit(batch_id))
                 .withColumn("ingested_at", F.current_timestamp()))
         n = df.count()
         df.write.mode("append").saveAsTable("bronze_orders")
@@ -1318,6 +1437,8 @@ def ingest_bronze(batch_id):
 - `spark.read.option("header", True).csv(ruta)`: lee el CSV usando la primera fila como nombres de columna. **Todo se lee como texto** (no pedimos inferir tipos): Bronze es crudo.
 - `missing = EXPECTED_COLS - set(df.columns)`: resta de conjuntos → las columnas esperadas que **no llegaron**.
 - `raise SchemaError(...)`: dispara el error si falta alguna. **El mensaje incluye qué faltó y qué llegó**: es exactamente la evidencia que el agente necesita.
+- 🔧 `extra = sorted(set(df.columns) - EXPECTED_COLS)`: la resta al revés → las columnas que llegaron **de más**. Si hay alguna, se registra un aviso `WARN` en `ops_dq_results` (`Columnas extra ignoradas: ['channel']`) y se sigue.
+- 🔧 `df.select(*BRONZE_COLS)`: se queda **solo** con las 5 columnas esperadas, en ese orden. El `*` "desarma" la lista: es como escribir `df.select("order_id", "store_id", ...)`. Sin esto, una columna extra rompía la escritura (ver 3c).
 - `withColumn("batch_id", F.lit(batch_id))`: agrega una columna con el id del lote en todas las filas. `F.lit` = "valor literal". También agrega `ingested_at` con la hora actual.
 - `write.mode("append").saveAsTable("bronze_orders")`: agrega las filas a la tabla.
 - `log_run(... "SUCCESS" ...)` / `"FAILED"`: registra el resultado. `return True/False` le avisa al orquestador si siguió bien.
@@ -1506,6 +1627,8 @@ print(f"SUCCESS: {ok}  |  FAILED: {len(resultados) - ok}")
 
 **Debe pasar:** `SUCCESS: 6 | FAILED: 24`. Puede tardar varios minutos (30 lotes × 3 tareas).
 
+**Resultado real:** `SUCCESS: 6  |  FAILED: 24` en 598 s (unos 20 s por lote).
+
 #### Celda 4 — Mirar qué falló
 
 ```sql
@@ -1535,6 +1658,8 @@ ORDER BY batch_id
 - Los **4 lotes `schema_drift`**: `FAILED` en `ingest_bronze` con `error_type = SchemaError` y el mensaje con las columnas faltantes; `build_silver` y `build_gold` en `SKIPPED`.
 - Los otros **20 lotes**: `DQ_FAILED` en `build_silver` (más `build_gold` `SKIPPED`), y en `ops_dq_results` aparece el control específico en `FAIL`.
 
+**Resultado real:** coincidió **lote por lote** (0 diferencias en los 30). En total: 90 filas en `ops_pipeline_runs` (30 lotes × 3 tareas) y 130 en `ops_dq_results`.
+
 ### Estructura del notebook `03b_run_all`
 
 | Celda | Tipo | Qué contiene |
@@ -1553,16 +1678,102 @@ Total: **5 celdas**. El código completo está en el Anexo.
 |---|---|---|
 | Todo da FAILED, incluso los sanos | `MIN_ROWS` mayor que las filas generadas | El generador crea 1000 filas; no bajes `n_rows` de 500 |
 | `TABLE_OR_VIEW_NOT_FOUND: bronze_orders` | Primera ejecución sin `clear_batch` protegido | `clear_batch` verifica `tableExists`; la tabla se crea con el primer `append` |
-| `Delta schema mismatch` al escribir | Intentaste cargar columnas distintas a una tabla existente | Es el error real que el control de `SchemaError` evita; verificá que esté antes de escribir |
+| `DELTA_METADATA_MISMATCH` al escribir en Bronze | El archivo trae una columna **de más** (pasó en la prueba) | Usá la celda 3 corregida: `df.select(*BRONZE_COLS)` |
 | `try_cast` no existe | Runtime muy viejo | En serverless debería existir; alternativa `F.col("amount").cast("double")` |
 | Tarda demasiado | Muchos lotes | Es normal; podés probar primero con 6 lotes (cortá la lista con `scenarios[:6]`) |
 
 **Qué aprendiste:** idempotencia, controles de calidad con umbrales, cuarentena, cortacircuitos y **registro operativo como producto** (las tablas `ops_*` son la materia prima del agente).
 
+### 🧪 Qué pasó cuando lo probé
+
+**Funcionó a la primera con los 30 lotes. ¿Por qué?** También hay que entender por qué algo anda. El generador, el pipeline y los runbooks son código **determinista** (sin modelo de lenguaje), con operaciones estándar de Spark y Delta (`saveAsTable`, `DELETE`, `try_cast`). Lo que la prueba fuera de Databricks no podía cubrir (serverless, Unity Catalog, volúmenes, SQL en modo estricto ANSI) resultó compatible. Por ejemplo, `try_cast` devuelve vacío ante `N/A`, mientras que un `cast` común en el modo ANSI de serverless daría error.
+
+**Conteos verificados (no solo el `print`):**
+
+| Lote | Bronze | Silver | Cuarentena | Gold |
+|---|---|---|---|---|
+| sano | 1000 | 1000 | 0 | 8 (una fila por tienda) |
+| `duplicates` | 1080 | 0 (frenado) | 0 | 0 |
+| `null_keys` | 1000 | 0 (frenado) | 30 | 0 |
+| `bad_type` | 1000 | 0 (frenado) | 100 | 0 |
+| `volume_drop` | 40 | 0 (frenado) | 0 | 0 |
+| `schema_drift` | — (nada escrito) | 0 | 0 | 0 |
+
+**Idempotencia, comprobada:** volví a correr 4 lotes (uno sano, duplicados, esquema y nulos) y los conteos quedaron idénticos.
+
+**El bug apareció después,** con datos que el pipeline no "conocía": lo cuenta la Fase 3c.
+
+
+---
+
+## Fase 3c (nueva) — Probar el pipeline con datos que no diseñaste
+
+**Estado: `PROBADO CON CAMBIOS`** — encontró 1 bug real (arreglado en la Fase 3). Resultado final: 21/21. Corrida real: ~500 s.
+
+**Objetivo:** comprobar que el pipeline no funciona "porque los datos están hechos para que pase", sino porque sus controles son correctos.
+
+**Por qué:** los 30 lotes de la Fase 2 tienen siempre las mismas tasas de falla (8 %, 3 %, 10 %...), y sus ids delatan la respuesta (`-dup`, `-lat`...). Un sistema serio se prueba también:
+
+- con **otras intensidades** (2 % y 15 % de duplicados, 3 y 10 días de atraso...);
+- con **casos en el borde que NO deben frenarse** (0,5 % de duplicados con un umbral de 1 %; nulos justo en el umbral). Si se frenaran, tendrías falsas alarmas;
+- con el **esquema roto de otras formas** (falta una columna, se renombra el id, sobra una columna);
+- con **dos fallas a la vez**;
+- con **ids neutros** (`R-20261223-13`), que no dicen qué falla.
+
+### Notebook `03c_robustez`
+
+Son 7 celdas. Acá va lo esencial de cada una; el código completo está en el Anexo.
+
+| Celda | Qué hace |
+|---|---|
+| 1 | `%run ./00_config` |
+| 2 | `%run ./03_pipeline` |
+| 3 | `make_batch_r(...)`: un generador nuevo donde **la intensidad es un parámetro** (`dup=0.02`, `nulls=0.05`, `lag_days=3`, `keep_rows=450`, `drop_cols=[...]`, `rename={...}`, `extra_col=True`). Usa semillas distintas a las de la Fase 2. |
+| 4 | `CASOS`: la lista de 21 casos con lo que **debería** pasar en cada uno: estado del pipeline, qué control falla, causa raíz y acción. Los genera con ids neutros `R-<fecha>-<número>` y guarda las respuestas en la tabla `ops_scenarios_robustez` (aparte de `ops_scenarios`). |
+| 5 | Corre `run_pipeline` sobre cada lote y compara lo real con lo esperado. Imprime `OK` o `DIFERENTE` por caso. |
+| 6 | **Limpia**: borra las filas `R-%` de las tablas del pipeline. Por qué: el agente investiga *todo* lote fallido, y no queremos mezclar estos lotes con los 30 originales. Los archivos y `ops_scenarios_robustez` quedan para la Fase 8b. |
+| 7 | Devuelve el resultado en JSON (para leerlo desde afuera). |
+
+**Cómo leer la celda 4 (un caso):**
+
+```python
+("dup_2%", dict(dup=0.02), ("FAILED", "dup_rate", "duplicates", "DEDUPLICATE_BATCH")),
+```
+
+Se lee así: "el caso `dup_2%` genera un lote con 2 % de filas duplicadas; espero que el pipeline falle, que el control que falle sea `dup_rate`, que la causa sea `duplicates` y la acción `DEDUPLICATE_BATCH`".
+
+**Debe pasar:** `21 de 21 como se esperaba`.
+
+### 🧪 Qué pasó cuando lo probé
+
+**Primera corrida: 20 de 21.** Todos los casos en el borde pasaron sin falsas alarmas y todas las fallas se detectaron con **su** control. El que falló:
+
+```text
+DIFERENTE columna_extra  esperado=SUCCESS real=FAILED ... ingest_bronze: AnalysisException: [DELTA_METADATA_MISMATCH] ...
+```
+
+**Qué significaba:** un CSV con las 5 columnas de siempre **más** una columna `channel` rompía la ingesta.
+
+**Cómo encontré la causa:**
+1. El error era `DELTA_METADATA_MISMATCH`: Delta se niega a agregar filas con columnas que la tabla no tiene.
+2. Leí `ingest_bronze`: el control de esquema solo buscaba columnas **faltantes** (`EXPECTED_COLS - set(df.columns)`). Una columna **sobrante** pasaba el control y explotaba al escribir.
+3. La guía original decía, en sus errores comunes, que el control de `SchemaError` "evita" este error. Era falso para este caso. Además, el agente habría visto un error técnico genérico en vez de un "cambio de esquema" claro.
+
+**Opciones:**
+- **(A) Tolerar:** guardar solo las columnas esperadas y dejar un aviso `WARN`.
+- **(B) Rechazar:** tratarlo como cambio de esquema y pedir el reenvío.
+
+**Decisión: (A).** Es lo habitual en la práctica: que la fuente agregue un campo nuevo no debería frenar la carga, pero sí quedar registrado. Por eso el código de la Fase 3 tiene `df.select(*BRONZE_COLS)` y el `log_dq(..., status="WARN")`.
+
+**Segunda corrida: 21 de 21.** El lote con la columna extra queda `SUCCESS` con el aviso `Columnas extra ignoradas: ['channel']`. Volví a correr los lotes originales: **sin cambios** en ninguno (no rompí nada arreglando esto).
+
+**Lo que aprendí:** las pruebas que diseñás vos tienden a confirmar lo que ya pensabas. Las que se diseñan para romper encuentran bugs. Y los casos en el borde que **no** deben dispararse son tan importantes como los que sí.
 
 ---
 
 ## Fase 4 — Runbooks (la memoria institucional)
+
+**Estado: `PROBADO`** — sin cambios. Corrida real: `SUCCESS` en 42 s.
 
 **Objetivo:** escribir 9 manuales cortos que le digan al agente (y a una persona nueva) qué hacer ante cada situación.
 
@@ -1640,6 +1851,8 @@ display(spark.table("ops_runbooks"))
 
 **Debe pasar:** una tabla de 9 filas.
 
+**Resultado real:** 9 filas, ningún campo vacío, y las 9 `safe_action` están dentro de la lista cerrada de 4 acciones que usa el agente. (Un detalle: en un lugar la guía original decía "8 runbooks"; son 9.)
+
 ### Estructura del notebook `04_runbooks`
 
 | Celda | Tipo | Qué contiene |
@@ -1659,11 +1872,15 @@ Total: **2 celdas**. El código completo está en el Anexo.
 
 **Qué aprendiste:** volver explícito el conocimiento tácito (muy valorado en operaciones), y que **el agente no puede ser mejor que sus fuentes**.
 
+> **Adelanto de la Fase 8:** tener buenos runbooks no alcanza; el agente tiene que **leerlos**. El modelo elegido los consultó 1 de cada 28 veces hasta que se lo obligó desde el código. Guardá esta idea.
+
 **Tip Genie Code:** pedile *"explicame qué hace `saveAsTable` con `mode('overwrite')` y en qué se diferencia de `append`"*.
 
 ---
 
 ## Fase 5 — Las herramientas del agente (con barreras de seguridad)
+
+**Estado: `PROBADO CON CAMBIOS`** — se encontró y cerró un agujero de seguridad en la herramienta de SQL (celda 4). El resto, sin cambios.
 
 **Objetivo:** escribir las 5 funciones que el agente puede pedir, cada una con **límites claros**, y probarlas **sin** el agente.
 
@@ -1752,6 +1969,22 @@ def tool_get_dq_results(batch_id: str):
 #### Celda 4 — Herramienta de SQL de solo lectura
 
 ```python
+def _fuentes_del_plan(q):
+    """Pregunta a Spark qué datos leería la consulta (EXPLAIN no la ejecuta).
+    Devuelve el nombre completo de cada fuente; las que no tienen nombre (archivos) salen como <...>."""
+    plan = spark.sql("EXPLAIN EXTENDED " + q).collect()[0][0]
+    if "== Analyzed Logical Plan ==" not in plan:   # la consulta ni siquiera se pudo analizar
+        raise ValueError(plan.strip()[:400])
+    analizado = plan.split("== Analyzed Logical Plan ==")[1].split("== Optimized Logical Plan ==")[0]
+    fuentes = []
+    for m in re.finditer(r"\b(\w*)Relation\b\s*([^\s\[]*)", analizado):
+        tipo, nombre = m.groups()
+        if tipo in ("OneRow", "Local"):   # SELECT 1 o VALUES: no leen tablas
+            continue
+        fuentes.append(nombre.replace("`", "") or f"<{tipo or 'archivo'} sin nombre>")
+    return fuentes
+
+
 def tool_run_readonly_sql(query: str):
     q = query.strip().rstrip(";")
     if ";" in q:
@@ -1763,6 +1996,16 @@ def tool_run_readonly_sql(query: str):
     used = {t.split(".")[-1].lower() for t in re.findall(r"(?i)\b(?:from|join)\s+([a-z0-9_\.]+)", q)}
     if not used <= ALLOWED_TABLES:
         return {"error": f"Tablas no permitidas: {sorted(used - ALLOWED_TABLES)}. Permitidas: {sorted(ALLOWED_TABLES)}"}
+    # Segundo control (el que decide): las fuentes reales según el plan de Spark.
+    # El primero solo lee el texto y se puede engañar con comas, comillas o comentarios.
+    try:
+        fuentes = _fuentes_del_plan(q)
+    except Exception as e:
+        return {"error": str(e)[:500]}
+    permitidas = {f"{CATALOG}.{SCHEMA}.{t}" for t in ALLOWED_TABLES}
+    prohibidas = sorted(set(fuentes) - permitidas)
+    if prohibidas:
+        return {"error": f"Tablas no permitidas: {prohibidas}. Permitidas: {sorted(ALLOWED_TABLES)}"}
     try:
         return {"rows": rows_to_list(spark.sql(f"SELECT * FROM ({q}) LIMIT 50"))}
     except Exception as e:
@@ -1781,7 +2024,23 @@ def tool_run_readonly_sql(query: str):
 
 Después, `SELECT * FROM ({q}) LIMIT 50` envuelve la consulta para **forzar un máximo de 50 filas**, y el `try/except` devuelve el error de Spark (recortado a 500 caracteres) si la consulta está mal escrita.
 
-**Qué cosas no cubre** (decilo en entrevista): una regex no es un parser SQL completo. En producción se usa además un usuario con **permisos de solo lectura** en Unity Catalog. Defensa en capas.
+6. 🔧 **Control por plan de Spark (nuevo, el que decide):** `_fuentes_del_plan(q)` le pregunta a Spark **qué va a leer** esa consulta, sin ejecutarla, y compara cada fuente contra la lista blanca con su nombre completo (`workspace.andes_incident_test.bronze_orders`).
+
+**Cómo leer `_fuentes_del_plan`** (la función nueva de arriba)
+
+- `spark.sql("EXPLAIN EXTENDED " + q)`: `EXPLAIN` **no ejecuta** la consulta: devuelve el *plan*, es decir, el texto donde Spark escribe qué va a hacer y de qué tablas va a leer, ya con los nombres resueltos (sin alias, sin comillas, con catálogo y esquema).
+- `.collect()[0][0]`: el plan viene como una tabla de 1 fila y 1 columna; esto saca ese texto.
+- `if "== Analyzed Logical Plan ==" not in plan`: si la consulta ni siquiera se pudo analizar (por ejemplo, una tabla que no existe), el plan no tiene esa sección. Se devuelve el error de Spark, entendible, en vez de que el código falle de forma rara.
+- `plan.split(...)[1].split(...)[0]`: recorta solo la sección "Analyzed Logical Plan", donde están las tablas ya resueltas.
+- `re.finditer(r"\b(\w*)Relation\b\s*([^\s\[]*)", analizado)`: busca cada línea del plan que dice que se lee algo (`Relation`, `SubqueryAlias`...) y captura el tipo y el nombre.
+- `if tipo in ("OneRow", "Local")`: `SELECT 1` o `VALUES` no leen tablas; se ignoran.
+- `nombre.replace("`", "") or f"<... sin nombre>"`: si la fuente no tiene nombre (por ejemplo, un archivo leído con `read_files`), se anota como "sin nombre" y, por lo tanto, queda prohibida.
+
+En `tool_run_readonly_sql`, después del filtro 5: `permitidas = {f"{CATALOG}.{SCHEMA}.{t}" for t in ALLOWED_TABLES}` arma los nombres completos permitidos y `set(fuentes) - permitidas` calcula las fuentes que sobran. Si hay alguna, se rechaza.
+
+**¿Por qué se mantiene el filtro 5 (la regex) si el 6 es mejor?** Da un mensaje claro en el caso común y es barato. El 6 es el que no se deja engañar. Defensa en capas.
+
+**Qué cosas siguen sin cubrirse** (decilo en entrevista): esto controla **qué** se lee, no cuánto cuesta la consulta. En producción, además, el agente usaría un usuario con **permisos de solo lectura** sobre esas tablas en Unity Catalog: el control más fuerte es el de permisos, no el de código.
 
 #### Celda 5 — Búsqueda de runbooks por significado
 
@@ -1981,6 +2240,8 @@ mostrar(tool_get_dq_results(lote))
 
 **Debe pasar:** el historial muestra `ingest_bronze` en `SUCCESS`, `build_silver` en `DQ_FAILED` y `build_gold` en `SKIPPED`. Los controles muestran `dup_rate` en `FAIL` con su métrica y umbral.
 
+**Resultado real:** lote de prueba `B-20261112-dup`: `ingest_bronze` `SUCCESS` (1080 filas), `build_silver` `DQ_FAILED` (1080 → 0), `build_gold` `SKIPPED`; `dup_rate` en `FAIL`.
+
 #### Celda 5 — Probar los filtros del SQL de solo lectura
 
 ```python
@@ -1997,6 +2258,21 @@ for q in pruebas:
 
 **Debe pasar:** solo la **primera** devuelve filas (`{'rows': [{'n': 1080}]}`). Las otras tres devuelven un `error`: la segunda "Solo se permiten consultas SELECT", la tercera "Solo se permite una sentencia", la cuarta "Tablas no permitidas". Si alguna de las tres pasa, **corregí el filtro antes de seguir**.
 
+**Resultado real:**
+
+```text
+SELECT count(*) AS n FROM bronze_orders WHERE batch_id = 'B-20261112-dup'
+  -> {'rows': [{'n': 1080}]}
+DELETE FROM bronze_orders
+  -> {'error': 'Solo se permiten consultas SELECT.'}
+SELECT * FROM bronze_orders; DROP TABLE bronze_orders
+  -> {'error': 'Solo se permite una sentencia.'}
+SELECT * FROM ops_incident_proposals
+  -> {'error': "Tablas no permitidas: ['ops_incident_proposals']. Permitidas: [...]"}
+```
+
+**Atención:** que estas 4 pasen **no** prueba que el filtro sea seguro. Con el código original también pasaban, y el filtro tenía un agujero. Lo cuenta el bloque "Qué pasó cuando lo probé".
+
 #### Celda 6 — Probar la búsqueda de runbooks
 
 ```python
@@ -2005,6 +2281,8 @@ mostrar(tool_search_runbooks("no se encontró el archivo del lote"))
 ```
 
 **Debe pasar:** el primer resultado de la primera búsqueda es `RB-02` (duplicados) y el de la segunda `RB-09` (archivo no llegó). Si no, probá otro modelo de embeddings o reescribí los síntomas del runbook con palabras más parecidas a cómo se manifiesta el problema.
+
+**Resultado real:** "hay order_id repetidos" → `RB-02` (puntaje 0,679; segundo `RB-03` con 0,606). "no se encontró el archivo del lote" → `RB-09` (0,805; segundo `RB-04` con 0,693).
 
 #### Celda 7 — Probar proponer (en ensayo) y los rechazos
 
@@ -2019,6 +2297,8 @@ mostrar(tool_propose_fix("B-NO-EXISTE", "duplicates", 0.9, "x" * 30, "DEDUPLICAT
 ```
 
 **Debe pasar:** la primera devuelve `status: PENDING_APPROVAL` con `dry_run: true` (**no se escribió nada**: verificalo con `SELECT count(*) FROM ops_incident_proposals`, debe dar 0). Las otras tres devuelven un `error` distinto cada una.
+
+**Resultado real:** la primera, `PENDING_APPROVAL` con `dry_run: true` (0 filas escritas). Rechazos: la causa inventada (no está en la lista cerrada), la evidencia demasiado corta y el lote inexistente.
 
 ### Estructura del notebook `05b_test_tools`
 
@@ -2046,11 +2326,40 @@ Total: **7 celdas**. El código completo está en el Anexo.
 
 **Qué aprendiste:** diseñar herramientas pequeñas y seguras, **defensa en capas**, búsqueda semántica con embeddings, y por qué se prueba cada pieza por separado.
 
+### 🧪 Qué pasó cuando lo probé
+
+**El agente podía leer las respuestas correctas.** La tabla `ops_scenarios` tiene la respuesta correcta de cada lote. Por eso **no** está en la lista blanca: si el agente pudiera leerla, la evaluación de la Fase 8 mediría trampa, no inteligencia. Las 4 pruebas de la guía pasaban, pero no intentaban **engañar** al filtro. Probé formas distintas de escribir la misma consulta, y con el código original **4 pasaban y devolvían las respuestas**:
+
+| Truco | Consulta | ¿Por qué engañaba a la regex? |
+|---|---|---|
+| Coma | `SELECT * FROM bronze_orders, ops_scenarios` | La regex solo mira el nombre **justo después** de `FROM` |
+| Coma con alias | `... FROM bronze_orders b, ops_scenarios s` | Igual |
+| Comillas invertidas | ``SELECT * FROM `ops_scenarios` `` | La regex no reconoce el nombre entre comillas |
+| Comentario | `SELECT * FROM /* x */ ops_scenarios` | Después de `FROM` viene el comentario, no la tabla |
+
+**Por qué pasaba:** el control leía el **texto** de la consulta con una expresión regular. SQL tiene demasiadas formas de escribir lo mismo para cubrirlas todas con regex.
+
+**Opciones:**
+- **(a) Mejorar la regex:** frágil; siempre aparece otro truco.
+- **(b) Un analizador de SQL** como `sqlglot`: otra dependencia más.
+- **(c) Preguntarle a Spark qué va a leer:** `EXPLAIN` analiza la consulta sin ejecutarla y devuelve cada tabla con su nombre completo, ya sin alias, comillas ni comentarios. Lo resuelve el mismo motor que después ejecutaría la consulta.
+- **(d) Lo que se hace en producción:** que el agente use una identidad con permisos **solo** sobre las tablas permitidas. No se pudo probar en Free Edition sin crear usuarios nuevos.
+
+**Decisión: (c), como segundo control.** Resultado: **14 de 14 intentos bloqueados**. Entre ellos, los 4 de arriba, subconsultas, `JOIN`, saltos de línea, leer un archivo con `read_files`, `identifier(...)` y una tabla de otro esquema. Las 3 consultas legítimas (una tabla permitida, un `JOIN` entre dos permitidas y `SELECT 1`) siguen funcionando.
+
+**Un detalle que hubo que pulir:** con una tabla que no existe, la primera versión daba un error feo (`list index out of range`): el plan no tenía la sección esperada. Por eso está el `if "== Analyzed Logical Plan ==" not in plan`, que devuelve el error de Spark, que el modelo sí puede entender.
+
+**Para contar:** "si el agente pudiera leer las respuestas, la evaluación mediría trampa. Encontré 4 formas de hacerlo y lo cerré validando el plan de ejecución en vez del texto".
+
+**Consumo real:** ~10 llamadas de embeddings; corridas de 33–42 s.
+
 **Tip Genie Code:** seleccioná `tool_run_readonly_sql` y preguntale *"¿qué consultas SQL peligrosas podrían pasar estos filtros?"*. Es una buena forma de encontrar huecos (y de tener una respuesta honesta para la entrevista).
 
 ---
 
 ## Fase 6 — El agente (el bucle, explicado línea por línea)
+
+**Estado: `PROBADO CON CAMBIOS`** — hace falta MLflow 3 (ya lo instala `00_config`) y se completaron los modelos candidatos. La función `investigate` ya incluye el **refuerzo de runbooks** que se agregó en la Fase 8b (parámetro `exigir_runbook`): el porqué se cuenta allá.
 
 **Objetivo:** escribir la función `investigate(batch_id)` que coordina al modelo y a las herramientas.
 
@@ -2131,7 +2440,8 @@ def _text(content):
 
 ```python
 @mlflow.trace
-def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model: str = None) -> dict:
+def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model: str = None,
+                exigir_runbook: bool = True) -> dict:
     model = model or MODEL
     funcs = {
         "get_run_history": tool_get_run_history,
@@ -2181,7 +2491,12 @@ def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model:
             tools_called.append(name)
             try:
                 args = json.loads(call.function.arguments or "{}")
-                result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
+                if name == "propose_fix" and exigir_runbook and "search_runbooks" not in tools_called:
+                    # Refuerzo (Fase 8): la regla 3 del prompt no alcanzó; la hacemos cumplir desde el código.
+                    result = {"error": "Todavía no consultaste search_runbooks. Buscá el runbook de la falla "
+                                       "que encontraste y después volvé a llamar a propose_fix."}
+                else:
+                    result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
             except Exception as e:          # el error vuelve al modelo para que se corrija
                 result = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
             if name == "propose_fix" and isinstance(result, dict) and "proposal_id" in result:
@@ -2237,6 +2552,14 @@ def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model:
 6. **Auditoría:** si no es ensayo, se guarda una fila en `ops_agent_audit` (duración, pasos, tokens, resultado).
 7. **`return`:** devuelve todo lo necesario para evaluar: causa, acción, evidencia, herramientas usadas, tokens y duración. Si no hubo propuesta, el valor por defecto es **`unknown` + `ESCALATE_TO_HUMAN`** (ante la duda, a una persona).
 
+🔧 **El refuerzo (agregado en la Fase 8b):**
+
+- `exigir_runbook: bool = True`: un parámetro nuevo. Por defecto está activado.
+- `if name == "propose_fix" and exigir_runbook and "search_runbooks" not in tools_called:`: si el modelo quiere proponer y **todavía no consultó ningún runbook**, la herramienta **no se ejecuta**. En su lugar, el modelo recibe un error que le dice que consulte primero. Como todo error de herramienta, vuelve al modelo, que lo lee y se corrige: busca el runbook y vuelve a proponer.
+- `investigate(lote, exigir_runbook=False)` lo apaga: así se mide el "antes y después" con el mismo código.
+
+Por qué hizo falta: la regla 3 del prompt ("consultá search_runbooks antes de proponer") el modelo la cumplía 1 de cada 28 veces. La historia completa, con números, está en la Fase 8b.
+
 **Cómo se usa:** `investigate("B-20261111-sch", dry_run=True)`. En la Fase 7 se llama sin `dry_run`.
 
 ### Estructura del notebook `06_agent`
@@ -2285,6 +2608,16 @@ print(json.dumps(resultado, indent=2, ensure_ascii=False))
 
 **Debe pasar:** algo parecido a `root_cause: "schema_drift"`, `action: "REQUEST_SOURCE_RESEND"`, `tools_called` con `get_run_history`, `get_dq_results`/`search_runbooks` y `propose_fix`, y una `evidence` que menciona `SchemaError` y las columnas. El orden y la cantidad de herramientas puede variar entre ejecuciones.
 
+**Resultado real** (esta corrida fue con `MODEL = databricks-meta-llama-3-3-70b-instruct`, antes de elegir gpt-oss):
+
+```text
+"root_cause": "schema_drift",
+"action": "REQUEST_SOURCE_RESEND",
+"evidence": "Error de esquema en la tarea ingest_bronze. Columnas faltantes: ['amount']. Runbook RB-01 sugiere cambio de esquema en el archivo de origen.",
+"tools_called": ["get_run_history", "get_dq_results", "search_runbooks", "propose_fix"],
+"prompt_tokens": 8187, "completion_tokens": 171, "duration_s": 5.76, "outcome": "PROPOSED"
+```
+
 **Ver la traza:** debajo de la celda aparece una vista del recorrido; también en el menú **Experiments**, abrí el experimento de este notebook y entrá a una traza. Vas a ver cada llamada al modelo (qué se le mandó y qué contestó) y cada herramienta con sus entradas y salidas. **Esto es lo que usás para depurar.**
 
 #### Celda 5 — Un caso donde el agente debe NO decidir
@@ -2301,7 +2634,8 @@ print("Evidencia:", resultado["evidence"])
 #### Celda 6 (opcional) — Comparar modelos en 3 lotes
 
 ```python
-CANDIDATOS = ["PEGÁ_ACÁ_MODELO_1", "PEGÁ_ACÁ_MODELO_2"]
+CANDIDATOS = ["databricks-gpt-oss-20b", "databricks-qwen3-next-80b-a3b-instruct",
+              "databricks-meta-llama-3-3-70b-instruct"]
 
 for m in CANDIDATOS:
     for falla in ["duplicates", "bad_type", "volume_drop"]:
@@ -2313,6 +2647,22 @@ for m in CANDIDATOS:
 **Qué hace:** corre los mismos 3 lotes con cada modelo candidato e imprime una línea por prueba: lo que respondió, cuántos pasos, cuántos tokens y cuántos segundos.
 
 **Cómo usarlo:** es la mini-versión de la elección de modelo de la sección B2. Descartá modelos que fallen acá; los que queden se comparan a fondo en la Fase 8.
+
+**Resultado real** (celda 5 con Llama 3.3: `late_data | ESCALATE_TO_HUMAN`, evidencia `max_lag_days con metric=5.0 y threshold=2.0` ✅). Celda 6:
+
+```text
+databricks-gpt-oss-20b                  duplicates   -> duplicates     DEDUPLICATE_BATCH      pasos=3 tokens=3410 seg=3.7
+databricks-gpt-oss-20b                  bad_type     -> bad_type       QUARANTINE_BAD_ROWS    pasos=3 tokens=3459 seg=64.02
+databricks-gpt-oss-20b                  volume_drop  -> volume_drop    REQUEST_SOURCE_RESEND  pasos=5 tokens=6710 seg=64.87
+databricks-qwen3-next-80b-a3b-instruct  duplicates   -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9634 seg=5.51
+databricks-qwen3-next-80b-a3b-instruct  bad_type     -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9361 seg=65.49
+databricks-qwen3-next-80b-a3b-instruct  volume_drop  -> unknown        ESCALATE_TO_HUMAN      pasos=4 tokens=9276 seg=65.16
+databricks-meta-llama-3-3-70b-instruct  duplicates   -> duplicates     DEDUPLICATE_BATCH      pasos=4 tokens=8745 seg=10.5
+databricks-meta-llama-3-3-70b-instruct  bad_type     -> bad_type       QUARANTINE_BAD_ROWS    pasos=4 tokens=8738 seg=64.66
+databricks-meta-llama-3-3-70b-instruct  volume_drop  -> volume_drop    REQUEST_SOURCE_RESEND  pasos=4 tokens=8729 seg=74.12
+```
+
+(Esta corrida fue **antes** del refuerzo de la Fase 8b: hoy gpt-oss gastaría más tokens, porque además consulta runbooks.)
 
 ### Estructura del notebook `06b_test_agent`
 
@@ -2339,10 +2689,28 @@ Total: **6 celdas**. El código completo está en el Anexo.
 | Resultados distintos en cada corrida | Los modelos no son 100 % deterministas | Por eso evaluás con muchos casos, no con uno (Fase 8) |
 | `outcome = NO_PROPOSAL` | Tope de pasos o el modelo no llamó a `propose_fix` | Mirá la traza; este resultado también se mide |
 | Error 429 | Cuota agotada | Esperá el reinicio o usá un modelo más chico |
+| `AttributeError: module 'mlflow' has no attribute 'trace'` | MLflow viejo (pasa en Jobs serverless) | `00_config` instala `mlflow>=3` |
+| Algunas investigaciones tardan ~60 s | Límite de pedidos por segundo: el cliente espera y reintenta solo | Es normal en Free Edition; no es el modelo |
+| El modelo escribe `propose_fix(...)` como texto y no hay propuesta | Ese modelo no "llama" bien a herramientas (pasó con qwen3) | Mirá la traza; cambiá de modelo |
 
 **Qué aprendiste:** el bucle de un agente, tool calling, manejo de errores de herramientas, trazabilidad, topes de seguridad, y por qué `dry_run` es un patrón clave (probar sin efectos).
 
 **Tip Genie Code:** si la traza te parece confusa, copiá el JSON de un paso y preguntale *"explicame qué pasó en este paso del agente"*.
+
+### 🧪 Qué pasó cuando lo probé
+
+**1. `@mlflow.trace` no existía.** En un Job serverless viene `mlflow-skinny` 2.11.4, una versión mínima que no tiene trazas. Se agregó `mlflow>=3` a la instalación condicional de `00_config` (se instaló la 3.18.2). Las trazas quedan en **Experiments**, en un experimento con el nombre del notebook, dentro de tu carpeta. Fueron clave para todo lo que sigue.
+
+**2. Un modelo "fallaba" razonando bien.** `qwen3-next-80b` sacó 0 de 3. El resultado decía `unknown | ESCALATE_TO_HUMAN`, y parecía que no entendía nada. **Las trazas mostraron otra cosa:** investigaba bien (usaba las 4 herramientas, incluso una consulta SQL que encontraba los ids repetidos), pero al final **escribía** `propose_fix(batch_id=..., root_cause="duplicates", ...)` como texto, en vez de pedir la herramienta. El agente le recordaba una vez, qwen3 repetía el texto y el agente terminaba sin propuesta.
+- Arreglo posible (no aplicado): en el recordatorio, pasar `tool_choice="required"`, que obliga a llamar a una herramienta (qwen3 lo aceptó en la Fase 0).
+- Por qué no lo apliqué: había dos modelos que andaban sin parches.
+- **Lección:** mirá las trazas, no solo la métrica. El error estaba en el *formato*, no en el razonamiento.
+
+**3. Las investigaciones de 64 segundos.** 6 de 11 investigaciones tardaron ~64 s en vez de 4–10 s. En las trazas, **una sola** llamada al modelo tardaba 60–71 s y todas las demás, menos de 1 s. Que sean casi exactamente 60 s apunta al límite de pedidos por segundo de Free Edition: el cliente de OpenAI recibe un 429, espera lo que le indica el servidor y reintenta solo. La traza no muestra el 429, así que es la **causa probable**, no confirmada. **Lección:** un promedio de tiempo puede mentir; mirá la distribución.
+
+**4. La elección del modelo.** Con estos datos (gpt-oss 3/3 con la mitad de tokens que Llama 3/3), el modelo elegido fue **`databricks-gpt-oss-20b`**, y se cambió en `00_config`. La comparación completa, con la evaluación grande y los precios, está en B2.
+
+**Consumo real:** ~80 mil tokens (11 investigaciones + 1 de medición); `06b` tardó 506 s.
 
 ---
 
