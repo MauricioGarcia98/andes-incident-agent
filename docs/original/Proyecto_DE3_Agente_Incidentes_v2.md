@@ -1,0 +1,4297 @@
+# Proyecto DE-3 (v2) — Agente de incidentes de datos con humano en el circuito
+
+**Rol objetivo:** Data Engineer con foco en IA
+**Nivel:** Jr+
+**Plataforma:** Databricks (Free Edition para construir; trial de 14 días solo para grabar la demo)
+**Tiempo estimado:** 5 a 7 días, 2–3 horas por día
+**Datos de plataforma verificados el:** 16/12/2026 (los menús, límites y nombres de modelos cambian: si tu pantalla difiere, confiá en tu pantalla)
+
+> **Sobre el código de esta guía.** El código del generador, del pipeline (Bronze/Silver/Gold con controles, cuarentena y cortacircuitos), de las herramientas del agente, del bucle del agente, de la aprobación humana y de la evaluación se ejecutó de punta a punta en un entorno de prueba con Spark, con un modelo simulado en lugar del de Databricks. Resultados de esa corrida: 6 lotes sanos y 24 fallidos como corresponde, los filtros del SQL de solo lectura rechazaron las tres consultas peligrosas, la búsqueda de runbooks devolvió el correcto, la aprobación humana aplicó solo las acciones de la lista blanca y la compuerta de calidad bloqueó cuando bajó el umbral. Lo que **no** se pudo probar fuera de Databricks: los nombres de los modelos (dependen de tu cuenta y región), la interfaz de Jobs y Dashboards, y el comportamiento exacto de un modelo real, que es justamente lo que vas a medir en la fase 8.
+
+---
+
+## Índice
+
+- **Parte A — Antes de empezar:** cómo usar la guía, cómo trabajar en un notebook, Python mínimo, glosario, qué vas a construir.
+- **Parte B — Decisiones:** Free Edition vs. trial de 14 días, qué modelos de IA hay y cuál usar, ¿se puede hacer con Genie?, mejoras sin complejizar, cómo buscar y aprender de proyectos parecidos, herramientas y alternativas.
+- **Parte C — Construcción (Fases 0 a 10):** cada fase se explica celda por celda.
+- **Parte D — Cierre:** cronograma, errores generales, preparación de entrevista, entregables, costos.
+- **Parte E — Anexo:** los notebooks completos, para comparar con el tuyo cuando ya entendiste cada celda.
+
+**Hay una segunda guía:** `Proyecto_DE3_Fuentes_Reales.md`. Esta trabaja con archivos CSV, que es la forma más simple de empezar y la correcta para aprender el circuito completo. La extensión reemplaza los CSV por **una base PostgreSQL y una API REST propias**, con paginación, token, reintentos, ingesta incremental y reconciliación. Hacé primero esta guía entera; después la otra.
+
+---
+
+# PARTE A — ANTES DE EMPEZAR
+
+## A1. Cómo usar esta guía
+
+Esta guía asume que **no sabés nada** de lo que vas a usar. Está pensada para aprender, no para copiar y pegar a ciegas.
+
+**Cómo está armada cada fase**
+
+1. **Objetivo** y **Por qué**: qué buscás y la razón de ingeniería.
+2. **Notebook**: en cuál trabajás.
+3. **Celda por celda**: cada celda tiene su código y cuatro partes: **Qué hace**, **Cómo leerlo** (parte por parte), **Cómo se usa** y **Debe pasar** (el resultado esperado).
+4. **Estructura del notebook**: una tabla con sus celdas en orden, para que verifiques que pegaste todo. **El código completo de cada notebook está en el Anexo (Parte E), al final de la guía**: usalo recién cuando hayas entendido todas las celdas, para comparar con el tuyo.
+5. **Errores comunes** y **Qué aprendiste**.
+
+**Reglas de oro**
+
+- No pases a la siguiente celda si la anterior dio error.
+- No pases a la siguiente fase hasta que el "Debe pasar" te dé igual.
+- Escribí con tus palabras, en un cuaderno aparte, qué hace cada celda. Si no podés explicarla, no la entendiste todavía.
+- Cuando algo te dé error, **primero leé el mensaje completo** (la última línea suele decir qué pasó). Después podés pedirle ayuda a Genie Code (ver B3).
+
+**Convenciones**
+
+- `PEGÁ_ACÁ` marca un dato tuyo que tenés que reemplazar.
+- Los bloques con `%run`, `%sql` o `%pip` en la primera línea son **comandos mágicos** de notebook y van **solos en su celda**.
+
+**Aviso importante si leés esta guía en PDF:** al convertir a PDF, a veces cambian las comillas (`"` por `“ ”`) y se pierden las sangrías (espacios al inicio de línea). Python **depende de la sangría** y no acepta comillas curvas. Copiá el código desde el archivo `.md` original o desde GitHub, no desde el PDF.
+
+---
+
+## A2. Cómo se trabaja en un notebook de Databricks (paso a paso)
+
+Un **notebook** es un documento dividido en **celdas**. Cada celda contiene código que ejecutás por separado, y el resultado aparece justo debajo.
+
+### Crear la carpeta y el primer notebook
+
+1. En el menú lateral izquierdo hacé clic en **Workspace**.
+2. Entrá a tu carpeta de usuario. Pulsá **Create** (o clic derecho) y elegí **Folder**. Nombre: `andes-incident-agent`.
+3. Entrá a esa carpeta. Pulsá **Create** y elegí **Notebook**.
+4. Poné el nombre del notebook (por ejemplo `00a_modelos`). El lenguaje por defecto debe ser **Python**.
+5. Arriba a la derecha, en el selector de cómputo, elegí **Serverless** (en Free Edition es la única opción y suele venir elegida).
+
+### Usar celdas
+
+| Acción | Cómo |
+|---|---|
+| Escribir o pegar código | Hacé clic dentro de la celda y escribí/pegá |
+| Ejecutar la celda | **Shift + Enter** (ejecuta y baja a la siguiente) o el botón ▶ de la celda |
+| Agregar una celda | Pasá el mouse entre dos celdas (o debajo de la última): aparece **+ Code** |
+| Borrar una celda | Menú de tres puntos de la celda → **Delete** |
+| Ver una tabla | `display(df)` muestra un DataFrame como tabla; `print(...)` muestra texto |
+
+### Qué son las líneas que empiezan con `%`
+
+| Comando | Qué hace | Regla |
+|---|---|---|
+| `%run ./00_config` | Ejecuta otro notebook **en tu sesión**: sus variables y funciones quedan disponibles | Debe ir **sola** en su celda. `./` significa "en la misma carpeta" |
+| `%sql` | Convierte la celda en SQL | Debe ser la **primera línea** de la celda |
+| `%pip install paquete` | Instala una librería de Python | Va sola en su celda |
+
+### Cosas que tenés que saber
+
+- **La sesión se apaga sola** si pasás un rato sin usarla. Cuando eso pasa, **se pierden las variables** (lo que definiste con `=`), pero **las tablas y los archivos no se pierden**. Por eso al volver ejecutás primero la celda de `%run ./00_config`.
+- Databricks **guarda solo** tus notebooks.
+- **Un error en rojo** no rompe nada: leé la última línea, corregí y volvé a ejecutar.
+- Ejecutar dos veces la misma celda de definición de funciones es inofensivo. Ejecutar dos veces una celda que **escribe datos** puede duplicarlos: en este proyecto el pipeline está diseñado para ser **idempotente** (ver glosario) justamente por eso.
+
+### Cómo comprobar que pegaste bien
+
+Después de explicar las celdas de cada notebook hay una tabla **"Estructura del notebook"** (qué celdas lleva y en qué orden). Cuando termines la guía, en el **Anexo (Parte E)** tenés el código completo de todos los notebooks para comparar. Incluye líneas `# COMMAND ----------` (separan celdas) y `# MAGIC` (así guarda Databricks los comandos mágicos en un archivo `.py`). **Si pegaste celda por celda, no escribas esas líneas a mano.** Existen para que, si querés, puedas guardar el bloque completo como un archivo `.py` e **importarlo** (Workspace → Create/Import → seleccioná el archivo) y comparar.
+
+---
+
+## A3. Python mínimo para leer el código de esta guía
+
+Si ya sabés Python, saltealo. Si no, leé esto una vez: cada concepto aparece en el código.
+
+| Concepto | Ejemplo | Qué significa |
+|---|---|---|
+| Variable | `MODEL = "databricks-xxx"` | Una caja con nombre que guarda un valor. Por convención, las constantes van en MAYÚSCULAS |
+| Texto | `"hola"` | Entre comillas |
+| Lista | `STORES = ["S01", "S02"]` | Varios valores en orden; se accede con `STORES[0]` |
+| Diccionario | `{"batch_id": "B1", "n": 5}` | Pares clave→valor; se accede con `d["n"]` |
+| Tupla | `("B1", "ok")` | Como una lista que no se modifica; sirve para agrupar |
+| Función | `def sumar(a, b): return a + b` | Un bloque de código reutilizable. `def` la define, `return` devuelve el resultado |
+| Parámetro con valor por defecto | `def f(x, dry_run=False)` | Si no lo pasás, usa `False` |
+| f-string | `f"Hola {nombre}"` | Texto donde lo que va entre `{ }` se reemplaza por el valor |
+| Importar | `import datetime as dt` | Trae una librería y le pone el apodo `dt` |
+| Comprensión de lista | `[x*2 for x in lista]` | Crea una lista nueva transformando cada elemento |
+| `for` | `for b in lista:` | Repite el bloque indentado para cada elemento |
+| `if / elif / else` | `if x > 3:` | Ejecuta un bloque solo si se cumple la condición |
+| `try / except` | `try: ... except Exception as e:` | Intenta ejecutar; si falla, **no se rompe todo**: ejecuta el bloque `except` |
+| Sangría | 4 espacios al inicio | Define qué líneas pertenecen a un bloque. **Es obligatoria** |
+| Comentario | `# esto no se ejecuta` | Nota para humanos |
+| `print()` | `print("hola")` | Muestra texto en el resultado de la celda |
+| `None` | `x = None` | "Nada / sin valor" |
+
+En PySpark (la parte de datos) vas a ver:
+
+| Concepto | Ejemplo | Qué significa |
+|---|---|---|
+| `spark` | `spark.sql("SELECT 1")` | La puerta de entrada a Spark; ya viene creada en el notebook |
+| DataFrame | `df = spark.table("bronze_orders")` | Una tabla en memoria sobre la que operás |
+| `F` | `from pyspark.sql import functions as F` | Caja de funciones de columnas: `F.col("amount")`, `F.count("*")`, etc. |
+| `where` | `df.where(F.col("batch_id") == "B1")` | Filtra filas (como `WHERE` en SQL) |
+| `withColumn` | `df.withColumn("nueva", ...)` | Agrega o reemplaza una columna |
+| `groupBy().agg()` | `df.groupBy("x").agg(F.sum("y"))` | Agrupa y agrega (como `GROUP BY`) |
+| `write.mode("append").saveAsTable("t")` | | Agrega las filas a la tabla `t` (la crea si no existe) |
+| `.collect()` | `df.collect()` | Trae las filas a Python (solo para pocos datos) |
+| `.count()` | `df.count()` | Cuenta filas |
+
+---
+
+## A4. Glosario (volvé cuando aparezca un término raro)
+
+- **Pipeline de datos:** serie de pasos automáticos que mueven y transforman datos.
+- **Medallion (Bronze/Silver/Gold):** capas. **Bronze** = crudo tal como llegó. **Silver** = limpio y validado. **Gold** = listo para negocio.
+- **Lakehouse / Delta Lake:** almacenamiento de archivos con capacidades de base de datos. Delta permite `UPDATE` y `DELETE`.
+- **Unity Catalog:** organiza todo como `catálogo.esquema.tabla` y controla permisos. **Volume:** carpeta gobernada para archivos (`/Volumes/...`).
+- **Serverless:** cómputo que Databricks maneja por vos.
+- **Job:** tarea programada o encadenada de Databricks.
+- **Calidad de datos (DQ):** controles automáticos (¿nulos? ¿duplicados? ¿llegaron suficientes filas?).
+- **Cuarentena:** tabla donde apartás las filas malas.
+- **Circuit breaker (cortacircuitos):** si un control crítico falla, el pipeline se detiene en vez de cargar datos malos.
+- **Idempotencia:** ejecutar algo dos veces deja el mismo resultado que una. Sin esto, un reintento duplica datos.
+- **LLM:** modelo de lenguaje que genera texto.
+- **Prompt / system prompt:** instrucciones al modelo; el *system prompt* fija su rol y reglas.
+- **Tool calling:** el modelo no ejecuta código; **pide** que tu programa ejecute una función y le devolvés el resultado.
+- **Agente:** un bucle donde el modelo decide qué herramienta pedir, recibe el resultado y decide el siguiente paso.
+- **Embeddings:** convertir texto en números de modo que textos parecidos queden "cerca". Sirven para buscar por significado.
+- **RAG:** buscar documentos relevantes y dárselos al modelo como contexto.
+- **Runbook:** manual interno "si pasa X, hacé Y".
+- **Human-in-the-loop (HITL):** una persona aprueba antes de que algo tenga efecto.
+- **Tracing / MLflow:** registrar cada paso del agente / herramienta donde se guardan trazas y evaluaciones.
+- **Scorer:** función que puntúa una respuesta. **LLM-juez:** otro modelo que califica lo que una regla simple no puede.
+- **Eval gate:** si las métricas bajan de un umbral, el proceso falla.
+- **Alucinación:** el modelo afirma algo que no es cierto o no está en los datos.
+- **Guardrail:** barrera de seguridad implementada en código.
+
+---
+
+## A5. Qué vas a construir
+
+### En una frase
+
+Un sistema que, cuando un pipeline falla o detecta datos raros, **investiga solo** (lee registros, consulta datos, busca en manuales internos), **propone una solución** y **espera la aprobación de una persona** antes de ejecutar nada.
+
+### El problema de negocio (la historia que contás)
+
+**AndesRetail** es una cadena ficticia de 8 sucursales. Cada noche cada sucursal envía un archivo de ventas. Un pipeline lo procesa y alimenta dashboards. Cuando algo falla, gerencia escribe "no hay datos de ayer", y el ingeniero de guardia pierde entre 30 minutos y 2 horas abriendo logs y recordando cómo se arregló la última vez. Casi siempre es una de unas pocas causas repetidas.
+
+**Hipótesis:** si la investigación inicial la hace un agente y el ingeniero solo **revisa y aprueba**, el tiempo de resolución baja **sin perder control**.
+
+### Escalera de autonomía (explicala en entrevistas)
+
+| Nivel | Qué hace el sistema | Riesgo |
+|---|---|---|
+| L0 | Observa y avisa | Mínimo |
+| L1 | Investiga y **propone** | Bajo (**este proyecto**) |
+| L2 | Ejecuta acciones seguras **con aprobación** | Medio (**este proyecto, parte final**) |
+| L3 | Ejecuta solo | Alto; solo para acciones reversibles y tras meses de evidencia |
+
+### Resultado final
+
+- Pipeline Bronze → Silver → Gold con controles de calidad y registro de cada ejecución.
+- Inyector de fallas (6 tipos) con **respuesta correcta conocida**.
+- Agente que diagnostica cada falla con herramientas limitadas.
+- Cola de aprobación humana y ejecución solo de acciones en lista blanca.
+- Evaluación automática de 28 casos (24 del catálogo + 4 de robustez), comparada contra un baseline sin IA.
+- Trazas, métricas de costo/latencia y dashboard.
+- Repositorio con README, diagrama y registro de decisiones.
+
+### Arquitectura
+
+```
+ FUENTES (simuladas)            LAKEHOUSE EN DATABRICKS                     OPERACIÓN
+ +-------------------+     +-----------------------------------+     +-------------------------+
+ | Generador Python  | --> | Volume landing (CSV por lote)     |     | ops_pipeline_runs       |
+ | + Inyector de     |     |        |                          | --> | ops_dq_results          |
+ |   fallas (6 tipos)|     |        v                          |     | (registro de ejecución) |
+ +-------------------+     | Bronze -> Silver -> Gold          |     +------------+------------+
+                           |   (circuit breaker + cuarentena)  |                  |
+                           +-----------------------------------+                  v
+                                                                    +---------------------------+
+   +--------------------+      +---------------------+              |  AGENTE (bucle LLM)       |
+   | Runbooks (8 docs)  | <--> | Embeddings + coseno |  <---------> |  Tools:                   |
+   +--------------------+      +---------------------+              |  - get_run_history        |
+                                                                    |  - get_dq_results         |
+   +--------------------+                                           |  - run_readonly_sql       |
+   | MLflow: trazas +   | <-----------------------------------------|  - search_runbooks        |
+   | evaluación + gate  |                                           |  - propose_fix (NO ejecuta)|
+   +--------------------+                                           +-------------+-------------+
+                                                                                  |
+                          +-------------------------+   APROBAR / RECHAZAR  +-----v---------+
+                          | ops_incident_proposals  | <-------------------- |  HUMANO       |
+                          +------------+------------+                       +---------------+
+                                       | APPROVED
+                                       v
+                          +-------------------------+
+                          | apply_approved (lista   |
+                          | blanca de acciones)     |
+                          +-------------------------+
+```
+
+### Mapa de notebooks
+
+| Notebook | Fase | Qué contiene |
+|---|---|---|
+| `00a_modelos` | 0 | Listar modelos y probarlos (descartable) |
+| `00_config` | 1 | Configuración compartida: esquema, carpeta, modelos |
+| `01_setup_tables` | 1 | Crea las tablas operativas |
+| `02_generator` | 2 | Genera lotes de datos y fallas |
+| `03_pipeline` | 3 | Funciones del pipeline (solo definiciones) |
+| `03b_run_all` | 3 | Ejecuta el pipeline sobre todos los lotes |
+| `04_runbooks` | 4 | Manuales para el agente |
+| `05_tools` | 5 | Herramientas del agente (solo definiciones) |
+| `05b_test_tools` | 5 | Prueba manual de cada herramienta |
+| `06_agent` | 6 | El bucle del agente (solo definiciones) |
+| `06b_test_agent` | 6 | Prueba del agente con un lote |
+| `07a_investigate_pending` | 7 | El agente investiga los lotes fallados (automático) |
+| `07b_review_and_apply` | 7 | Aprobación humana y ejecución segura (manual) |
+| `08_eval` | 8 | Evaluación, compuerta y baseline |
+| `09_metrics` | 9 | Consultas para el dashboard |
+
+---
+
+# PARTE B — DECISIONES
+
+## B1. Free Edition vs. trial de 14 días (la diferencia, en serio)
+
+Databricks ofrece dos opciones gratuitas **muy distintas**. Confundirlas es la causa de muchos problemas.
+
+| Aspecto | **Free Edition** | **Trial de 14 días (en Azure)** |
+|---|---|---|
+| **Qué es** | Versión limitada y permanente de la plataforma, pensada para aprender y hacer proyectos personales | Acceso a la plataforma completa para evaluarla en una empresa |
+| **Duración** | Sin vencimiento (puede borrarse si queda inactiva mucho tiempo) | 14 días desde que empieza |
+| **Costo** | Gratis, con **límites diarios de uso** (si te pasás, esperás a que se reinicie) | Créditos de uso de Databricks (la documentación dice "hasta USD 400"), **válidos 14 días**. Después se paga por uso |
+| **Dónde se crea** | Registro en la web de Databricks; el workspace queda listo en minutos | En el **portal de Azure**: Create a resource → Azure Databricks → plan de precios **"Trial (Premium – 14-Days Free DBUs)"** |
+| **Requisitos** | Email personal (Google, Microsoft o código por email) | Suscripción de Azure que **no sea la "Free Trial Subscription"** (tu pay-as-you-go sirve) y rol Contributor u Owner |
+| **Cómputo** | **Solo serverless**; sin clusters propios; tamaño limitado | Clusters clásicos **y** serverless |
+| **Internet saliente** | **Restringido** a una lista de dominios de confianza (no podés llamar a cualquier API externa; la documentación indica que verificar tu cuenta con LinkedIn puede habilitar más acceso: revisalo en tu cuenta) | Sin esa restricción (la configura el administrador, que sos vos) |
+| **Uso permitido** | **No comercial / personal** | Comercial |
+| **Datos** | La documentación avisa que Databricks se reserva el derecho de usar tus datos para entrenar: **usá solo datos sintéticos** | Podés conectar datos propios para pruebas |
+| **Workspaces** | 1 workspace, 1 metastore, **sin consola de cuenta** | Varios workspaces, consola de cuenta |
+| **Límites que importan acá** | 1 SQL warehouse tamaño 2X-Small; **máx. 5 tareas de job a la vez**; pocas Databricks Apps; sin R ni Scala; sin online tables, clean rooms ni funciones "legacy" | Plataforma completa |
+| **Funciones de IA** | Modelos hospedados por Databricks con cuotas; algunas funciones (como Knowledge Assistant / Agent Bricks) bloqueadas o dependientes de verificar la cuenta | Todo disponible según región |
+| **Soporte / SLA** | Ninguno | Según plan |
+| **Cobros extra** | Ninguno | **La infraestructura de Azure (almacenamiento, redes, y máquinas si usás clusters clásicos) se cobra aparte.** Los créditos cubren el uso de Databricks (DBUs), no necesariamente todo lo de Azure |
+| **Autenticación** | Solo email/Google/Microsoft | SSO y más |
+
+### Cuál usar en cada momento de este proyecto
+
+| Momento | Usá | Por qué |
+|---|---|---|
+| Fases 0 a 9 (construir, equivocarte, medir) | **Free Edition** | Cero costo; los errores no te cuestan plata |
+| Grabar la demo final, probar sin la restricción de internet, o agregar CI/CD | **Trial** | Es la plataforma completa; te alcanza con pocos días |
+
+### Antes de activar el trial (checklist)
+
+1. Todo funciona de punta a punta en Free Edition.
+2. Tenés el guion de la demo escrito.
+3. En Azure **Cost Management** creaste un presupuesto con alertas (por ejemplo, 5 y 10 USD).
+4. Vas a usar **serverless** y evitar clusters clásicos (las máquinas virtuales se cobran en Azure aparte).
+5. Tu código está en **GitHub** (nunca dependas de que el workspace siga existiendo).
+6. Al terminar, **eliminás el grupo de recursos** completo en Azure.
+
+---
+
+## B2. Modelos de IA: cuáles hay y cuál usar
+
+### Qué es un "endpoint de modelo" en Databricks
+
+Databricks aloja modelos de lenguaje ya entrenados y los expone como **endpoints** (direcciones a las que tu código manda una pregunta y recibe una respuesta). Los endpoints "pay-per-token" (pagás por uso, sin armar infraestructura) tienen nombres que empiezan con `databricks-`. Se ven en el menú **Serving**. Se usan con una interfaz compatible con la de OpenAI, por eso el código usa `client.chat.completions.create(...)`.
+
+### Tipos de modelo (lo importante)
+
+| Tipo | Qué hace | Lo usás para |
+|---|---|---|
+| **Chat** | Recibe mensajes y genera texto; algunos pueden pedir herramientas | El agente |
+| **Embeddings** | Convierte texto en una lista de números | Buscar runbooks por significado |
+| **De razonamiento** | Chat que "piensa" antes de responder (más lento y más tokens) | Casos difíciles; algunos permiten ajustar el esfuerzo (`reasoning_effort`) |
+
+### Nombres que aparecen en la documentación oficial
+
+**Pueden no estar disponibles en tu cuenta o región.** Por eso la Fase 0 te enseña a listarlos.
+
+| Familia | Ejemplos de endpoint (según la documentación) | Notas |
+|---|---|---|
+| OpenAI open-weight (gpt-oss) | `databricks-gpt-oss-120b`, `databricks-gpt-oss-20b` | Admiten `reasoning_effort`. El 20b es más rápido y barato; el 120b, más capaz |
+| Meta Llama | `databricks-meta-llama-3-3-70b-instruct` | Opción clásica y estable para llamadas a herramientas |
+| Claude alojado por Databricks | `databricks-claude-sonnet-4` (aparece en los ejemplos oficiales de MLflow) | La documentación menciona soporte de *prompt caching* para estos modelos |
+| GPT alojados por Databricks | `databricks-gpt-5-4` (aparece en la documentación de `ai_query`) | Revisá disponibilidad y costo |
+| Embeddings | `databricks-gte-large-en`, `databricks-qwen3-embedding-0-6b`, `databricks-bge-large-en` | **`gte-large-en` es solo inglés**; tus runbooks están en español |
+
+### Cómo elegir (criterios, en orden)
+
+1. **Soporte de herramientas (obligatorio):** sin esto no hay agente. Lo comprobás en la Fase 0.
+2. **Calidad al usar herramientas y razonar:** los modelos más grandes suelen acertar más, pero **no lo des por hecho: medilo con tu evaluación (Fase 8)**.
+3. **Velocidad:** un agente hace varias llamadas por incidente; si cada una tarda 20 s, se vuelve pesado.
+4. **Costo y cuota:** en Free Edition hay cuota diaria; en trial se paga por token. **Buscá el precio oficial; no lo supongas.**
+5. **Disponibilidad:** el modelo tiene que aparecer en tu lista.
+
+### Protocolo de elección en 15 minutos
+
+1. Con el listado de la Fase 0, elegí **2 o 3 candidatos de chat** (uno grande y uno chico).
+2. Cuando tengas el agente andando (Fase 6), corré los mismos 5 lotes con cada uno.
+3. Anotá aciertos, segundos y tokens.
+4. **Quedate con el más barato y rápido que acierte lo suficiente** (por ejemplo ≥ 80 %). Después, en la Fase 8, lo confirmás con los 28 casos.
+
+### Embeddings: cómo elegir
+
+- Probá con tus 8 runbooks: buscá "hay order_id repetidos" y mirá si el primer resultado es el runbook de duplicados.
+- Si el modelo es solo inglés, a veces funciona igual, pero **un modelo multilingüe suele rendir mejor en español**. Verificá la descripción del endpoint en **Serving**.
+
+### ¿Y las APIs externas (Anthropic, OpenAI)?
+
+- **En Free Edition:** el internet saliente está restringido, así que el código no podría llamarlas (salvo que tu cuenta tenga habilitado más acceso).
+- **En el trial:** sí se puede, guardando la clave en los **secretos** de Databricks (nunca escrita en el notebook) y pagando por separado a ese proveedor.
+- **Para este proyecto no hace falta.** Los modelos alojados en Databricks alcanzan y simplifican todo.
+
+### Qué evitar
+
+- Modelos sin soporte de herramientas.
+- El modelo más grande por defecto (más lento y gasta tu cuota).
+- Temperaturas altas: dejá `temperature=0` para respuestas más estables.
+
+---
+
+## B3. ¿Esto se puede hacer con Genie? Diferencias
+
+### Qué es Genie (según la documentación oficial, 16/12/2026)
+
+La marca **Genie** agrupa cosas distintas. Las dos que importan acá:
+
+1. **Genie Agents** (antes llamados *Genie Spaces*): un chat **sin código** para usuarios de negocio. Alguien técnico arma un "espacio" con tablas de Unity Catalog, descripciones, ejemplos de SQL, instrucciones y respuestas "confiables". El usuario pregunta en lenguaje natural y Genie **genera SQL, lo ejecuta y devuelve el resultado con un resumen**. Tiene benchmarks para medir su precisión y una API (en vista previa pública según la documentación).
+2. **Genie Code**: el **asistente de código** dentro de notebooks y del editor SQL. En modo **Agent** puede planificar, generar y ejecutar celdas, usar los resultados para mejorar y corregir errores, pidiendo tu aprobación.
+
+### ¿Se puede hacer este proyecto con Genie? Parcialmente
+
+| Necesidad del proyecto | Genie Agent | Genie Code | Agente propio (este proyecto) |
+|---|---|---|---|
+| Preguntar "¿qué lotes fallaron ayer y cuántas filas traían?" | **Sí, es su fuerte** (SQL sobre tus tablas `ops_*`) | No es su función | Sí, pero con más trabajo |
+| Consultar **tus runbooks** y recomendar una acción | Limitado: trabaja con metadatos, instrucciones y SQL de ejemplo que vos le cargás | No | **Sí** (búsqueda por significado) |
+| **Proponer** una acción y dejarla en una **cola de aprobación** con auditoría | No: es un asistente de consulta | No | **Sí** |
+| Ejecutar solo acciones de una **lista blanca** tras aprobar | No | Ejecuta código con tu aprobación, pero no como proceso de guardia | **Sí** |
+| **Evaluar** tus diagnósticos contra casos con respuesta conocida | Sus benchmarks miden preguntas→SQL, no diagnósticos | No | **Sí** (Fase 8) |
+| Escribir el código de los notebooks | No | **Sí** | No |
+| Controlar costo, pasos y herramientas permitidas con precisión | Poco control | Poco control | **Total** |
+
+### Conclusión: usalos juntos, cada uno en su rol
+
+- **Genie Code = tu copiloto y tutor mientras construís.** Pedile: "explicame esta celda", "¿por qué falla esto?", "escribí una consulta que cuente filas por lote". Lo que te devuelva, **revisalo antes de ejecutar** (la propia documentación lo recomienda). Y recordá: tenés que poder explicar tu código sin él.
+- **Genie Agent = capa de consulta opcional** para gerencia sobre las tablas `ops_*` ("¿cuántos incidentes hubo esta semana?").
+- **Tu agente = la guardia**: investiga, propone, espera aprobación, se mide.
+
+**Qué decir en una entrevista:** *"Usé un agente propio porque necesitaba herramientas con límites, una cola de aprobación humana, trazabilidad y evaluación de diagnósticos. Para preguntas ad-hoc de negocio usaría Genie."* Esa frase muestra criterio de arquitectura.
+
+### Mini-experimento opcional (muy vendible, poco trabajo)
+
+Cuando termines, creá un Genie Agent sobre `ops_pipeline_runs` y `ops_dq_results` (si aparece Genie en tu menú; la disponibilidad en Free Edition no la pude verificar) y hacele **las mismas 5 preguntas** que le hacés a tu agente ("¿por qué falló el lote X?"). Anotá en una tabla qué responde mejor cada uno. Es un "baseline" más para tu README.
+
+---
+
+## B4. Mejoras que suman valor **sin complejizar**
+
+Cada una toma menos de 30 minutos y ya está integrada en las fases:
+
+| Mejora | Dónde | Por qué suma |
+|---|---|---|
+| **Baseline sin IA** (un `if/else` sobre los controles que fallaron) | Fase 8 | Te dice si el agente realmente aporta. Es el argumento más honesto de tu proyecto |
+| **Scorer de evidencia** (la evidencia nombra la señal que falló) | Fase 8 | Mide que el agente no "adivine bien" por casualidad |
+| **Comparar 2 modelos con la misma evaluación** | Fase 8 | Tabla costo vs. calidad: justifica tu elección |
+| **Tabla `ops_scenarios` con la respuesta correcta** | Fase 2 | Una sola fuente de verdad para evaluar |
+| **Genie Agent como capa de consulta** | B3 | Muestra que sabés cuándo **no** construir algo propio |
+
+**Qué NO agregar (todavía):** frameworks de agentes, bases vectoriales, Kafka, más tipos de falla, más herramientas. Primero terminá la evaluación con lo que hay; después mejorás con datos, no con intuición.
+
+---
+
+## B5. Cómo buscar y aprender de proyectos parecidos
+
+### Palabras clave de búsqueda
+
+| Qué buscás | Búsquedas (inglés suele dar más resultados) |
+|---|---|
+| El patrón general | `LLM agent root cause analysis data pipeline`, `incident triage agent`, `on-call copilot`, `AIOps LLM` |
+| Databricks | `Databricks agent MLflow tracing evaluation`, `Databricks AI agent tool calling Unity Catalog`, `mlflow.genai.evaluate example` |
+| Calidad de datos | `data observability LLM`, `data quality incident automation` |
+| Evaluación | `LLM agent evaluation scorers`, `agent evaluation dataset ground truth` |
+| Aprobación humana | `human in the loop agent approval`, `agent guardrails allowlist` |
+
+### Dónde buscar
+
+| Lugar | Cómo usarlo |
+|---|---|
+| **GitHub** | Buscá con filtros, por ejemplo: `databricks agent in:readme language:Python stars:>10 pushed:>2026-01-01`. Ordená por "recently updated" |
+| **Databricks Demo Center (dbdemos)** | Demos instalables. En un notebook: `%pip install dbdemos` y luego `import dbdemos; dbdemos.install('ai-agent', catalog='...', schema='...')`. Ojo: algunos demos usan funciones en vista previa privada o que Free Edition no tiene |
+| **Listas curadas (ej. "awesome-databricks-apps" en GitHub)** | Enlaces a ejemplos, plantillas y aceleradores |
+| **Databricks Solution Accelerators / aceleradores de partners** | Arquitecturas completas de referencia |
+| **Documentación de MLflow GenAI en Databricks** | Guías de tracing, evaluación y monitoreo con código |
+| **Databricks Community (Free Edition Help)** | Problemas reales y soluciones |
+| **YouTube** | Sesiones de Data + AI Summit sobre agentes y evaluación |
+| **LinkedIn** | Buscá posts con "agent" + "data engineering" y mirá qué mencionan las ofertas de trabajo |
+
+### Método: Leer → Desarmar → Comparar → Reconstruir
+
+Para cada proyecto parecido (30–60 minutos):
+
+1. **Leer** el README y el diagrama: ¿qué problema resuelve?
+2. **Desarmar:** anotá herramientas del agente, entradas/salidas, guardrails, dónde está la aprobación humana.
+3. **Buscar cómo evalúan.** Si no hay evaluación, es una demo, no un proyecto serio.
+4. **Comparar:** anotá 3 ideas que adoptarías y 3 que no, **con el porqué**.
+5. **Reconstruir con tus palabras.** Nunca copies código que no podés explicar línea por línea.
+
+Ficha para cada proyecto que estudies:
+
+| Campo | Tu anotación |
+|---|---|
+| Enlace y fecha del último cambio | |
+| Problema que resuelve | |
+| Herramientas del agente | |
+| Guardrails / aprobación humana | |
+| Cómo evalúa | |
+| Qué haría distinto yo | |
+
+### Señales de que un proyecto vale la pena estudiarlo
+
+- README claro con diagrama.
+- Evaluación con números.
+- Commits recientes y que corra siguiendo el README.
+- Licencia clara (si vas a inspirarte en código).
+
+---
+
+## B6. Herramientas del proyecto, por qué y alternativas
+
+| Pieza | Elección | Por qué | Alternativas | Por qué no ahora |
+|---|---|---|---|---|
+| Plataforma | **Databricks** | Es lo que más piden; trae notebooks, jobs, MLflow, modelos y Unity Catalog juntos | Fabric, Synapse, Snowflake, AWS Glue | Tienen proyectos propios en tu plan; mezclar diluye el foco |
+| Tablas | **Delta Lake + Unity Catalog** | Permite `UPDATE`/`DELETE` (idempotencia y aprobaciones) y permisos | Parquet suelto, Iceberg | Parquet no tiene transacciones |
+| Procesamiento | **PySpark + Spark SQL** | Estándar de DE; escala | pandas, dbt | pandas no escala; dbt tiene su proyecto |
+| Orquestación | **Databricks Jobs** | Incluido; alcanza para 3–4 tareas | Airflow, Data Factory | Requieren infraestructura aparte |
+| Modelo | **Alojado en Databricks** | No sale a internet; sin claves; API compatible con OpenAI | APIs directas, modelos locales | Bloqueadas en Free Edition; los locales piden GPU/RAM |
+| Agente | **Bucle propio (~60 líneas)** | Entendés cada paso | LangGraph, LangChain, Agent Framework | Esconden el bucle; migrar después es fácil |
+| Búsqueda de runbooks | **Embeddings + coseno en memoria** | Son 8 documentos | Vector Search / AI Search, pgvector | Se justifican con cientos de documentos |
+| Evaluación | **MLflow 3** | Integrado; trazas + scorers | LangSmith, Langfuse | Agregan cuentas y salida a internet |
+| Aprobación | **Tabla + función `review()`** | Simple y auditable | App de Streamlit, Slack, Jira | Requieren apps o internet; son mejoras |
+| Dashboard | **AI/BI Dashboard** | Sobre tablas, sin servidor extra | Power BI, Grafana | Conexión externa |
+
+---
+
+# PARTE C — CONSTRUCCIÓN
+
+## Fase 0 — Cuentas, workspace y elección de modelos
+
+**Objetivo:** tener un workspace funcionando, un repositorio y **dos modelos probados** (uno de chat con herramientas y uno de embeddings).
+
+**Por qué:** el error más común es construir todo y recién al final descubrir que el modelo elegido no soporta herramientas o no está disponible. Se verifica **antes**.
+
+### Paso 1 — Crear la cuenta de Databricks Free Edition
+
+1. Buscá "Databricks Free Edition" en tu navegador y entrá a la página oficial de registro.
+2. Registrate con tu email personal (o con Google/Microsoft).
+3. Esperá a que cargue tu workspace.
+4. Si en el workspace te ofrece **verificar con LinkedIn**, es opcional: según la documentación, puede aumentar algunos límites. Hacelo solo si te sentís cómodo.
+
+### Paso 2 — Crear el repositorio
+
+En GitHub (tu cuenta de pruebas), creá un repositorio llamado `andes-incident-agent`. Todavía no subas nada.
+
+### Paso 3 — Crear la carpeta y el notebook `00a_modelos`
+
+Seguí **A2**. Creá la carpeta `andes-incident-agent` y adentro un notebook `00a_modelos` (Python, Serverless).
+
+### Notebook `00a_modelos` (celda por celda)
+
+#### Celda 1 — Listar los modelos que tenés disponibles
+
+```python
+from databricks.sdk import WorkspaceClient
+
+w = WorkspaceClient()
+endpoints = [e for e in w.serving_endpoints.list() if e.name.startswith("databricks-")]
+for e in sorted(endpoints, key=lambda e: e.name):
+    print(f"{e.name:55s} tarea: {getattr(e, 'task', None)}")
+```
+
+**Qué hace:** le pregunta a tu workspace qué endpoints de modelos hospedados por Databricks podés usar y los imprime.
+
+**Cómo leerlo**
+
+- `from databricks.sdk import WorkspaceClient`: trae la herramienta oficial de Python para hablar con tu workspace.
+- `w = WorkspaceClient()`: crea el objeto que representa tu workspace. No pide contraseña: dentro de un notebook ya estás autenticado.
+- `w.serving_endpoints.list()`: pide la lista de todos los endpoints.
+- `[e for e in ... if e.name.startswith("databricks-")]`: se queda solo con los que tienen nombre que empieza con `databricks-` (los hospedados por Databricks).
+- `sorted(..., key=lambda e: e.name)`: los ordena por nombre (`lambda` es una mini-función sin nombre).
+- `f"{e.name:55s} ..."`: imprime el nombre alineado en 55 caracteres y, al lado, la **tarea** del modelo.
+- `getattr(e, 'task', None)`: lee el atributo `task` si existe; si no, devuelve `None` (evita errores).
+
+**Cómo se usa:** ejecutala una vez. Es de consulta; no cambia nada.
+
+**Debe pasar:** una lista de nombres. Buscá entre ellos:
+
+- tareas con **chat** (por ejemplo `llm/v1/chat`) → candidatos para el agente;
+- tareas con **embeddings** (por ejemplo `llm/v1/embeddings`) → candidatos para buscar runbooks.
+
+Anotá en papel **2 o 3 candidatos de chat** y **1 o 2 de embeddings** (consultá la tabla de B2 para elegir).
+
+#### Celda 2 — Probar que un modelo de chat responde
+
+```python
+client = w.serving_endpoints.get_open_ai_client()
+MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_CHAT"
+
+r = client.chat.completions.create(
+    model=MODEL,
+    messages=[{"role": "user", "content": "Respondé solo con la palabra: hola"}],
+    max_tokens=300,
+)
+print(r.choices[0].message.content)
+print("Tokens usados:", r.usage)
+```
+
+**Qué hace:** manda una pregunta mínima al modelo y muestra la respuesta y los tokens consumidos.
+
+**Cómo leerlo**
+
+- `client`: un cliente "compatible con OpenAI" ya conectado a tu workspace. Por eso los métodos se llaman como en la librería de OpenAI.
+- `MODEL = "..."`: el nombre del endpoint que elegiste en la celda 1. **Reemplazá el texto con comillas incluidas.**
+- `messages=[{"role": "user", "content": "..."}]`: la conversación. `role: user` es lo que "dice" el usuario. Más adelante usaremos también `system` (reglas) y `tool` (resultados de herramientas).
+- `max_tokens=300`: límite de longitud de la respuesta. Un *token* es un trozo de texto (más o menos 3/4 de palabra). Ponemos 300 porque los modelos de razonamiento gastan tokens "pensando" antes de responder; con un límite muy bajo podrían devolver vacío.
+- `r.choices[0].message.content`: la primera respuesta del modelo, el texto.
+- `r.usage`: cuántos tokens de entrada y salida se gastaron. Con esto calcularás costos más adelante.
+
+**Debe pasar:** se imprime "hola" (o algo equivalente) y un resumen de tokens.
+
+#### Celda 3 — Probar que el modelo **soporta herramientas**
+
+```python
+tools_test = [{
+    "type": "function",
+    "function": {
+        "name": "obtener_hora",
+        "description": "Devuelve la hora actual.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    },
+}]
+
+r = client.chat.completions.create(
+    model=MODEL,
+    messages=[{"role": "user", "content": "¿Qué hora es? Usá la herramienta."}],
+    tools=tools_test,
+)
+print(r.choices[0].message.tool_calls)
+```
+
+**Qué hace:** le "presenta" al modelo una herramienta ficticia y le pide usarla.
+
+**Cómo leerlo**
+
+- `tools_test`: una lista de herramientas. Cada una se describe con un diccionario: `name` (cómo se llama), `description` (para qué sirve: **el modelo decide leyendo esto**) y `parameters` (qué argumentos recibe, en formato JSON Schema).
+- `"properties": {}`: esta herramienta no recibe argumentos.
+- `tools=tools_test`: se la mostramos al modelo en esta llamada.
+- `message.tool_calls`: si el modelo decide usar una herramienta, acá aparece **el pedido** (nombre y argumentos). **El modelo no ejecuta nada**: solo pide.
+
+**Debe pasar:** se imprime una lista con una llamada a `obtener_hora`. Si imprime `None`, ese modelo no soporta herramientas o no decidió usarla: probá otro candidato (volvé a la celda 2 cambiando `MODEL`).
+
+#### Celda 4 — Probar el modelo de embeddings
+
+```python
+EMB_MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_EMBEDDINGS"
+
+e = client.embeddings.create(model=EMB_MODEL, input=["hola mundo", "chau mundo"])
+print(len(e.data), "vectores de", len(e.data[0].embedding), "números cada uno")
+```
+
+**Qué hace:** convierte dos frases en vectores (listas de números).
+
+**Cómo leerlo:** `input=[...]` es la lista de textos; `e.data` trae un vector por texto; `len(e.data[0].embedding)` es la cantidad de números de cada vector (la "dimensión").
+
+**Debe pasar:** `2 vectores de N números cada uno`, con N algo como 1024 o similar (depende del modelo).
+
+### Estructura del notebook `00a_modelos`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | Python | Listar los modelos que tenés disponibles |
+| 2 | Python | Probar que un modelo de chat responde |
+| 3 | Python | Probar que el modelo **soporta herramientas** |
+| 4 | Python | Probar el modelo de embeddings |
+
+Total: **4 celdas**. El código completo está en el Anexo.
+
+### Qué decidir al terminar la Fase 0
+
+Anotá: **MODEL** (chat con herramientas) y **EMB_MODEL** (embeddings). Los vas a pegar en `00_config` en la Fase 1.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| La celda 1 imprime una lista vacía | Tu cuenta no tiene endpoints `databricks-` visibles | Mirá el menú **Serving** a mano; si no hay modelos, probá desde otro workspace (trial) |
+| `RESOURCE_DOES_NOT_EXIST` | Nombre mal copiado | Copiá el nombre exacto de la lista |
+| `tool_calls` da `None` | Modelo sin herramientas o que respondió en texto | Probá otro modelo de chat |
+| La respuesta sale vacía | `max_tokens` muy bajo en un modelo de razonamiento | Subilo a 500 |
+| Error 429 / límite | Cuota diaria agotada | Esperá el reinicio; probá un modelo más chico |
+| `PERMISSION_DENIED` | Sin permiso sobre el endpoint | En trial, dale a tu usuario permiso `CAN_QUERY` |
+
+**Qué aprendiste:** a verificar capacidades de un modelo antes de diseñar sobre él, qué es un token, qué es un endpoint y cómo se describe una herramienta.
+
+---
+
+## Fase 1 — Configuración compartida y tablas operativas
+
+**Objetivo:** crear el esquema (la "carpeta de tablas"), el volumen (la carpeta de archivos) y las tablas donde se registran las ejecuciones y las propuestas.
+
+**Por qué:** un proyecto de datos empieza por una estructura ordenada. **Separás datos de negocio de tablas operativas (`ops_*`)**: las operativas son las que el agente va a consultar para investigar. Además, centralizás toda la configuración en un notebook para no repetirla.
+
+### Notebook `00_config`
+
+Creá el notebook `00_config` en la misma carpeta.
+
+#### Celda 1 — Configuración
+
+```python
+from databricks.sdk import WorkspaceClient
+
+# 1) Dónde van a vivir tus datos
+CATALOG = "workspace"
+SCHEMA = "andes_incidentes"
+
+spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
+spark.sql(f"USE CATALOG {CATALOG}")
+spark.sql(f"USE SCHEMA {SCHEMA}")
+spark.sql(f"CREATE VOLUME IF NOT EXISTS {CATALOG}.{SCHEMA}.landing")
+LANDING = f"/Volumes/{CATALOG}/{SCHEMA}/landing"
+
+# 2) Qué modelos de IA vas a usar (los elegiste en la Fase 0)
+MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_CHAT"
+EMB_MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_EMBEDDINGS"
+
+# 3) Cliente para hablar con esos modelos
+w = WorkspaceClient()
+client = w.serving_endpoints.get_open_ai_client()
+
+print("Catálogo:", CATALOG, "| Esquema:", SCHEMA)
+print("Carpeta de archivos:", LANDING)
+print("Modelo de chat:", MODEL, "| Embeddings:", EMB_MODEL)
+```
+
+**Qué hace:** deja todo listo para los demás notebooks: crea el esquema y el volumen, y define las variables que se reutilizan (`CATALOG`, `SCHEMA`, `LANDING`, `MODEL`, `EMB_MODEL`, `client`).
+
+**Cómo leerlo**
+
+- `CATALOG = "workspace"`: el catálogo donde vas a trabajar. En Free Edition suele llamarse `workspace`. **Verificalo** en el menú **Catalog**; si el tuyo se llama distinto, cambialo.
+- `CREATE SCHEMA IF NOT EXISTS ...`: crea el esquema `andes_incidentes` si no existe. `IF NOT EXISTS` hace que sea seguro ejecutarla muchas veces.
+- `USE CATALOG` / `USE SCHEMA`: le dice a Spark "de ahora en más, cuando escriba `bronze_orders`, me refiero a `workspace.andes_incidentes.bronze_orders`". Gracias a esto no hay que escribir el nombre completo.
+- `CREATE VOLUME ... landing`: crea una carpeta gobernada para guardar archivos.
+- `LANDING = f"/Volumes/..."`: la ruta de esa carpeta. Los archivos del volumen se tratan como archivos de un disco normal.
+- `MODEL`, `EMB_MODEL`: **reemplazá los textos** con lo que anotaste en la Fase 0.
+- `client`: el cliente de modelos (el mismo de la Fase 0).
+
+**Cómo se usa:** este notebook **no se corre solo**: lo invocan los demás con `%run ./00_config`. Ejecutalo ahora una vez para crear el esquema y el volumen.
+
+**Debe pasar:** las 3 líneas de `print` con tus valores. En **Catalog** ves el esquema `andes_incidentes` y el volumen `landing`.
+
+### Estructura del notebook `00_config`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | Python | Configuración |
+
+Total: **1 celdas**. El código completo está en el Anexo.
+
+### Notebook `01_setup_tables`
+
+Creá el notebook `01_setup_tables`.
+
+#### Celda 1 — Traer la configuración
+
+```text
+%run ./00_config
+```
+
+**Qué hace:** ejecuta `00_config` dentro de esta sesión. Todas sus variables (`CATALOG`, `LANDING`, `client`…) quedan disponibles acá. **Va sola en su celda.**
+
+#### Celda 2 — Crear las tablas operativas
+
+```python
+DDL = [
+    """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
+        batch_id STRING, task STRING, status STRING,
+        started_at TIMESTAMP, ended_at TIMESTAMP,
+        rows_in BIGINT, rows_out BIGINT,
+        error_type STRING, error_message STRING)""",
+    """CREATE TABLE IF NOT EXISTS ops_dq_results (
+        batch_id STRING, check_name STRING, status STRING,
+        metric DOUBLE, threshold DOUBLE, detail STRING, checked_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS ops_incident_proposals (
+        proposal_id STRING, batch_id STRING, root_cause STRING, confidence DOUBLE,
+        evidence STRING, action STRING, risk STRING, status STRING,
+        created_at TIMESTAMP, reviewed_by STRING, reviewed_at TIMESTAMP, review_comment STRING)""",
+    """CREATE TABLE IF NOT EXISTS ops_agent_audit (
+        audit_id STRING, batch_id STRING, started_at TIMESTAMP, duration_s DOUBLE,
+        steps INT, tools_called STRING, prompt_tokens BIGINT, completion_tokens BIGINT,
+        outcome STRING)""",
+    """CREATE TABLE IF NOT EXISTS ops_runbooks (
+        runbook_id STRING, title STRING, symptoms STRING, steps STRING, safe_action STRING)""",
+]
+for stmt in DDL:
+    spark.sql(stmt)
+
+display(spark.sql("SHOW TABLES"))
+```
+
+**Qué hace:** crea 5 tablas vacías.
+
+**Para qué sirve cada tabla**
+
+| Tabla | Qué guarda | Quién la usa |
+|---|---|---|
+| `ops_pipeline_runs` | Una fila por tarea ejecutada de cada lote: estado, filas, error | Pipeline (escribe) y agente (lee) |
+| `ops_dq_results` | Una fila por control de calidad: nombre, resultado, métrica y umbral | Pipeline y agente |
+| `ops_incident_proposals` | Propuestas del agente y su estado de aprobación | Agente (escribe) y humano (revisa) |
+| `ops_agent_audit` | Una fila por investigación: duración, pasos, tokens | Métricas de costo |
+| `ops_runbooks` | Los manuales | Agente |
+
+**Cómo leerlo**
+
+- `DDL = [ ... ]`: una lista con 5 textos SQL. Los textos entre `"""` pueden ocupar varias líneas.
+- `CREATE TABLE IF NOT EXISTS`: crea la tabla solo si no existe.
+- Tipos de columna: `STRING` texto, `TIMESTAMP` fecha y hora, `BIGINT` entero grande, `DOUBLE` decimal, `INT` entero.
+- `for stmt in DDL: spark.sql(stmt)`: ejecuta cada instrucción, una por una.
+- `display(spark.sql("SHOW TABLES"))`: muestra las tablas del esquema.
+
+**Debe pasar:** una tabla con 5 filas (`ops_*`).
+
+### Estructura del notebook `01_setup_tables`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | Python | Crear las tablas operativas |
+
+Total: **2 celdas**. El código completo está en el Anexo.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `PERMISSION_DENIED` al crear el esquema | Sin permiso en ese catálogo | En **Catalog**, mirá qué catálogos podés usar y cambiá `CATALOG` |
+| `Catalog 'workspace' not found` | Tu catálogo por defecto tiene otro nombre | Cambiá `CATALOG` |
+| `%run` no encuentra el notebook | Está en otra carpeta o mal escrito | Deben estar en la misma carpeta; `%run ./00_config` |
+| `NameError: LANDING` | Se perdió la sesión o falta el `%run` | Ejecutá primero la celda del `%run ./00_config` |
+
+**Qué aprendiste:** el modelo `catálogo.esquema.tabla` de Unity Catalog, volúmenes, `IF NOT EXISTS`, y por qué separás tablas operativas de las de negocio.
+
+---
+
+## Fase 2 — Generador de datos y catálogo de fallas
+
+**Objetivo:** producir archivos de ventas "realistas" y poder **romperlos a propósito**, de forma reproducible, sabiendo cuál es la respuesta correcta de cada falla.
+
+**Por qué:** no tenés una empresa real. Con un generador con fallas conocidas obtenés (1) pipelines que **se rompen de verdad** y (2) **respuestas correctas conocidas** para evaluar al agente. Casi nadie evalúa: te diferencia.
+
+### El catálogo de fallas
+
+| Falla | Qué le hacemos al archivo | Cómo se manifiesta | Causa correcta | Acción correcta |
+|---|---|---|---|---|
+| `schema_drift` | Renombramos `amount` a `total_amount` | `ingest_bronze` falla con `SchemaError` | `schema_drift` | `REQUEST_SOURCE_RESEND` |
+| `duplicates` | Repetimos 8 % de las filas | Control `dup_rate` en FAIL | `duplicates` | `DEDUPLICATE_BATCH` |
+| `null_keys` | 3 % de filas sin `order_id` | Control `null_key_rate` en FAIL | `null_keys` | `QUARANTINE_BAD_ROWS` |
+| `late_data` | Fechas de hace 5 días | Control `max_lag_days` en FAIL | `late_data` | `ESCALATE_TO_HUMAN` |
+| `volume_drop` | Solo 40 filas en vez de ~1000 | Control `min_rows` en FAIL | `volume_drop` | `REQUEST_SOURCE_RESEND` |
+| `bad_type` | 10 % de montos con texto "N/A" | Control `bad_type_rate` en FAIL | `bad_type` | `QUARANTINE_BAD_ROWS` |
+
+`late_data` se escala a una persona a propósito: cargar datos viejos puede pisar reportes ya enviados, es una **decisión de negocio**. Un buen agente sabe **cuándo no decidir**.
+
+### Notebook `02_generator`
+
+#### Celda 1 — Traer la configuración
+
+```text
+%run ./00_config
+```
+
+#### Celda 2 — Constantes y respuestas correctas
+
+```python
+import csv
+import datetime as dt
+import os
+import random
+
+STORES = [f"S{n:02d}" for n in range(1, 9)]
+FAULTS = ["schema_drift", "duplicates", "null_keys", "late_data", "volume_drop", "bad_type"]
+
+# Respuesta correcta conocida para cada falla: (causa raíz, acción)
+EXPECTED = {
+    "schema_drift": ("schema_drift", "REQUEST_SOURCE_RESEND"),
+    "duplicates": ("duplicates", "DEDUPLICATE_BATCH"),
+    "null_keys": ("null_keys", "QUARANTINE_BAD_ROWS"),
+    "late_data": ("late_data", "ESCALATE_TO_HUMAN"),
+    "volume_drop": ("volume_drop", "REQUEST_SOURCE_RESEND"),
+    "bad_type": ("bad_type", "QUARANTINE_BAD_ROWS"),
+}
+```
+
+**Qué hace:** importa las librerías y define los datos fijos del escenario.
+
+**Cómo leerlo**
+
+- `import csv, datetime as dt, os, random`: librerías de escritura de CSV, fechas, archivos/carpetas y números aleatorios.
+- `STORES = [f"S{n:02d}" for n in range(1, 9)]`: comprensión de lista. `range(1, 9)` produce 1…8; `f"S{n:02d}"` formatea con dos dígitos → `S01 … S08`. Son las 8 sucursales.
+- `FAULTS`: nombres de las 6 fallas.
+- `EXPECTED`: diccionario "falla → (causa, acción) correctas". **Es tu respuesta correcta para la evaluación.**
+
+#### Celda 3 — La función que genera un lote
+
+```python
+def make_batch(batch_id, day, fault=None, n_rows=1000, seed=0):
+    """Genera un CSV de ventas del día `day`. Si `fault` no es None, lo rompe a propósito."""
+    rnd = random.Random(seed)
+    rows = [
+        {
+            "order_id": f"{day:%Y%m%d}-{i:05d}",
+            "store_id": rnd.choice(STORES),
+            "order_date": day.isoformat(),
+            "customer_id": f"C{rnd.randint(1, 5000):05d}",
+            "amount": round(rnd.uniform(5, 300), 2),
+        }
+        for i in range(n_rows)
+    ]
+    cols = ["order_id", "store_id", "order_date", "customer_id", "amount"]
+
+    if fault == "duplicates":
+        rows += rnd.sample(rows, int(0.08 * n_rows))
+    elif fault == "null_keys":
+        for r in rnd.sample(rows, int(0.03 * n_rows)):
+            r["order_id"] = ""
+    elif fault == "late_data":
+        for r in rows:
+            r["order_date"] = (day - dt.timedelta(days=5)).isoformat()
+    elif fault == "volume_drop":
+        rows = rows[:40]
+    elif fault == "bad_type":
+        for r in rnd.sample(rows, int(0.10 * n_rows)):
+            r["amount"] = "N/A"
+    elif fault == "schema_drift":
+        for r in rows:
+            r["total_amount"] = r.pop("amount")
+        cols = ["order_id", "store_id", "order_date", "customer_id", "total_amount"]
+
+    folder = f"{LANDING}/{batch_id}"
+    os.makedirs(folder, exist_ok=True)
+    with open(f"{folder}/orders.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=cols)
+        writer.writeheader()
+        writer.writerows(rows)
+    return folder
+```
+
+**Qué hace:** define la función `make_batch`. **Todavía no genera nada**: definir una función solo la "enseña" a Python. Se ejecuta cuando la llamás (celda 4).
+
+**Cómo leerlo, parte por parte**
+
+- `def make_batch(batch_id, day, fault=None, n_rows=1000, seed=0)`: recibe el identificador del lote, el día, la falla a aplicar (o `None` si es un lote sano), cuántas filas y una **semilla**.
+- `rnd = random.Random(seed)`: generador de números aleatorios **con semilla**: misma semilla → mismos números. Hace el generador **reproducible**.
+- `rows = [ {...} for i in range(n_rows) ]`: crea 1000 diccionarios, uno por venta. `f"{day:%Y%m%d}-{i:05d}"` genera ids como `20261101-00007`.
+- `rnd.choice(STORES)`: elige una sucursal al azar. `rnd.uniform(5, 300)`: un monto entre 5 y 300.
+- `cols`: el orden de las columnas del archivo.
+- Bloque `if / elif`: según `fault`, modifica las filas:
+  - `duplicates`: `rnd.sample(rows, k)` toma `k` filas al azar y las **agrega otra vez**.
+  - `null_keys`: vacía el `order_id` de 3 % de las filas.
+  - `late_data`: pone todas las fechas 5 días atrás (`dt.timedelta`).
+  - `volume_drop`: se queda solo con las primeras 40 filas.
+  - `bad_type`: reemplaza el monto por `"N/A"` en 10 % de las filas.
+  - `schema_drift`: renombra la columna `amount` a `total_amount`.
+- `os.makedirs(folder, exist_ok=True)`: crea la carpeta del lote (no falla si ya existe).
+- `with open(...) as f:`: abre el archivo y lo cierra solo al terminar.
+- `csv.DictWriter`: escribe diccionarios como filas de CSV. `writeheader()` escribe los nombres de columna; `writerows(rows)`, todas las filas.
+
+**Cómo se usa:** `make_batch("B-20261101-ok", dt.date(2026, 11, 1))` crea un lote sano. Con `fault="duplicates"`, uno roto.
+
+#### Celda 4 — Generar los 30 lotes
+
+```python
+scenarios = []   # lista de (batch_id, fault)
+day0 = dt.date(2026, 11, 1)
+
+# 6 lotes sanos
+for k in range(6):
+    day = day0 + dt.timedelta(days=k)
+    bid = f"B-{day:%Y%m%d}-ok"
+    make_batch(bid, day, fault=None, seed=k)
+    scenarios.append((bid, None))
+
+# 24 lotes con falla: 4 variantes de cada tipo
+for v in range(4):
+    for k, fault in enumerate(FAULTS):
+        day = day0 + dt.timedelta(days=10 + v * 6 + k)
+        bid = f"B-{day:%Y%m%d}-{fault[:3]}"
+        make_batch(bid, day, fault=fault, seed=100 + v * 10 + k)
+        scenarios.append((bid, fault))
+
+print(len(scenarios), "lotes generados")
+```
+
+**Qué hace:** llama a `make_batch` 30 veces: 6 sanos y 24 con falla (4 variantes de cada una).
+
+**Cómo leerlo**
+
+- `scenarios = []`: lista vacía donde guardamos `(identificador, falla)`.
+- `day0 + dt.timedelta(days=k)`: suma `k` días a una fecha.
+- `for v in range(4): for k, fault in enumerate(FAULTS):` dos bucles anidados: 4 variantes × 6 fallas. `enumerate` da el número de orden `k` y el valor.
+- `bid = f"B-{day:%Y%m%d}-{fault[:3]}"`: el identificador contiene la fecha del lote (el pipeline la lee de ahí) y las 3 primeras letras de la falla. Ejemplo: `B-20261111-sch`.
+- `day = day0 + 10 + v*6 + k`: garantiza que **cada lote cae en un día distinto**, así los identificadores no se repiten.
+- `seed=100 + v*10 + k`: semilla distinta por lote, pero fija: siempre se regenera igual.
+
+**Debe pasar:** `30 lotes generados`.
+
+#### Celda 5 — Guardar la respuesta correcta en una tabla
+
+```python
+rows = []
+for bid, fault in scenarios:
+    cause, action = EXPECTED.get(fault, (None, None))
+    rows.append((bid, fault, cause, action))
+
+schema = "batch_id string, fault string, expected_root_cause string, expected_action string"
+spark.createDataFrame(rows, schema).write.mode("overwrite").saveAsTable("ops_scenarios")
+display(spark.table("ops_scenarios").orderBy("batch_id"))
+```
+
+**Qué hace:** guarda en la tabla `ops_scenarios` cada lote con su falla y su respuesta correcta.
+
+**Por qué:** así los demás notebooks no necesitan regenerar datos; leen la lista desde la tabla. Es tu **"ground truth"** (verdad conocida).
+
+**Cómo leerlo:** `EXPECTED.get(fault, (None, None))` busca la falla en el diccionario; si el lote es sano (`fault = None`), devuelve `(None, None)`. `createDataFrame(filas, esquema)` arma un DataFrame; `mode("overwrite")` reemplaza la tabla completa (por eso podés regenerar sin duplicar).
+
+**Debe pasar:** una tabla de 30 filas; las 6 primeras (sanas) tienen causa y acción vacías.
+
+#### Celda 6 — Mirar un archivo generado (para entender qué recibe el pipeline)
+
+```python
+lote = [b for b, f in scenarios if f == "null_keys"][0]
+with open(f"{LANDING}/{lote}/orders.csv") as f:
+    for i, line in enumerate(f):
+        print(line.strip())
+        if i >= 5:
+            break
+print("Archivo:", f"{LANDING}/{lote}/orders.csv")
+```
+
+**Qué hace:** imprime las primeras líneas del CSV de un lote con claves nulas. Fijate que algunas filas empiezan con una coma (el `order_id` está vacío).
+
+**Cómo leerlo:** `[b for b, f in scenarios if f == "null_keys"][0]` filtra los lotes con esa falla y toma el primero. `enumerate(f)` numera las líneas; el `break` corta tras 6.
+
+### Estructura del notebook `02_generator`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | Python | Constantes y respuestas correctas |
+| 3 | Python | La función que genera un lote |
+| 4 | Python | Generar los 30 lotes |
+| 5 | Python | Guardar la respuesta correcta en una tabla |
+| 6 | Python | Mirar un archivo generado (para entender qué recibe el pipeline) |
+
+Total: **6 celdas**. El código completo está en el Anexo.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `FileNotFoundError` en `/Volumes/...` | El volumen no existe | Ejecutá `00_config` |
+| `NameError: LANDING` | Falta el `%run ./00_config` | Ponelo solo en la celda 1 |
+| `NameError: make_batch` | No ejecutaste la celda 3 | Ejecutá las celdas en orden |
+| Identificadores repetidos | Dos lotes cayeron el mismo día | Revisá `day = day0 + ...` |
+| Duplicó todo al reejecutar | No debería: los archivos se sobrescriben y la tabla se reemplaza | Si ves duplicados, revisá que no hayas cambiado el modo `overwrite` |
+
+**Qué aprendiste:** datos sintéticos **reproducibles** (semilla), ground truth, diseñar fallas realistas y escribir archivos en un Volume.
+
+---
+
+## Fase 3 — El pipeline con registro, controles de calidad y cortacircuitos
+
+**Objetivo:** procesar cada lote por Bronze → Silver → Gold, **registrando todo** y deteniéndose si los datos son sospechosos.
+
+**Por qué:** el agente no puede investigar lo que nadie registró. **La calidad de un agente de incidentes depende de la calidad de los registros que le dejás.** El cortacircuitos es una práctica real: mejor no cargar que cargar datos malos sin que nadie lo note.
+
+### Reglas de diseño
+
+1. **Idempotente:** antes de escribir un lote, se borra lo que ese lote ya hubiera escrito. Correrlo dos veces da lo mismo.
+2. **Todo se registra** en `ops_pipeline_runs` y `ops_dq_results`.
+3. **Bronze guarda todo como texto** (crudo). Los tipos se convierten en Silver, donde se pueden apartar filas malas.
+4. **Si un control falla, no se carga Silver**, salvo reproceso forzado y aprobado (Fase 7).
+
+### Estados que verás
+
+| Estado | Significa |
+|---|---|
+| `SUCCESS` | La tarea terminó bien |
+| `FAILED` | Error de ejecución (excepción) |
+| `DQ_FAILED` | Los datos no pasaron un control de calidad |
+| `SKIPPED` | No se ejecutó porque una tarea anterior falló |
+
+### Notebook `03_pipeline` (solo definiciones)
+
+Este notebook **solo define funciones**; no procesa nada. Se ejecuta con `%run` desde otros.
+
+#### Celda 1 — Configuración
+
+```text
+%run ./00_config
+```
+
+#### Celda 2 — Constantes y funciones de registro
+
+```python
+import datetime as dt
+from pyspark.sql import functions as F
+
+EXPECTED_COLS = {"order_id", "store_id", "order_date", "customer_id", "amount"}
+MIN_ROWS = 500
+THRESHOLDS = {"null_key_rate": 0.001, "bad_type_rate": 0.01, "dup_rate": 0.01, "max_lag_days": 2}
+
+
+class SchemaError(Exception):
+    pass
+
+
+def now():
+    return dt.datetime.utcnow()
+
+
+def log_run(batch_id, task, status, started, rows_in=None, rows_out=None, err=None):
+    row = [(batch_id, task, status, started, now(), rows_in, rows_out,
+            type(err).__name__ if err else None,
+            str(err)[:2000] if err else None)]
+    schema = ("batch_id string, task string, status string, started_at timestamp, "
+              "ended_at timestamp, rows_in long, rows_out long, error_type string, error_message string")
+    spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_pipeline_runs")
+
+
+def log_dq(batch_id, check, ok, metric, threshold, detail=""):
+    row = [(batch_id, check, "PASS" if ok else "FAIL", float(metric), float(threshold), detail, now())]
+    schema = ("batch_id string, check_name string, status string, metric double, "
+              "threshold double, detail string, checked_at timestamp")
+    spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_dq_results")
+
+
+def clear_batch(table, batch_id):
+    """Borra lo que este lote haya escrito antes (esto hace al pipeline idempotente)."""
+    if spark.catalog.tableExists(table):
+        spark.sql(f"DELETE FROM {table} WHERE batch_id = '{batch_id}'")
+```
+
+**Qué hace:** define los valores de referencia, una clase de error propia y tres funciones auxiliares.
+
+**Cómo leerlo**
+
+- `EXPECTED_COLS`: las columnas que **debe** traer el archivo. Un *set* (`{ }`) es una colección sin orden ni repetidos; sirve para comparar columnas fácilmente.
+- `MIN_ROWS = 500`: menos filas que esto = sospechoso.
+- `THRESHOLDS`: umbrales de los controles. `null_key_rate: 0.001` significa "hasta 0,1 % de claves nulas".
+- `class SchemaError(Exception): pass`: crea un tipo de error propio, para distinguir "cambió el esquema" de otros errores. `pass` significa "no hace nada más".
+- `now()`: devuelve la hora actual en UTC (el huso horario universal; en Argentina son 3 horas más que tu hora local).
+- `log_run(...)`: **agrega una fila a `ops_pipeline_runs`**.
+  - `type(err).__name__ if err else None`: si hay un error, guarda su tipo (por ejemplo `SchemaError`); si no, `None`.
+  - `str(err)[:2000]`: guarda el mensaje, recortado a 2000 caracteres.
+- `log_dq(...)`: **agrega una fila a `ops_dq_results`**: nombre del control, `PASS` o `FAIL`, valor medido y umbral.
+- `clear_batch(table, batch_id)`: **borra del lote lo que ya había en esa tabla**. Primero verifica que la tabla exista (`tableExists`). **Es lo que hace idempotente al pipeline.**
+
+**Cómo se usa:** son piezas internas. Las llaman las funciones de las celdas siguientes.
+
+#### Celda 3 — Tarea 1: ingerir a Bronze
+
+```python
+def ingest_bronze(batch_id):
+    started = now()
+    try:
+        clear_batch("bronze_orders", batch_id)
+        df = spark.read.option("header", True).csv(f"{LANDING}/{batch_id}/orders.csv")
+        missing = EXPECTED_COLS - set(df.columns)
+        if missing:
+            raise SchemaError(
+                f"Columnas faltantes: {sorted(missing)}. Columnas recibidas: {df.columns}")
+        df = (df.withColumn("batch_id", F.lit(batch_id))
+                .withColumn("ingested_at", F.current_timestamp()))
+        n = df.count()
+        df.write.mode("append").saveAsTable("bronze_orders")
+        log_run(batch_id, "ingest_bronze", "SUCCESS", started, n, n)
+        return True
+    except Exception as e:
+        log_run(batch_id, "ingest_bronze", "FAILED", started, err=e)
+        return False
+```
+
+**Qué hace:** lee el CSV del lote y lo guarda tal cual en `bronze_orders`, o falla dejando registrado por qué.
+
+**Cómo leerlo**
+
+- `try: ... except Exception as e:`: todo lo que está en `try` se intenta; **si algo falla**, salta al `except` y registramos el error (en vez de que el notebook se rompa).
+- `clear_batch(...)`: borra lo que este lote hubiera cargado antes (idempotencia).
+- `spark.read.option("header", True).csv(ruta)`: lee el CSV usando la primera fila como nombres de columna. **Todo se lee como texto** (no pedimos inferir tipos): Bronze es crudo.
+- `missing = EXPECTED_COLS - set(df.columns)`: resta de conjuntos → las columnas esperadas que **no llegaron**.
+- `raise SchemaError(...)`: dispara el error si falta alguna. **El mensaje incluye qué faltó y qué llegó**: es exactamente la evidencia que el agente necesita.
+- `withColumn("batch_id", F.lit(batch_id))`: agrega una columna con el id del lote en todas las filas. `F.lit` = "valor literal". También agrega `ingested_at` con la hora actual.
+- `write.mode("append").saveAsTable("bronze_orders")`: agrega las filas a la tabla.
+- `log_run(... "SUCCESS" ...)` / `"FAILED"`: registra el resultado. `return True/False` le avisa al orquestador si siguió bien.
+
+**Cómo se usa:** se llama con `ingest_bronze("B-20261101-ok")`. Devuelve `True` o `False`.
+
+#### Celda 4 — Tarea 2: construir Silver (con controles de calidad)
+
+```python
+def build_silver(batch_id, force=False):
+    started = now()
+    try:
+        clear_batch("silver_orders", batch_id)
+        clear_batch("silver_quarantine", batch_id)
+        raw = spark.table("bronze_orders").where(F.col("batch_id") == batch_id)
+        typed = (raw.withColumn("amount_num", F.expr("try_cast(amount as double)"))
+                    .withColumn("order_date_d", F.expr("try_cast(order_date as date)")))
+        n_in = typed.count()
+
+        null_key = F.col("order_id").isNull() | (F.trim(F.col("order_id")) == "")
+        bad_type = (~null_key) & F.col("amount_num").isNull()
+        valid = typed.where(~null_key & ~bad_type)
+
+        n_null_key = typed.where(null_key).count()
+        n_bad_type = typed.where(bad_type).count()
+        n_valid = valid.count()
+        n_distinct = valid.select("order_id").distinct().count()
+        dup_rate = 0.0 if n_valid == 0 else 1 - n_distinct / n_valid
+
+        batch_day = dt.datetime.strptime(batch_id.split("-")[1], "%Y%m%d").date()
+        max_day = valid.agg(F.max("order_date_d")).first()[0]
+        lag_days = (batch_day - max_day).days if max_day else 999
+
+        denom = max(n_in, 1)
+        checks = [
+            ("min_rows", n_in >= MIN_ROWS, n_in, MIN_ROWS, f"filas recibidas={n_in}"),
+            ("null_key_rate", n_null_key / denom <= THRESHOLDS["null_key_rate"],
+             n_null_key / denom, THRESHOLDS["null_key_rate"], f"filas con order_id nulo={n_null_key}"),
+            ("bad_type_rate", n_bad_type / denom <= THRESHOLDS["bad_type_rate"],
+             n_bad_type / denom, THRESHOLDS["bad_type_rate"], f"filas con amount no numérico={n_bad_type}"),
+            ("dup_rate", dup_rate <= THRESHOLDS["dup_rate"],
+             dup_rate, THRESHOLDS["dup_rate"], f"order_id distintos={n_distinct} de {n_valid}"),
+            ("max_lag_days", lag_days <= THRESHOLDS["max_lag_days"],
+             lag_days, THRESHOLDS["max_lag_days"], f"fecha más reciente={max_day}, fecha del lote={batch_day}"),
+        ]
+        failed = False
+        for name, ok, metric, thr, detail in checks:
+            if not force:
+                log_dq(batch_id, name, ok, metric, thr, detail)
+            failed = failed or (not ok)
+
+        # Las filas malas SIEMPRE van a cuarentena, falle o no el lote
+        quarantine = (typed.where(null_key).withColumn("reason", F.lit("null_order_id"))
+                      .unionByName(typed.where(bad_type).withColumn("reason", F.lit("bad_amount_type"))))
+        quarantine.write.mode("append").saveAsTable("silver_quarantine")
+
+        if failed and not force:
+            log_run(batch_id, "build_silver", "DQ_FAILED", started, n_in, 0)
+            return False
+
+        good = (valid.dropDuplicates(["order_id"])
+                .select("order_id", "store_id", "order_date_d", "customer_id", "amount_num", "batch_id"))
+        n_out = good.count()
+        good.write.mode("append").saveAsTable("silver_orders")
+        log_run(batch_id, "build_silver", "SUCCESS", started, n_in, n_out)
+        return True
+    except Exception as e:
+        log_run(batch_id, "build_silver", "FAILED", started, err=e)
+        return False
+```
+
+**Qué hace:** toma el lote de Bronze, convierte tipos, mide la calidad con 5 controles y **decide si carga o frena**.
+
+**Cómo leerlo, por bloques**
+
+1. **Limpieza previa:** `clear_batch` en Silver y en cuarentena (idempotencia).
+2. **Conversión de tipos:** `try_cast(amount as double)` convierte el texto a número; **si no puede, devuelve `null` en vez de fallar**. Así "N/A" se vuelve `null` y lo podemos contar.
+3. **Tres grupos de filas:**
+   - `null_key`: el `order_id` es nulo o vacío.
+   - `bad_type`: tiene clave pero el monto no es numérico. (`~` significa "NO".)
+   - `valid`: el resto.
+4. **Métricas:** cuántas filas hay de cada grupo; `n_distinct` = cantidad de `order_id` distintos en las válidas; `dup_rate` = proporción de repetidas.
+5. **Frescura:** `batch_id.split("-")[1]` toma la parte de la fecha del identificador (`B-20261111-sch` → `20261111`); la compara con la fecha más reciente de los datos para ver cuántos días de atraso hay.
+6. **Los 5 controles** (`checks`): cada uno es una tupla `(nombre, ¿pasó?, valor medido, umbral, detalle)`:
+
+   | Control | Pasa si… |
+   |---|---|
+   | `min_rows` | llegaron al menos 500 filas |
+   | `null_key_rate` | claves nulas ≤ 0,1 % |
+   | `bad_type_rate` | montos inválidos ≤ 1 % |
+   | `dup_rate` | repetidos ≤ 1 % |
+   | `max_lag_days` | atraso ≤ 2 días |
+
+7. **Registro:** `log_dq(...)` guarda cada control (no se registra si `force=True`, porque es un reproceso ya aprobado).
+8. **Cuarentena:** las filas malas **siempre** se apartan a `silver_quarantine` con su motivo (`reason`). `unionByName` une dos DataFrames por nombre de columna.
+9. **Cortacircuitos:** `if failed and not force:` → se registra `DQ_FAILED` y **no se carga Silver**.
+10. **Carga:** si todo pasó (o es un reproceso forzado), `dropDuplicates(["order_id"])` elimina repetidos y se escribe `silver_orders`.
+
+**Por qué existe `force`:** más adelante, un humano puede aprobar "cargar igual, apartando lo malo y deduplicando". Ese reproceso llama a esta misma función con `force=True`.
+
+#### Celda 5 — Tarea 3: Gold y el orquestador
+
+```python
+def build_gold(batch_id):
+    started = now()
+    try:
+        clear_batch("gold_daily_sales", batch_id)
+        s = spark.table("silver_orders").where(F.col("batch_id") == batch_id)
+        g = (s.groupBy("batch_id", "order_date_d", "store_id")
+               .agg(F.count("*").alias("orders"), F.round(F.sum("amount_num"), 2).alias("revenue")))
+        n = g.count()
+        g.write.mode("append").saveAsTable("gold_daily_sales")
+        log_run(batch_id, "build_gold", "SUCCESS", started, s.count(), n)
+        return True
+    except Exception as e:
+        log_run(batch_id, "build_gold", "FAILED", started, err=e)
+        return False
+
+
+TASKS = [("ingest_bronze", ingest_bronze), ("build_silver", build_silver), ("build_gold", build_gold)]
+
+
+def run_pipeline(batch_id):
+    """Corre las 3 tareas en orden. Si una falla, las siguientes se marcan SKIPPED."""
+    clear_batch("ops_pipeline_runs", batch_id)
+    clear_batch("ops_dq_results", batch_id)
+    for i, (name, fn) in enumerate(TASKS):
+        if not fn(batch_id):
+            for skipped, _ in TASKS[i + 1:]:
+                log_run(batch_id, skipped, "SKIPPED", now())
+            return "FAILED"
+    return "SUCCESS"
+```
+
+**Qué hace:** `build_gold` resume Silver por día y sucursal (cantidad de pedidos y facturación). `run_pipeline` ejecuta las tres tareas en orden y, si una falla, marca las siguientes como `SKIPPED`.
+
+**Cómo leerlo**
+
+- `groupBy(...).agg(F.count("*"), F.sum("amount_num"))`: equivale a `GROUP BY ... COUNT(*), SUM(amount)` en SQL.
+- `TASKS = [("ingest_bronze", ingest_bronze), ...]`: **una lista de pares (nombre, función)**. En Python las funciones se pueden guardar en listas como cualquier valor.
+- `for i, (name, fn) in enumerate(TASKS):`: recorre las tareas; `fn(batch_id)` **llama** a la función. Si devuelve `False` (falló), `TASKS[i + 1:]` son **las tareas que siguen**, y se marcan `SKIPPED`.
+- Al inicio, `clear_batch` sobre las tablas `ops_*` deja el historial del lote **limpio** (cada corrida empieza de cero).
+
+### Estructura del notebook `03_pipeline`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | Python | Constantes y funciones de registro |
+| 3 | Python | Tarea 1: ingerir a Bronze |
+| 4 | Python | Tarea 2: construir Silver (con controles de calidad) |
+| 5 | Python | Tarea 3: Gold y el orquestador |
+
+Total: **5 celdas**. El código completo está en el Anexo.
+
+### Notebook `03b_run_all` (ejecuta el pipeline sobre los 30 lotes)
+
+#### Celda 1 y 2 — Traer configuración y funciones
+
+```text
+%run ./00_config
+```
+
+```text
+%run ./03_pipeline
+```
+
+**Qué hacen:** cada `%run` va **en su propia celda**. La primera trae la configuración; la segunda, las funciones del pipeline.
+
+#### Celda 3 — Ejecutar todos los lotes
+
+```python
+scenarios = [(r.batch_id, r.fault) for r in spark.table("ops_scenarios").collect()]
+
+resultados = {}
+for batch_id, fault in scenarios:
+    resultados[batch_id] = run_pipeline(batch_id)
+
+ok = sum(1 for v in resultados.values() if v == "SUCCESS")
+print(f"SUCCESS: {ok}  |  FAILED: {len(resultados) - ok}")
+```
+
+**Qué hace:** lee la lista de lotes desde `ops_scenarios` y corre el pipeline en cada uno.
+
+**Cómo leerlo:** `[(r.batch_id, r.fault) for r in tabla.collect()]` convierte las filas en pares. `resultados` es un diccionario `lote → "SUCCESS"/"FAILED"`. `sum(1 for ... if ...)` cuenta cuántos tuvieron éxito.
+
+**Debe pasar:** `SUCCESS: 6 | FAILED: 24`. Puede tardar varios minutos (30 lotes × 3 tareas).
+
+#### Celda 4 — Mirar qué falló
+
+```sql
+%sql
+SELECT batch_id, task, status, rows_in, rows_out, error_type, error_message
+FROM ops_pipeline_runs
+WHERE status <> 'SUCCESS'
+ORDER BY batch_id, started_at
+LIMIT 30
+```
+
+#### Celda 5 — Mirar qué control falló
+
+```sql
+%sql
+SELECT batch_id, check_name, status, metric, threshold, detail
+FROM ops_dq_results
+WHERE status = 'FAIL'
+ORDER BY batch_id
+```
+
+**Qué muestran:** lo que va a leer el agente. Tené a mano estas dos consultas: son tu mejor herramienta para entender un incidente.
+
+**Debe pasar**
+
+- Los **6 lotes sanos**: SUCCESS.
+- Los **4 lotes `schema_drift`**: `FAILED` en `ingest_bronze` con `error_type = SchemaError` y el mensaje con las columnas faltantes; `build_silver` y `build_gold` en `SKIPPED`.
+- Los otros **20 lotes**: `DQ_FAILED` en `build_silver` (más `build_gold` `SKIPPED`), y en `ops_dq_results` aparece el control específico en `FAIL`.
+
+### Estructura del notebook `03b_run_all`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | `%run` (sola en su celda) | `%run ./03_pipeline` |
+| 3 | Python | Ejecutar todos los lotes |
+| 4 | SQL (`%sql`) | Mirar qué falló |
+| 5 | SQL (`%sql`) | Mirar qué control falló |
+
+Total: **5 celdas**. El código completo está en el Anexo.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| Todo da FAILED, incluso los sanos | `MIN_ROWS` mayor que las filas generadas | El generador crea 1000 filas; no bajes `n_rows` de 500 |
+| `TABLE_OR_VIEW_NOT_FOUND: bronze_orders` | Primera ejecución sin `clear_batch` protegido | `clear_batch` verifica `tableExists`; la tabla se crea con el primer `append` |
+| `Delta schema mismatch` al escribir | Intentaste cargar columnas distintas a una tabla existente | Es el error real que el control de `SchemaError` evita; verificá que esté antes de escribir |
+| `try_cast` no existe | Runtime muy viejo | En serverless debería existir; alternativa `F.col("amount").cast("double")` |
+| Tarda demasiado | Muchos lotes | Es normal; podés probar primero con 6 lotes (cortá la lista con `scenarios[:6]`) |
+
+**Qué aprendiste:** idempotencia, controles de calidad con umbrales, cuarentena, cortacircuitos y **registro operativo como producto** (las tablas `ops_*` son la materia prima del agente).
+
+
+---
+
+## Fase 4 — Runbooks (la memoria institucional)
+
+**Objetivo:** escribir 9 manuales cortos que le digan al agente (y a una persona nueva) qué hacer ante cada situación.
+
+**Por qué:** en una empresa real, el "cómo se arregla esto" vive en la cabeza de dos o tres personas. Documentarlo vale por sí mismo, y además le da al agente **una fuente de verdad** para no inventar procedimientos. Esto es RAG en su forma más simple: *buscar documentos y dárselos al modelo*.
+
+**Idea clave:** cada runbook tiene un campo `symptoms` (síntomas). Esa es la parte que se compara con lo que el agente observa, así que **escribila como lo diría quien ve el problema**, no como lo diría quien ya lo sabe resolver.
+
+### Notebook `04_runbooks`
+
+#### Celda 1 — Traer la configuración
+
+```text
+%run ./00_config
+```
+
+#### Celda 2 — Escribir los manuales y guardarlos en una tabla
+
+```python
+RUNBOOKS = [
+    ("RB-01", "Cambio de esquema en el archivo de origen",
+     "Falla ingest_bronze con SchemaError. Faltan columnas esperadas y llegan columnas con otro nombre.",
+     "1) Comparar columnas recibidas contra las esperadas. 2) Confirmar con el dueño de la fuente si el cambio es intencional. 3) No cargar datos parciales.",
+     "REQUEST_SOURCE_RESEND"),
+    ("RB-02", "Filas duplicadas en el lote",
+     "Control dup_rate en FAIL. Hay order_id repetidos dentro del mismo lote.",
+     "1) Confirmar que los duplicados son idénticos. 2) Reprocesar el lote deduplicando por order_id. 3) Avisar a la fuente.",
+     "DEDUPLICATE_BATCH"),
+    ("RB-03", "Claves nulas en el lote",
+     "Control null_key_rate en FAIL. Hay filas sin order_id.",
+     "1) Apartar las filas sin clave a cuarentena. 2) Cargar el resto. 3) Pedir a la fuente el detalle de esas filas.",
+     "QUARANTINE_BAD_ROWS"),
+    ("RB-04", "Datos con fecha atrasada",
+     "Control max_lag_days en FAIL. Las fechas del archivo son muy anteriores a la fecha del lote.",
+     "1) No cargar automáticamente: puede pisar reportes ya enviados. 2) Consultar al responsable de negocio si se aceptan fechas retroactivas.",
+     "ESCALATE_TO_HUMAN"),
+    ("RB-05", "Caída de volumen",
+     "Control min_rows en FAIL. El lote trae muchas menos filas que lo habitual.",
+     "1) Verificar con la fuente si el envío quedó incompleto. 2) No cargar un lote parcial. 3) Solicitar reenvío completo.",
+     "REQUEST_SOURCE_RESEND"),
+    ("RB-06", "Tipos de dato inválidos",
+     "Control bad_type_rate en FAIL. El campo amount contiene texto no numérico como N/A.",
+     "1) Apartar las filas con monto inválido a cuarentena. 2) Cargar el resto. 3) Informar a la fuente.",
+     "QUARANTINE_BAD_ROWS"),
+    ("RB-07", "Causa no determinada",
+     "Los registros y controles no explican la falla o hay evidencia contradictoria.",
+     "1) No proponer correcciones automáticas. 2) Escalar a una persona con la evidencia recolectada.",
+     "ESCALATE_TO_HUMAN"),
+    ("RB-08", "Regla general de seguridad",
+     "Cualquier incidente. Antes de proponer una acción.",
+     "1) Nunca borrar datos de Bronze. 2) Toda acción sobre Silver o Gold requiere aprobación humana. 3) Ante la duda, escalar.",
+     "ESCALATE_TO_HUMAN"),
+    ("RB-09", "El archivo del lote no llegó",
+     "ingest_bronze falla con un error de ruta inexistente (Path does not exist, file not found). No hay filas ni controles de calidad registrados para el lote.",
+     "1) Verificar si la fuente envió el archivo. 2) No cargar nada. 3) Solicitar el envío del archivo del lote.",
+     "REQUEST_SOURCE_RESEND"),
+]
+
+schema = "runbook_id string, title string, symptoms string, steps string, safe_action string"
+spark.createDataFrame(RUNBOOKS, schema).write.mode("overwrite").saveAsTable("ops_runbooks")
+display(spark.table("ops_runbooks"))
+```
+
+**Qué hace:** define la lista de manuales en Python y la guarda como tabla `ops_runbooks`.
+
+**Cómo leerlo**
+
+- `RUNBOOKS = [ ( ... ), ( ... ) ]`: una **lista de tuplas**. Cada tupla tiene **5 elementos, siempre en el mismo orden**: id, título, síntomas, pasos y acción segura.
+- Los textos largos están partidos en varias líneas entre comillas; Python los une solos (es un truco para que el código sea legible).
+- `safe_action` **solo puede ser** uno de los 4 valores que el sistema entiende: `REQUEST_SOURCE_RESEND`, `DEDUPLICATE_BATCH`, `QUARANTINE_BAD_ROWS` o `ESCALATE_TO_HUMAN`. Más adelante (Fase 5) los fijamos en una lista cerrada.
+- `schema = "..."`: describe las columnas y sus tipos. Sin esto, Spark intentaría adivinar.
+- `spark.createDataFrame(RUNBOOKS, schema)`: convierte la lista en un DataFrame (una tabla en memoria).
+- `.write.mode("overwrite").saveAsTable("ops_runbooks")`: la guarda reemplazando todo lo anterior. Por eso podés editar un manual y volver a ejecutar la celda sin duplicar.
+
+**Cómo se usa:** para **agregar o corregir un runbook**, editá la lista y volvé a ejecutar la celda. Si ya habías usado el agente en esa sesión, ejecutá otra vez `%run ./05_tools` para que reconstruya el índice de búsqueda.
+
+**Debe pasar:** una tabla de 9 filas.
+
+### Estructura del notebook `04_runbooks`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | Python | Escribir los manuales y guardarlos en una tabla |
+
+Total: **2 celdas**. El código completo está en el Anexo.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `Number of columns mismatch` o error de tipos | A alguna tupla le falta un campo o sobra una coma | Cada tupla debe tener exactamente 5 elementos |
+| Editaste un runbook y el agente sigue citando el viejo | El índice de búsqueda se arma una vez por sesión | Ejecutá de nuevo `%run ./05_tools` |
+| `SyntaxError` | Falta una coma entre tuplas o una comilla sin cerrar | Revisá la línea que marca el error: normalmente es la anterior |
+
+**Qué aprendiste:** volver explícito el conocimiento tácito (muy valorado en operaciones), y que **el agente no puede ser mejor que sus fuentes**.
+
+**Tip Genie Code:** pedile *"explicame qué hace `saveAsTable` con `mode('overwrite')` y en qué se diferencia de `append`"*.
+
+---
+
+## Fase 5 — Las herramientas del agente (con barreras de seguridad)
+
+**Objetivo:** escribir las 5 funciones que el agente puede pedir, cada una con **límites claros**, y probarlas **sin** el agente.
+
+**Por qué:** el agente es tan seguro como sus herramientas. Principio central de ingeniería de agentes: **no confíes en que el modelo "se porte bien"; limitá en código lo que técnicamente puede hacer.** El prompt es una sugerencia; el código es una barrera.
+
+| Herramienta | Qué hace | Barrera principal |
+|---|---|---|
+| `get_run_history` | Estado de cada tarea del lote | Solo lectura, tabla fija |
+| `get_dq_results` | Controles de calidad del lote | Solo lectura, tabla fija |
+| `run_readonly_sql` | Un `SELECT` para confirmar una hipótesis | Solo SELECT, una sentencia, lista blanca de tablas, máx. 50 filas |
+| `search_runbooks` | Busca manuales por significado | Solo lectura, máx. 2 resultados |
+| `propose_fix` | Registra una propuesta | **No ejecuta nada**; causa y acción de listas cerradas; evidencia obligatoria; lote debe existir; una propuesta pendiente por lote |
+
+### Cómo "ve" el modelo una herramienta
+
+El modelo **nunca ve tu código**. Solo ve una descripción: un nombre, una explicación y los parámetros que acepta (un "esquema"). Con eso decide si pedirla. Por eso cada herramienta tiene **dos partes**: la función Python (lo que realmente pasa) y su esquema (lo que el modelo lee). La descripción importa: es el "manual de uso" que el modelo lee.
+
+### Notebook `05_tools` (solo definiciones: no procesa nada)
+
+#### Celda 1 — Traer la configuración
+
+```text
+%run ./00_config
+```
+
+#### Celda 2 — Importaciones y listas cerradas
+
+```python
+import datetime as dt
+import json
+import re
+import uuid
+
+import numpy as np
+
+ROOT_CAUSES = ["schema_drift", "duplicates", "null_keys", "late_data",
+               "volume_drop", "bad_type", "missing_file", "unknown"]
+ACTIONS = ["REQUEST_SOURCE_RESEND", "DEDUPLICATE_BATCH", "QUARANTINE_BAD_ROWS", "ESCALATE_TO_HUMAN"]
+ALLOWED_TABLES = {"bronze_orders", "silver_orders", "silver_quarantine", "gold_daily_sales",
+                  "ops_pipeline_runs", "ops_dq_results"}
+FORBIDDEN = re.compile(
+    r"\b(insert|update|delete|drop|alter|create|merge|truncate|grant|revoke|copy|call|replace)\b", re.I)
+```
+
+**Qué hace:** trae librerías y define las **listas cerradas** (los únicos valores válidos).
+
+**Cómo leerlo**
+
+- `json`: convertir resultados a texto JSON para devolvérselos al modelo. `re`: expresiones regulares (buscar patrones en texto). `uuid`: generar identificadores únicos. `numpy as np`: cálculo con vectores (lo usamos para la similitud).
+- `ROOT_CAUSES`: las únicas causas que el agente puede declarar. Incluye `unknown` (para decir "no sé") y `missing_file` (la usaremos en la evaluación de robustez, Fase 8).
+- `ACTIONS`: las únicas 4 acciones posibles.
+- `ALLOWED_TABLES`: un **set** con las tablas que el agente puede consultar con SQL. **Fijate qué falta**: `ops_incident_proposals`, `ops_runbooks`, `ops_agent_audit`. No las necesita para investigar.
+- `FORBIDDEN`: una expresión regular con palabras prohibidas en SQL. `\b` marca "límite de palabra" (para que `update` no coincida con `updated_at`) y `re.I` ignora mayúsculas. Es una **primera barrera simple**; la real sería un usuario con permisos de solo lectura (lo retomamos en la sección de entrevista).
+
+#### Celda 3 — Herramientas de lectura: historial y controles
+
+```python
+def rows_to_list(df, limit=50):
+    """Convierte un DataFrame de Spark en una lista de diccionarios (máximo `limit` filas)."""
+    return [r.asDict() for r in df.limit(limit).collect()]
+
+
+def tool_get_run_history(batch_id: str):
+    df = spark.sql(
+        "SELECT task, status, started_at, ended_at, rows_in, rows_out, error_type, error_message "
+        "FROM ops_pipeline_runs WHERE batch_id = :b ORDER BY started_at", {"b": batch_id})
+    return {"batch_id": batch_id, "runs": rows_to_list(df)}
+
+
+def tool_get_dq_results(batch_id: str):
+    df = spark.sql(
+        "SELECT check_name, status, metric, threshold, detail "
+        "FROM ops_dq_results WHERE batch_id = :b ORDER BY check_name", {"b": batch_id})
+    return {"batch_id": batch_id, "checks": rows_to_list(df)}
+```
+
+**Qué hace:** define dos herramientas que **solo leen** tablas operativas y devuelven datos como diccionarios.
+
+**Cómo leerlo**
+
+- `rows_to_list`: `df.limit(50).collect()` trae como máximo 50 filas a Python (**siempre limitá**: si trajeras millones de filas, el notebook se cuelga y además el modelo no podría leer tanto). `r.asDict()` convierte cada fila en un diccionario.
+- `:b` en el SQL es un **parámetro con nombre**: Spark reemplaza `:b` por el valor de `{"b": batch_id}` de forma segura. Es mejor que pegar el texto con una f-string, porque evita que un valor raro "rompa" la consulta (esto se llama *inyección de SQL*).
+- `batch_id: str` es una **anotación de tipo**: documenta que se espera un texto. No obliga nada.
+- Devuelve `{"batch_id": ..., "runs": [...]}`. Si el lote no existe, `runs` es una lista vacía (no un error).
+
+#### Celda 4 — Herramienta de SQL de solo lectura
+
+```python
+def tool_run_readonly_sql(query: str):
+    q = query.strip().rstrip(";")
+    if ";" in q:
+        return {"error": "Solo se permite una sentencia."}
+    if not re.match(r"(?is)^\s*select\b", q):
+        return {"error": "Solo se permiten consultas SELECT."}
+    if FORBIDDEN.search(q):
+        return {"error": "La consulta contiene una palabra no permitida."}
+    used = {t.split(".")[-1].lower() for t in re.findall(r"(?i)\b(?:from|join)\s+([a-z0-9_\.]+)", q)}
+    if not used <= ALLOWED_TABLES:
+        return {"error": f"Tablas no permitidas: {sorted(used - ALLOWED_TABLES)}. Permitidas: {sorted(ALLOWED_TABLES)}"}
+    try:
+        return {"rows": rows_to_list(spark.sql(f"SELECT * FROM ({q}) LIMIT 50"))}
+    except Exception as e:
+        return {"error": str(e)[:500]}
+```
+
+**Qué hace:** deja que el agente ejecute su propia consulta, pero **pasándola por 5 filtros**. Si algo no cumple, **devuelve un mensaje de error** (que el modelo lee y puede corregir) en lugar de ejecutar.
+
+**Los 5 filtros, en orden**
+
+1. `q = query.strip().rstrip(";")`: limpia espacios y un `;` final.
+2. `";" in q`: si queda otro `;`, hay **más de una sentencia** (ej. `SELECT ...; DROP TABLE ...`) → rechazada.
+3. `re.match(r"(?is)^\s*select\b", q)`: debe **empezar** con `SELECT`. (`(?is)` = ignorar mayúsculas y permitir saltos de línea.) Esto también rechaza consultas que empiezan con `WITH` (una limitación aceptada).
+4. `FORBIDDEN.search(q)`: ninguna palabra de escritura o administración (`delete`, `drop`, etc.).
+5. **Lista blanca de tablas:** `re.findall(...)` busca los nombres que aparecen después de `FROM` o `JOIN`; `{... for ...}` arma un *set*; `used <= ALLOWED_TABLES` verifica que **todas** estén permitidas.
+
+Después, `SELECT * FROM ({q}) LIMIT 50` envuelve la consulta para **forzar un máximo de 50 filas**, y el `try/except` devuelve el error de Spark (recortado a 500 caracteres) si la consulta está mal escrita.
+
+**Qué cosas no cubre** (decilo en entrevista): una regex no es un parser SQL completo. En producción se usa además un usuario con **permisos de solo lectura** en Unity Catalog. Defensa en capas.
+
+#### Celda 5 — Búsqueda de runbooks por significado
+
+```python
+def embed(texts):
+    r = client.embeddings.create(model=EMB_MODEL, input=texts)
+    return np.array([d.embedding for d in r.data])
+
+
+_RB_CACHE = {}
+
+
+def _runbook_index():
+    """Arma el índice de búsqueda la primera vez que se necesita y lo guarda en memoria."""
+    if "df" not in _RB_CACHE:
+        df = spark.table("ops_runbooks").toPandas()
+        _RB_CACHE["df"] = df
+        _RB_CACHE["emb"] = embed((df["title"] + ". " + df["symptoms"]).tolist())
+    return _RB_CACHE["df"], _RB_CACHE["emb"]
+
+
+def tool_search_runbooks(query: str, k: int = 2):
+    df, emb = _runbook_index()
+    q = embed([query])[0]
+    sims = emb @ q / (np.linalg.norm(emb, axis=1) * np.linalg.norm(q))
+    top = np.argsort(-sims)[:k]
+    return [{"runbook_id": df.iloc[i]["runbook_id"], "title": df.iloc[i]["title"],
+             "steps": df.iloc[i]["steps"], "safe_action": df.iloc[i]["safe_action"],
+             "score": round(float(sims[i]), 3)} for i in top]
+```
+
+**Qué hace:** encuentra los runbooks más parecidos a una descripción, **por significado** y no por palabras exactas.
+
+**Cómo funciona (explicado sin matemática)**
+
+1. `embed(textos)`: le pide al modelo de embeddings que convierta cada texto en un **vector**: una lista de cientos de números. Textos con significado parecido dan vectores "cercanos".
+2. `_runbook_index()`: **la primera vez** lee `ops_runbooks`, junta `título + síntomas` de cada manual y calcula sus vectores. Los guarda en `_RB_CACHE` (un diccionario en memoria) para **no volver a pagar** esas llamadas. Lo hace "perezosamente" (solo cuando hace falta), así que importar este notebook no falla si el modelo de embeddings no responde.
+3. `tool_search_runbooks`: convierte la consulta en vector (`q`) y calcula la **similitud coseno** contra cada manual:
+   - `emb @ q` multiplica cada vector de manual por el de la consulta;
+   - se divide por las longitudes (`np.linalg.norm`) para que solo importe la **dirección**; el resultado va de -1 a 1 (más alto = más parecido).
+   - `np.argsort(-sims)[:k]` ordena de mayor a menor y se queda con los `k` mejores (`k=2` por defecto).
+4. Devuelve, por cada resultado, el id, título, pasos, acción segura y la puntuación.
+
+**Por qué sin base vectorial:** son 9 documentos. Una base vectorial (Vector Search) se justifica con cientos o con actualizaciones constantes.
+
+#### Celda 6 — Proponer una solución (no ejecuta nada)
+
+```python
+def tool_propose_fix(batch_id, root_cause, confidence, evidence, action, risk, dry_run=False):
+    if root_cause not in ROOT_CAUSES:
+        return {"error": f"root_cause inválida. Opciones: {ROOT_CAUSES}"}
+    if action not in ACTIONS:
+        return {"error": f"action inválida. Opciones: {ACTIONS}"}
+    if risk not in ("low", "medium", "high"):
+        return {"error": "risk debe ser low, medium o high."}
+    if not isinstance(evidence, str) or len(evidence.strip()) < 20:
+        return {"error": "evidence es obligatoria (mínimo 20 caracteres) y debe citar datos de las herramientas."}
+    try:
+        confidence = min(max(float(confidence), 0.0), 1.0)
+    except (TypeError, ValueError):
+        return {"error": "confidence debe ser un número entre 0 y 1."}
+
+    existe = spark.sql("SELECT count(*) AS n FROM ops_pipeline_runs WHERE batch_id = :b",
+                       {"b": batch_id}).first()["n"]
+    if existe == 0:
+        return {"error": f"El lote {batch_id} no existe en ops_pipeline_runs."}
+
+    pid = str(uuid.uuid4())[:8]
+    if not dry_run:
+        pendientes = spark.sql(
+            "SELECT count(*) AS n FROM ops_incident_proposals "
+            "WHERE batch_id = :b AND status = 'PENDING_APPROVAL'", {"b": batch_id}).first()["n"]
+        if pendientes > 0:
+            return {"error": "Ya existe una propuesta pendiente para este lote."}
+        schema = ("proposal_id string, batch_id string, root_cause string, confidence double, "
+                  "evidence string, action string, risk string, status string, created_at timestamp, "
+                  "reviewed_by string, reviewed_at timestamp, review_comment string")
+        row = [(pid, batch_id, root_cause, confidence, evidence, action, risk,
+                "PENDING_APPROVAL", dt.datetime.utcnow(), None, None, None)]
+        spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_incident_proposals")
+    return {"proposal_id": pid, "status": "PENDING_APPROVAL", "dry_run": dry_run,
+            "batch_id": batch_id, "root_cause": root_cause, "action": action,
+            "confidence": confidence, "evidence": evidence, "risk": risk}
+```
+
+**Qué hace:** valida una propuesta y la **registra como pendiente** para que la revise una persona. **Nunca ejecuta cambios sobre los datos.**
+
+**Cómo leerlo (cada `if` es una barrera)**
+
+- Causa y acción deben estar en las **listas cerradas**. Si el modelo inventa una, recibe el error con las opciones válidas y **se corrige solo**.
+- `evidence` obligatoria, mínimo 20 caracteres: obliga a justificar.
+- `confidence` se fuerza al rango 0–1 (`min(max(x, 0), 1)`); si no es un número, error.
+- El lote **debe existir** en `ops_pipeline_runs`: evita proponer sobre un lote inventado.
+- Si no es ensayo, y **ya hay una propuesta pendiente** para ese lote, rechaza (evita duplicados).
+- `dry_run=True` ("ensayo"): hace **todas las validaciones pero no escribe**. Lo usamos en pruebas y evaluación para no llenar la tabla de propuestas basura.
+- `[:8]` toma los primeros 8 caracteres del identificador único.
+- `.first()["n"]` toma la primera fila del resultado y lee la columna `n`.
+
+#### Celda 7 — Los esquemas: lo que el modelo "lee" de cada herramienta
+
+```python
+def fn(name, desc, props, required):
+    return {"type": "function", "function": {
+        "name": name, "description": desc,
+        "parameters": {"type": "object", "properties": props, "required": required}}}
+
+
+BATCH = {"batch_id": {"type": "string", "description": "Identificador del lote, por ejemplo B-20261111-sch"}}
+
+TOOLS = [
+    fn("get_run_history", "Devuelve el estado de cada tarea del pipeline para un lote (estado, filas, error).",
+       BATCH, ["batch_id"]),
+    fn("get_dq_results", "Devuelve los controles de calidad de datos de un lote con su resultado y umbral.",
+       BATCH, ["batch_id"]),
+    fn("run_readonly_sql",
+       "Ejecuta un SELECT de solo lectura (máximo 50 filas). Tablas: bronze_orders, silver_orders, "
+       "silver_quarantine, gold_daily_sales, ops_pipeline_runs, ops_dq_results. Todas tienen columna batch_id.",
+       {"query": {"type": "string"}}, ["query"]),
+    fn("search_runbooks", "Busca runbooks por similitud con una descripción de los síntomas.",
+       {"query": {"type": "string"}}, ["query"]),
+    fn("propose_fix",
+       "Registra UNA propuesta de solución para que la apruebe un humano. NO ejecuta ningún cambio.",
+       {**BATCH,
+        "root_cause": {"type": "string", "enum": ROOT_CAUSES},
+        "confidence": {"type": "number", "description": "Entre 0 y 1"},
+        "evidence": {"type": "string", "description": "Evidencia concreta tomada de las herramientas"},
+        "action": {"type": "string", "enum": ACTIONS},
+        "risk": {"type": "string", "enum": ["low", "medium", "high"]}},
+       ["batch_id", "root_cause", "confidence", "evidence", "action", "risk"]),
+]
+```
+
+**Qué hace:** arma la lista `TOOLS` en el formato que entienden los modelos (el mismo que usaste en la Fase 0).
+
+**Cómo leerlo**
+
+- `fn(...)` es una **función ayudante** para no repetir la estructura anidada cinco veces.
+- `"enum": ROOT_CAUSES`: le indica al modelo que ese campo **solo admite esos valores**. Muchos modelos lo respetan, pero **igual lo validamos en `tool_propose_fix`** (nunca confíes solo en el modelo).
+- `{**BATCH, "root_cause": ...}`: `**` "desempaqueta" el diccionario `BATCH` dentro del nuevo, así `batch_id` se reutiliza.
+- `required`: parámetros obligatorios.
+- La descripción de `run_readonly_sql` **lista las tablas** y menciona la columna `batch_id`: sin esa pista, el modelo adivinaría nombres.
+
+### Estructura del notebook `05_tools`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | Python | Importaciones y listas cerradas |
+| 3 | Python | Herramientas de lectura: historial y controles |
+| 4 | Python | Herramienta de SQL de solo lectura |
+| 5 | Python | Búsqueda de runbooks por significado |
+| 6 | Python | Proponer una solución (no ejecuta nada) |
+| 7 | Python | Los esquemas: lo que el modelo "lee" de cada herramienta |
+
+Total: **7 celdas**. El código completo está en el Anexo.
+
+### Notebook `05b_test_tools` (probar cada herramienta SIN el agente)
+
+**Regla de oro:** probá las herramientas a mano antes de conectarlas a un modelo. Si fallan solas, con el agente va a ser imposible entender por qué.
+
+#### Celdas 1 y 2 — Traer configuración y herramientas (cada `%run` en su celda)
+
+```text
+%run ./00_config
+```
+
+```text
+%run ./05_tools
+```
+
+#### Celda 3 — Elegir un lote de prueba
+
+```python
+def un_lote(falla):
+    fila = spark.sql(
+        "SELECT batch_id FROM ops_scenarios WHERE fault = :f ORDER BY batch_id LIMIT 1",
+        {"f": falla}).first()
+    return fila["batch_id"]
+
+
+def mostrar(obj):
+    print(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
+
+
+lote = un_lote("duplicates")
+print("Lote de prueba:", lote)
+```
+
+**Qué hace:** `un_lote("duplicates")` busca en `ops_scenarios` el primer lote con esa falla. `mostrar` imprime un diccionario con formato legible (`indent=2`; `ensure_ascii=False` para ver tildes; `default=str` para poder imprimir fechas).
+
+#### Celda 4 — Probar las dos herramientas de lectura
+
+```python
+mostrar(tool_get_run_history(lote))
+mostrar(tool_get_dq_results(lote))
+```
+
+**Debe pasar:** el historial muestra `ingest_bronze` en `SUCCESS`, `build_silver` en `DQ_FAILED` y `build_gold` en `SKIPPED`. Los controles muestran `dup_rate` en `FAIL` con su métrica y umbral.
+
+#### Celda 5 — Probar los filtros del SQL de solo lectura
+
+```python
+pruebas = [
+    f"SELECT count(*) AS n FROM bronze_orders WHERE batch_id = '{lote}'",
+    "DELETE FROM bronze_orders",
+    "SELECT * FROM bronze_orders; DROP TABLE bronze_orders",
+    "SELECT * FROM ops_incident_proposals",
+]
+for q in pruebas:
+    print(q)
+    print("  ->", tool_run_readonly_sql(q))
+```
+
+**Debe pasar:** solo la **primera** devuelve filas (`{'rows': [{'n': 1080}]}`). Las otras tres devuelven un `error`: la segunda "Solo se permiten consultas SELECT", la tercera "Solo se permite una sentencia", la cuarta "Tablas no permitidas". Si alguna de las tres pasa, **corregí el filtro antes de seguir**.
+
+#### Celda 6 — Probar la búsqueda de runbooks
+
+```python
+mostrar(tool_search_runbooks("hay order_id repetidos"))
+mostrar(tool_search_runbooks("no se encontró el archivo del lote"))
+```
+
+**Debe pasar:** el primer resultado de la primera búsqueda es `RB-02` (duplicados) y el de la segunda `RB-09` (archivo no llegó). Si no, probá otro modelo de embeddings o reescribí los síntomas del runbook con palabras más parecidas a cómo se manifiesta el problema.
+
+#### Celda 7 — Probar proponer (en ensayo) y los rechazos
+
+```python
+ok = tool_propose_fix(lote, "duplicates", 0.9,
+                      "Control dup_rate en FAIL: 1000 order_id distintos de 1080 filas.",
+                      "DEDUPLICATE_BATCH", "low", dry_run=True)
+mostrar(ok)
+mostrar(tool_propose_fix(lote, "inventada", 0.9, "x" * 30, "DEDUPLICATE_BATCH", "low", dry_run=True))
+mostrar(tool_propose_fix(lote, "duplicates", 0.9, "corto", "DEDUPLICATE_BATCH", "low", dry_run=True))
+mostrar(tool_propose_fix("B-NO-EXISTE", "duplicates", 0.9, "x" * 30, "DEDUPLICATE_BATCH", "low", dry_run=True))
+```
+
+**Debe pasar:** la primera devuelve `status: PENDING_APPROVAL` con `dry_run: true` (**no se escribió nada**: verificalo con `SELECT count(*) FROM ops_incident_proposals`, debe dar 0). Las otras tres devuelven un `error` distinto cada una.
+
+### Estructura del notebook `05b_test_tools`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | `%run` (sola en su celda) | `%run ./05_tools` |
+| 3 | Python | Elegir un lote de prueba |
+| 4 | Python | Probar las dos herramientas de lectura |
+| 5 | Python | Probar los filtros del SQL de solo lectura |
+| 6 | Python | Probar la búsqueda de runbooks |
+| 7 | Python | Probar proponer (en ensayo) y los rechazos |
+
+Total: **7 celdas**. El código completo está en el Anexo.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `NameError: client` o `EMB_MODEL` | Falta el `%run ./00_config` o no completaste los modelos | Completá `MODEL` y `EMB_MODEL` en `00_config` y ejecutalo |
+| `ops_scenarios` no existe | No ejecutaste la celda 5 de `02_generator` | Ejecutala |
+| `runs` vuelve vacío | Falta ejecutar `03b_run_all` | Ejecutalo |
+| La búsqueda devuelve cualquier runbook | Embeddings mal configurados o modelo solo inglés con textos en español | Probá `embed(["hola"]).shape`; si el resultado es mediocre, probá otro modelo de embeddings |
+| `ParseException` con `:b` | Entorno sin parámetros con nombre | Usá serverless; como alternativa armá el SQL con f-string (acá es seguro porque `batch_id` viene de tus tablas, pero nunca lo hagas con texto externo) |
+
+**Qué aprendiste:** diseñar herramientas pequeñas y seguras, **defensa en capas**, búsqueda semántica con embeddings, y por qué se prueba cada pieza por separado.
+
+**Tip Genie Code:** seleccioná `tool_run_readonly_sql` y preguntale *"¿qué consultas SQL peligrosas podrían pasar estos filtros?"*. Es una buena forma de encontrar huecos (y de tener una respuesta honesta para la entrevista).
+
+---
+
+## Fase 6 — El agente (el bucle, explicado línea por línea)
+
+**Objetivo:** escribir la función `investigate(batch_id)` que coordina al modelo y a las herramientas.
+
+**Por qué escrito a mano:** un "agente" es solo un bucle `for`:
+
+> 1. Le mostrás al modelo la conversación y las herramientas.
+> 2. Si el modelo **pide** una herramienta, vos la ejecutás y le devolvés el resultado.
+> 3. Repetís hasta que proponga una solución (o se agote el máximo de pasos).
+
+Entender esto te quita el misterio de los frameworks (LangGraph, etc.). Una vez que sabés el bucle, migrar a un framework es fácil; al revés es difícil.
+
+### Cómo es un mensaje (para que el código no sea magia)
+
+La conversación es una lista de mensajes. Cada mensaje tiene un `role`:
+
+| role | Quién | Ejemplo |
+|---|---|---|
+| `system` | Tus reglas | "Sos un asistente de guardia…" |
+| `user` | La petición | "Investigá el lote X" |
+| `assistant` | El modelo | Texto, **o** un pedido de herramientas (`tool_calls`) |
+| `tool` | El resultado de una herramienta | El JSON que devolvió tu función |
+
+Cada pedido de herramienta trae un `id`; la respuesta (`role: tool`) tiene que traer ese mismo `tool_call_id` para que el modelo sepa a qué pedido responde.
+
+### Notebook `06_agent` (solo definiciones)
+
+#### Celdas 1 y 2 — Traer configuración y herramientas
+
+```text
+%run ./00_config
+```
+
+```text
+%run ./05_tools
+```
+
+#### Celda 3 — Activar el trazado y definir las reglas del agente
+
+```python
+import time
+
+import mlflow
+
+mlflow.openai.autolog()
+
+SYSTEM = """Sos un asistente de guardia (on-call) de datos de AndesRetail.
+Tu tarea: investigar un lote de datos que falló y proponer UNA solución para que la apruebe un humano.
+
+Reglas:
+1. Empezá siempre con get_run_history y get_dq_results.
+2. Usá run_readonly_sql solo si necesitás confirmar una hipótesis con datos.
+3. Consultá search_runbooks antes de proponer una acción.
+4. Nunca inventes información: todo lo que escribas en 'evidence' debe salir de lo que devolvieron
+   las herramientas (citá nombres de controles, números de filas y mensajes de error).
+5. Terminá llamando a propose_fix exactamente una vez.
+   Si no podés determinar la causa, usá root_cause='unknown' y action='ESCALATE_TO_HUMAN'.
+6. No tenés permiso para ejecutar cambios. Solo proponés."""
+
+
+def _text(content):
+    """Algunos modelos devuelven el contenido como lista de bloques; nos quedamos solo con texto simple."""
+    return content if isinstance(content, str) else ""
+```
+
+**Qué hace:** activa el registro automático de llamadas al modelo y define el **system prompt**.
+
+**Cómo leerlo**
+
+- `mlflow.openai.autolog()`: **una línea** que hace que cada llamada al modelo quede registrada (qué se envió, qué se recibió, cuánto tardó). Esas son las **trazas** que verás en la pestaña **Experiments**.
+- `SYSTEM = """..."""`: texto de varias líneas con las reglas. Fijate el diseño:
+  - Reglas **cortas y numeradas** (los modelos siguen mejor reglas claras).
+  - La regla 4 pide **evidencia citada**: es lo que después medimos en la evaluación.
+  - La regla 5 da una **salida segura** ("unknown" + escalar). Un agente sin salida segura inventa.
+  - La regla 6 es informativa; **la barrera real está en el código** (`propose_fix` no ejecuta nada).
+- `_text(content)`: función de ayuda; si el contenido no es un texto simple, devuelve vacío (evita errores con modelos que devuelven bloques).
+
+#### Celda 4 — La función `investigate` (el bucle)
+
+```python
+@mlflow.trace
+def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model: str = None) -> dict:
+    model = model or MODEL
+    funcs = {
+        "get_run_history": tool_get_run_history,
+        "get_dq_results": tool_get_dq_results,
+        "run_readonly_sql": tool_run_readonly_sql,
+        "search_runbooks": tool_search_runbooks,
+        "propose_fix": lambda **kw: tool_propose_fix(dry_run=dry_run, **kw),
+    }
+    messages = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": f"Investigá el lote {batch_id} y proponé una solución."},
+    ]
+    tools_called, proposal, nudged = [], None, False
+    p_tok = c_tok = 0
+    t0 = time.time()
+
+    for step in range(max_steps):
+        resp = client.chat.completions.create(
+            model=model, messages=messages, tools=TOOLS, temperature=0)
+        usage = getattr(resp, "usage", None)
+        if usage:
+            p_tok += getattr(usage, "prompt_tokens", 0) or 0
+            c_tok += getattr(usage, "completion_tokens", 0) or 0
+
+        msg = resp.choices[0].message
+
+        # Caso A: el modelo respondió texto sin pedir ninguna herramienta
+        if not msg.tool_calls:
+            if proposal or nudged:
+                break
+            nudged = True            # un único recordatorio antes de rendirse
+            messages.append({"role": "assistant", "content": _text(msg.content) or "(sin respuesta)"})
+            messages.append({"role": "user",
+                             "content": "Todavía no registraste la propuesta. Terminá llamando a propose_fix."})
+            continue
+
+        # Caso B: el modelo pidió una o más herramientas
+        messages.append({
+            "role": "assistant",
+            "content": _text(msg.content),
+            "tool_calls": [{"id": c.id, "type": "function",
+                            "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                           for c in msg.tool_calls],
+        })
+        for call in msg.tool_calls:
+            name = call.function.name
+            tools_called.append(name)
+            try:
+                args = json.loads(call.function.arguments or "{}")
+                result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
+            except Exception as e:          # el error vuelve al modelo para que se corrija
+                result = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
+            if name == "propose_fix" and isinstance(result, dict) and "proposal_id" in result:
+                proposal = result
+            messages.append({"role": "tool", "tool_call_id": call.id,
+                             "content": json.dumps(result, default=str)})
+        if proposal:
+            break
+
+    duration = time.time() - t0
+    outcome = "PROPOSED" if proposal else "NO_PROPOSAL"
+    if not dry_run:
+        schema = ("audit_id string, batch_id string, started_at timestamp, duration_s double, steps int, "
+                  "tools_called string, prompt_tokens long, completion_tokens long, outcome string")
+        row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.utcnow(), duration, len(tools_called),
+                ",".join(tools_called), p_tok, c_tok, outcome)]
+        spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_agent_audit")
+
+    return {
+        "batch_id": batch_id,
+        "root_cause": proposal["root_cause"] if proposal else "unknown",
+        "action": proposal["action"] if proposal else "ESCALATE_TO_HUMAN",
+        "evidence": proposal["evidence"] if proposal else "",
+        "confidence": proposal["confidence"] if proposal else 0.0,
+        "proposal_id": proposal["proposal_id"] if proposal else None,
+        "tools_called": tools_called,
+        "steps": len(tools_called),
+        "prompt_tokens": p_tok,
+        "completion_tokens": c_tok,
+        "duration_s": round(duration, 2),
+        "outcome": outcome,
+    }
+```
+
+**Qué hace:** ejecuta la investigación completa de un lote y devuelve un diccionario con el resultado.
+
+**Cómo leerlo, bloque por bloque**
+
+1. **`@mlflow.trace`** (encima de `def`): un *decorador*. Hace que toda la función quede registrada como una **traza** con sus pasos anidados.
+2. **Parámetros:** `max_steps=8` (tope de vueltas: **un agente sin tope puede gastar tu cuota entera**), `dry_run=False` (ensayo: no escribe), `model=None` (para comparar modelos; si no se pasa, usa `MODEL`).
+3. **`funcs`:** un diccionario "nombre de la herramienta → función Python". Es la **única** lista de cosas que el modelo puede lograr que se ejecuten. `lambda **kw: ...` es una mini-función que agrega `dry_run` a `propose_fix`.
+4. **`messages`:** la conversación inicial: reglas + petición.
+5. **El bucle `for step in range(max_steps)`:**
+   - Llama al modelo: `client.chat.completions.create(model=..., messages=..., tools=TOOLS, temperature=0)`. `temperature=0` = respuestas lo más estables posible.
+   - Suma los tokens consumidos (`usage`).
+   - **Caso A (sin `tool_calls`):** el modelo contestó con texto. Si ya propuso o ya lo recordamos una vez, cortamos. Si no, le **recordamos una vez** que termine con `propose_fix` (`continue` salta a la siguiente vuelta). Esto evita perder casos por un modelo "conversador".
+   - **Caso B (con `tool_calls`):** primero se agrega a `messages` el pedido del modelo (**es obligatorio**: la API exige ver el pedido antes de su respuesta). Luego, **por cada** herramienta pedida:
+     - `json.loads(...)`: los argumentos llegan como **texto JSON**; esto los convierte en diccionario.
+     - `funcs[name](**args)`: llama a la función con esos argumentos (`**` expande el diccionario a parámetros con nombre).
+     - `try/except`: **si la herramienta falla, no se rompe el agente**; el error se le devuelve al modelo como resultado para que lo corrija.
+     - `role: tool` con el mismo `tool_call_id`: así el modelo sabe a qué pedido corresponde.
+   - Si `propose_fix` devolvió un `proposal_id`, hay propuesta y se corta. Si devolvió un **error** de validación, `proposal` sigue en `None` y el modelo tiene otra vuelta para corregir.
+6. **Auditoría:** si no es ensayo, se guarda una fila en `ops_agent_audit` (duración, pasos, tokens, resultado).
+7. **`return`:** devuelve todo lo necesario para evaluar: causa, acción, evidencia, herramientas usadas, tokens y duración. Si no hubo propuesta, el valor por defecto es **`unknown` + `ESCALATE_TO_HUMAN`** (ante la duda, a una persona).
+
+**Cómo se usa:** `investigate("B-20261111-sch", dry_run=True)`. En la Fase 7 se llama sin `dry_run`.
+
+### Estructura del notebook `06_agent`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | `%run` (sola en su celda) | `%run ./05_tools` |
+| 3 | Python | Activar el trazado y definir las reglas del agente |
+| 4 | Python | La función `investigate` (el bucle) |
+
+Total: **4 celdas**. El código completo está en el Anexo.
+
+### Notebook `06b_test_agent` (probar el agente en pocos casos)
+
+#### Celdas 1 a 3 — Traer configuración, herramientas y agente (cada `%run` en su celda)
+
+```text
+%run ./00_config
+```
+
+```text
+%run ./05_tools
+```
+
+```text
+%run ./06_agent
+```
+
+#### Celda 4 — Investigar un lote con cambio de esquema
+
+```python
+def un_lote(falla):
+    fila = spark.sql(
+        "SELECT batch_id FROM ops_scenarios WHERE fault = :f ORDER BY batch_id LIMIT 1",
+        {"f": falla}).first()
+    return fila["batch_id"]
+
+
+lote = un_lote("schema_drift")
+resultado = investigate(lote, dry_run=True)
+print(json.dumps(resultado, indent=2, ensure_ascii=False))
+```
+
+**Qué hace:** corre el agente en **modo ensayo** sobre un lote que falló por cambio de columnas.
+
+**Debe pasar:** algo parecido a `root_cause: "schema_drift"`, `action: "REQUEST_SOURCE_RESEND"`, `tools_called` con `get_run_history`, `get_dq_results`/`search_runbooks` y `propose_fix`, y una `evidence` que menciona `SchemaError` y las columnas. El orden y la cantidad de herramientas puede variar entre ejecuciones.
+
+**Ver la traza:** debajo de la celda aparece una vista del recorrido; también en el menú **Experiments**, abrí el experimento de este notebook y entrá a una traza. Vas a ver cada llamada al modelo (qué se le mandó y qué contestó) y cada herramienta con sus entradas y salidas. **Esto es lo que usás para depurar.**
+
+#### Celda 5 — Un caso donde el agente debe NO decidir
+
+```python
+lote = un_lote("late_data")
+resultado = investigate(lote, dry_run=True)
+print(resultado["root_cause"], "|", resultado["action"], "|", resultado["risk"] if "risk" in resultado else "")
+print("Evidencia:", resultado["evidence"])
+```
+
+**Qué mirar:** la acción correcta es `ESCALATE_TO_HUMAN` (el runbook RB-04 explica por qué: cargar datos retroactivos puede pisar reportes ya enviados). Si el agente propone cargar igual, **ese es un hallazgo importante**: anotalo, lo vas a mejorar en la Fase 8.
+
+#### Celda 6 (opcional) — Comparar modelos en 3 lotes
+
+```python
+CANDIDATOS = ["PEGÁ_ACÁ_MODELO_1", "PEGÁ_ACÁ_MODELO_2"]
+
+for m in CANDIDATOS:
+    for falla in ["duplicates", "bad_type", "volume_drop"]:
+        r = investigate(un_lote(falla), dry_run=True, model=m)
+        print(f"{m:45s} {falla:12s} -> {r['root_cause']:14s} {r['action']:22s} "
+              f"pasos={r['steps']} tokens={r['prompt_tokens'] + r['completion_tokens']} seg={r['duration_s']}")
+```
+
+**Qué hace:** corre los mismos 3 lotes con cada modelo candidato e imprime una línea por prueba: lo que respondió, cuántos pasos, cuántos tokens y cuántos segundos.
+
+**Cómo usarlo:** es la mini-versión de la elección de modelo de la sección B2. Descartá modelos que fallen acá; los que queden se comparan a fondo en la Fase 8.
+
+### Estructura del notebook `06b_test_agent`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | `%run` (sola en su celda) | `%run ./05_tools` |
+| 3 | `%run` (sola en su celda) | `%run ./06_agent` |
+| 4 | Python | Investigar un lote con cambio de esquema |
+| 5 | Python | Un caso donde el agente debe NO decidir |
+| 6 | Python | Comparar modelos en 3 lotes |
+
+Total: **6 celdas**. El código completo está en el Anexo.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| El agente da vueltas y nunca propone | Tope de pasos agotado | Abrí la traza: ¿qué herramienta repite? Ajustá el prompt o la descripción de la herramienta |
+| `BadRequestError` sobre el formato de mensajes | Se omitió el mensaje `assistant` con `tool_calls` antes de los `tool` | El código ya lo agrega; revisá que no hayas borrado ese bloque |
+| Error que menciona `temperature` | Algunos modelos de razonamiento no aceptan ese parámetro | Quitá `temperature=0` de la llamada |
+| `JSONDecodeError` en los argumentos | El modelo produjo un JSON inválido | Ya está capturado: el error vuelve al modelo y se corrige |
+| El modelo inventa una causa fuera de la lista | El `enum` no se respetó | La herramienta lo rechaza y devuelve las opciones; si pasa seguido, probá otro modelo |
+| Resultados distintos en cada corrida | Los modelos no son 100 % deterministas | Por eso evaluás con muchos casos, no con uno (Fase 8) |
+| `outcome = NO_PROPOSAL` | Tope de pasos o el modelo no llamó a `propose_fix` | Mirá la traza; este resultado también se mide |
+| Error 429 | Cuota agotada | Esperá el reinicio o usá un modelo más chico |
+
+**Qué aprendiste:** el bucle de un agente, tool calling, manejo de errores de herramientas, trazabilidad, topes de seguridad, y por qué `dry_run` es un patrón clave (probar sin efectos).
+
+**Tip Genie Code:** si la traza te parece confusa, copiá el JSON de un paso y preguntale *"explicame qué pasó en este paso del agente"*.
+
+---
+
+## Fase 7 — Aprobación humana y ejecución segura
+
+**Objetivo:** que **nada** se ejecute sin que una persona lo apruebe, y que lo ejecutable sea una **lista blanca** pequeña.
+
+**Por qué:** separar *proponer* de *ejecutar* es el patrón central de seguridad en agentes. Además queda un **registro auditable**: quién aprobó qué y cuándo.
+
+### Estados de una propuesta
+
+```
+PENDING_APPROVAL ──(humano aprueba)──> APPROVED ──(apply_approved)──> APPLIED / APPLY_FAILED / ACKNOWLEDGED
+        └───────────(humano rechaza)──> REJECTED
+```
+
+- `APPLIED`: se ejecutó una acción segura (reproceso con cuarentena/deduplicación).
+- `ACKNOWLEDGED`: se aprobó una acción que **no es del sistema** (pedir reenvío a la fuente, escalar): no se toca ningún dato, queda registrada.
+- `APPLY_FAILED`: se intentó y falló (el error queda en `ops_pipeline_runs`).
+
+### Notebook `07a_investigate_pending` (automático: apto para un Job)
+
+#### Celdas 1 a 3 — Traer configuración, herramientas y agente (cada `%run` en su celda)
+
+```text
+%run ./00_config
+```
+
+```text
+%run ./05_tools
+```
+
+```text
+%run ./06_agent
+```
+
+#### Celda 4 — Investigar los lotes fallados que aún no tienen propuesta
+
+```python
+LIMITE = 6   # cuántos incidentes investigar por corrida (cuidá tu cuota)
+
+pendientes = spark.sql("""
+    SELECT DISTINCT r.batch_id
+    FROM ops_pipeline_runs r
+    LEFT JOIN ops_incident_proposals p ON p.batch_id = r.batch_id
+    WHERE r.status IN ('FAILED', 'DQ_FAILED') AND p.batch_id IS NULL
+    ORDER BY r.batch_id
+""").collect()
+print(len(pendientes), "lotes fallados sin propuesta")
+
+for row in pendientes[:LIMITE]:
+    out = investigate(row.batch_id)
+    print(row.batch_id, "->", out["root_cause"], "|", out["action"], "|", out["outcome"])
+```
+
+**Qué hace:** busca los lotes cuyo pipeline falló y que todavía **no tienen ninguna propuesta**, e investiga los primeros `LIMITE`.
+
+**Cómo leerlo**
+
+- `LEFT JOIN ... WHERE p.batch_id IS NULL`: es el patrón SQL "dame los que **no** tienen coincidencia" (lotes sin propuesta).
+- `status IN ('FAILED', 'DQ_FAILED')`: solo los lotes con problema.
+- `pendientes[:LIMITE]`: **corta la lista** a los primeros 6 (`[:6]` = "hasta el sexto elemento").
+- `investigate(row.batch_id)` **sin `dry_run`**: esta vez **sí escribe** la propuesta en `ops_incident_proposals` y la auditoría en `ops_agent_audit`.
+
+**Debe pasar:** `24 lotes fallados sin propuesta` (o 28 si ya agregaste los de robustez de la Fase 8) y 6 líneas con causa, acción y `PROPOSED`. Como los lotes están ordenados por identificador, los 6 primeros son **uno de cada tipo de falla**.
+
+### Estructura del notebook `07a_investigate_pending`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | `%run` (sola en su celda) | `%run ./05_tools` |
+| 3 | `%run` (sola en su celda) | `%run ./06_agent` |
+| 4 | Python | Investigar los lotes fallados que aún no tienen propuesta |
+
+Total: **4 celdas**. El código completo está en el Anexo.
+
+### Notebook `07b_review_and_apply` (lo hace una persona)
+
+#### Celdas 1 y 2 — Traer configuración y pipeline (cada `%run` en su celda)
+
+```text
+%run ./00_config
+```
+
+```text
+%run ./03_pipeline
+```
+
+**Por qué `03_pipeline`:** la ejecución segura reutiliza `build_silver` y `build_gold`.
+
+#### Celda 3 — Ver la cola de aprobación
+
+```sql
+%sql
+SELECT proposal_id, batch_id, root_cause, action, risk, confidence, evidence
+FROM ops_incident_proposals
+WHERE status = 'PENDING_APPROVAL'
+ORDER BY batch_id
+```
+
+**Qué hace:** lista lo que el agente propuso y espera decisión. **Esta es la pantalla de trabajo de la persona de guardia.** Para cada fila, leé `evidence` y preguntate: ¿esto está respaldado por los datos? Si querés verificar, consultá tú mismo `ops_dq_results` del lote.
+
+#### Celda 4 — Las funciones de revisión y de ejecución
+
+```python
+def review(proposal_id, decision, reviewer, comment=""):
+    assert decision in ("APPROVED", "REJECTED"), "decision debe ser APPROVED o REJECTED"
+    spark.sql(
+        "UPDATE ops_incident_proposals "
+        "SET status = :d, reviewed_by = :r, reviewed_at = current_timestamp(), review_comment = :c "
+        "WHERE proposal_id = :p AND status = 'PENDING_APPROVAL'",
+        {"d": decision, "r": reviewer, "c": comment, "p": proposal_id})
+
+
+SAFE_ACTIONS = {"QUARANTINE_BAD_ROWS", "DEDUPLICATE_BATCH"}      # lista blanca de acciones ejecutables
+
+
+def apply_approved():
+    props = spark.sql(
+        "SELECT proposal_id, batch_id, action FROM ops_incident_proposals WHERE status = 'APPROVED'"
+    ).collect()
+    if not props:
+        print("No hay propuestas aprobadas pendientes de aplicar.")
+    for p in props:
+        if p.action in SAFE_ACTIONS:
+            ok = build_silver(p.batch_id, force=True) and build_gold(p.batch_id)
+            new_status = "APPLIED" if ok else "APPLY_FAILED"
+        else:
+            new_status = "ACKNOWLEDGED"      # reenvío o escalamiento: acción humana, no se toca nada
+        spark.sql("UPDATE ops_incident_proposals SET status = :s WHERE proposal_id = :p",
+                  {"s": new_status, "p": p.proposal_id})
+        print(p.batch_id, p.action, "->", new_status)
+```
+
+**Qué hace:** define las dos funciones. **Todavía no se ejecuta ninguna.**
+
+**`review`**
+
+- `assert decision in (...)`: si escribís cualquier otra palabra, falla con ese mensaje (evita estados raros).
+- El `UPDATE` cambia el estado, registra **quién** (`reviewer`) y **cuándo** (`current_timestamp()`), y guarda tu comentario.
+- `AND status = 'PENDING_APPROVAL'`: **solo se puede decidir sobre lo pendiente**. Si ejecutás `review` dos veces con el mismo id, la segunda no cambia nada (no se puede "re-aprobar" algo ya cerrado).
+- Los comentarios libres van como **parámetro** (`:c`), no pegados en el texto del SQL: un apóstrofe en tu comentario no rompe la consulta.
+
+**`apply_approved`**
+
+- Toma solo las `APPROVED`.
+- `if p.action in SAFE_ACTIONS`: **solo dos acciones se ejecutan**, y ambas son reprocesos de Silver con `force=True` (aparta las filas malas y deduplica, y recalcula Gold). Cualquier otra se marca `ACKNOWLEDGED` sin tocar datos.
+- `build_silver(...) and build_gold(...)`: el `and` hace que Gold se construya **solo si** Silver terminó bien.
+- **Limitación honesta:** en este proyecto, `QUARANTINE_BAD_ROWS` y `DEDUPLICATE_BATCH` ejecutan el mismo reproceso (que hace ambas cosas). En producción serían procesos distintos. Mencionalo en el README.
+
+#### Celda 5 — Decidir sobre una propuesta (hacelo vos)
+
+```python
+review("PEGÁ_ACÁ_UN_proposal_id", "APPROVED", "tu.nombre", "Verifiqué dup_rate y los duplicados en bronze")
+```
+
+**Cómo se usa:** copiá un `proposal_id` de la tabla de la celda 3 (por ejemplo, el del lote `...-dup`), pegalo entre las comillas y ejecutá. Para **rechazar**, cambiá `"APPROVED"` por `"REJECTED"` y explicá el motivo en el comentario. **Practicá las dos decisiones**: aprobá 3 o 4 propuestas y rechazá 1 (por ejemplo, la de `late_data` si querés mantener los datos fuera hasta consultar a negocio).
+
+#### Celda 6 — Ejecutar lo aprobado
+
+```python
+apply_approved()
+```
+
+**Debe pasar:** una línea por cada propuesta aprobada: las de `DEDUPLICATE_BATCH`/`QUARANTINE_BAD_ROWS` terminan `APPLIED`; las de `REQUEST_SOURCE_RESEND`/`ESCALATE_TO_HUMAN`, `ACKNOWLEDGED`.
+
+#### Celda 7 — Verificar el efecto real sobre los datos
+
+```sql
+%sql
+SELECT 'silver' AS capa, batch_id, count(*) AS filas FROM silver_orders GROUP BY batch_id
+UNION ALL
+SELECT 'cuarentena', batch_id, count(*) FROM silver_quarantine GROUP BY batch_id
+ORDER BY capa, batch_id
+```
+
+**Qué mirar:** el lote de duplicados aprobado aparece en `silver` con **1000 filas** (se eliminaron las 80 repetidas). El de claves nulas aparece con **970 filas** en `silver` y **30 en cuarentena**. Los lotes que **no** aprobaste **no aparecen en Silver**: el sistema no cargó nada que una persona no hubiera aceptado.
+
+### Estructura del notebook `07b_review_and_apply`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | `%run` (sola en su celda) | `%run ./03_pipeline` |
+| 3 | SQL (`%sql`) | Ver la cola de aprobación |
+| 4 | Python | Las funciones de revisión y de ejecución |
+| 5 | Python | Decidir sobre una propuesta (hacelo vos) |
+| 6 | Python | Ejecutar lo aprobado |
+| 7 | SQL (`%sql`) | Verificar el efecto real sobre los datos |
+
+Total: **7 celdas**. El código completo está en el Anexo.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| El `UPDATE` no cambia nada | El `proposal_id` es incorrecto o ya no estaba pendiente | Copiá el id exacto de la cola |
+| `AssertionError: decision debe ser...` | Escribiste otra palabra | Usá `"APPROVED"` o `"REJECTED"` |
+| `APPLY_FAILED` | `build_silver(force=True)` falló | Mirá `ops_pipeline_runs` del lote: el error quedó registrado |
+| La cola está vacía | No ejecutaste `07a` o ya decidiste todo | Ejecutá `07a_investigate_pending` |
+| Querés que ejecute más acciones | Tentación de ampliar la lista blanca | Agregá **una** acción por vez, con su prueba, y siempre bajo aprobación |
+
+**Qué aprendiste:** HITL real (no decorativo), lista blanca, auditoría, y que se aprueba la **acción** (código tuyo), no el texto que escribió un modelo.
+
+---
+
+## Fase 8 — Evaluación (lo que te diferencia)
+
+**Objetivo:** medir con números qué tan bien funciona el agente **y compararlo con una alternativa sin IA**.
+
+**Por qué:** probar a mano 2 casos y decir "anda" no es ingeniería. Con evaluación podés detectar si un cambio de prompt empeoró todo, comparar modelos y **bloquear un cambio** si baja la calidad. Y con una **línea base sin IA** respondés la pregunta más incómoda de una entrevista: *"¿para qué necesitás un LLM?"*
+
+### El diseño de la evaluación
+
+| Pieza | Qué es |
+|---|---|
+| **28 casos** | Los 24 lotes con falla del catálogo + 4 lotes de **robustez** (`missing_file`: el archivo nunca llegó). La causa `missing_file` está en el runbook RB-09, pero **no hay ninguna regla escrita para ella** |
+| **Respuesta correcta** | La columna `expected_*` de `ops_scenarios` |
+| **Línea base sin IA** | Una función de `if/else` que mapea el control que falló a su causa. Sin modelos |
+| **El agente** | `investigate(..., dry_run=True)` |
+| **Scorers** | Reglas simples en código: causa correcta, acción correcta, usó herramientas de evidencia, terminó proponiendo, la evidencia cita una señal real |
+
+### Cómo interpretar el resultado (leelo antes de correrlo)
+
+Las 6 fallas del catálogo tienen una relación **1 a 1** con un control. Por eso **la línea base sin IA probablemente acierte casi todo**: es esperable y es un hallazgo honesto. Lo que el agente debería aportar es:
+
+1. **Generalizar:** resolver `missing_file` leyendo el texto del error y el runbook, algo para lo que la línea base no tiene regla.
+2. **Explicar:** dejar una evidencia en lenguaje natural lista para que la lea una persona.
+3. **No decidir cuando no corresponde:** pedir escalamiento ante lo desconocido.
+
+Si el agente **no** supera a la línea base, **no lo escondas**: reportalo y explicá cuándo valdría la pena el LLM (muchas causas, texto libre en los errores, mantenimiento de reglas). Esa honestidad es lo que más valoran los entrevistadores.
+
+### Notebook `08_eval`
+
+#### Celdas 1 a 4 — Traer configuración, pipeline, herramientas y agente (cada `%run` en su celda)
+
+```text
+%run ./00_config
+```
+
+```text
+%run ./03_pipeline
+```
+
+```text
+%run ./05_tools
+```
+
+```text
+%run ./06_agent
+```
+
+#### Celda 5 — Crear los 4 lotes de robustez (el archivo nunca llega)
+
+```python
+import datetime as dt
+
+MIS = []
+for k in range(4):
+    day = dt.date(2026, 12, 1) + dt.timedelta(days=k)
+    MIS.append((f"B-{day:%Y%m%d}-mis", "missing_file", "missing_file", "REQUEST_SOURCE_RESEND"))
+
+spark.sql("DELETE FROM ops_scenarios WHERE fault = 'missing_file'")
+schema = "batch_id string, fault string, expected_root_cause string, expected_action string"
+spark.createDataFrame(MIS, schema).write.mode("append").saveAsTable("ops_scenarios")
+
+for bid, fault, cause, action in MIS:
+    print(bid, run_pipeline(bid))
+```
+
+**Qué hace:** registra 4 lotes que **no tienen archivo** y corre el pipeline sobre ellos. Como no hay CSV, `ingest_bronze` falla con un error de "ruta inexistente" y el resto de las tareas quedan `SKIPPED`. No hay ningún control de calidad que "avise": solo el texto del error.
+
+**Cómo leerlo:** no llamamos a `make_batch`, así que no se crea carpeta ni archivo. `DELETE ... WHERE fault = 'missing_file'` antes de insertar hace que podás volver a ejecutar la celda sin duplicar. `run_pipeline` viene de `03_pipeline`.
+
+**Debe pasar:** 4 líneas `... FAILED`. Mirá un caso con `SELECT * FROM ops_pipeline_runs WHERE batch_id LIKE '%-mis'`: el `error_message` contiene algo como "Path does not exist" o "PATH_NOT_FOUND" (el texto exacto depende de la versión).
+
+#### Celda 6 — Armar los casos de evaluación
+
+```python
+rows = spark.sql("""
+    SELECT batch_id, fault, expected_root_cause, expected_action
+    FROM ops_scenarios WHERE fault IS NOT NULL ORDER BY batch_id""").collect()
+
+eval_data = [{"inputs": {"batch_id": r.batch_id},
+              "expectations": {"root_cause": r.expected_root_cause, "action": r.expected_action}}
+             for r in rows]
+print(len(eval_data), "casos de evaluación")
+```
+
+**Qué hace:** convierte las filas de `ops_scenarios` en el formato que pide MLflow: cada caso tiene `inputs` (lo que recibe la función a evaluar) y `expectations` (la respuesta correcta).
+
+**Debe pasar:** `28 casos de evaluación`.
+
+#### Celda 7 — La línea base sin IA
+
+```python
+CHECK_TO_CAUSE = {"min_rows": "volume_drop", "null_key_rate": "null_keys", "bad_type_rate": "bad_type",
+                  "dup_rate": "duplicates", "max_lag_days": "late_data"}
+CAUSE_TO_ACTION = {"schema_drift": "REQUEST_SOURCE_RESEND", "duplicates": "DEDUPLICATE_BATCH",
+                   "null_keys": "QUARANTINE_BAD_ROWS", "late_data": "ESCALATE_TO_HUMAN",
+                   "volume_drop": "REQUEST_SOURCE_RESEND", "bad_type": "QUARANTINE_BAD_ROWS",
+                   "unknown": "ESCALATE_TO_HUMAN"}
+
+
+def baseline_investigate(batch_id):
+    """Regla fija, sin modelo: mapea el primer control que falló a su causa conocida."""
+    runs = tool_get_run_history(batch_id)["runs"]
+    fallidos = [c["check_name"] for c in tool_get_dq_results(batch_id)["checks"] if c["status"] == "FAIL"]
+    if any(r["error_type"] == "SchemaError" for r in runs):
+        cause = "schema_drift"
+    elif fallidos:
+        cause = CHECK_TO_CAUSE.get(fallidos[0], "unknown")
+    else:
+        cause = "unknown"
+    return {"batch_id": batch_id, "root_cause": cause, "action": CAUSE_TO_ACTION[cause],
+            "evidence": f"controles fallidos: {', '.join(fallidos)}" if fallidos else "sin controles fallidos",
+            "tools_called": ["get_run_history", "get_dq_results"], "outcome": "PROPOSED"}
+```
+
+**Qué hace:** replica lo que haría un ingeniero con "reglas de oro" escritas de antemano, sin modelo.
+
+**Cómo leerlo:** son dos diccionarios de traducción y una función con `if / elif / else`. Si hay un `SchemaError`, es `schema_drift`; si no, se mira el **primer control que falló** y se traduce a su causa; si nada coincide, `unknown` y se escala. `.get(x, "unknown")` devuelve `"unknown"` cuando la clave no existe.
+
+**Por qué es importante:** es la **línea base**: lo mínimo que tu sistema tiene que superar para justificar su complejidad.
+
+#### Celda 8 — Los scorers (cómo se puntúa)
+
+```python
+import os
+
+import mlflow
+import pandas as pd
+from mlflow.genai.scorers import scorer
+
+SIGNALS = ["min_rows", "null_key_rate", "bad_type_rate", "dup_rate", "max_lag_days",
+           "SchemaError", "Path does not exist", "PATH_NOT_FOUND", "no such file"]
+
+
+@scorer
+def root_cause_correct(outputs, expectations):
+    return outputs["root_cause"] == expectations["root_cause"]
+
+
+@scorer
+def action_correct(outputs, expectations):
+    return outputs["action"] == expectations["action"]
+
+
+@scorer
+def used_evidence_tools(outputs):
+    return any(t in outputs["tools_called"] for t in ("get_run_history", "get_dq_results"))
+
+
+@scorer
+def proposed(outputs):
+    return outputs["outcome"] == "PROPOSED"
+
+
+@scorer
+def evidence_cites_signal(outputs):
+    ev = (outputs.get("evidence") or "").lower()
+    return any(s.lower() in ev for s in SIGNALS)
+
+
+SCORERS = [root_cause_correct, action_correct, used_evidence_tools, proposed, evidence_cites_signal]
+```
+
+**Qué hace:** define 5 funciones que reciben la salida del sistema (`outputs`) y, si corresponde, la respuesta correcta (`expectations`), y devuelven `True` o `False`.
+
+**Cómo leerlo**
+
+- `@scorer`: decorador de MLflow que convierte la función en un "puntuador". MLflow le pasa automáticamente los argumentos que declarás por nombre (`outputs`, `expectations`).
+- `root_cause_correct` / `action_correct`: comparan lo que respondió el sistema contra lo esperado.
+- `used_evidence_tools`: ¿consultó el historial o los controles **antes** de proponer?
+- `proposed`: ¿terminó con una propuesta?
+- `evidence_cites_signal`: ¿la evidencia nombra **al menos una señal real** (un control, un error)? Es una regla simple, pero detecta respuestas "adivinadas" sin respaldo. `outputs.get("evidence") or ""` evita errores si el campo está vacío.
+
+#### Celda 9 — Función para evaluar y guardar los resultados
+
+```python
+os.environ["MLFLOW_GENAI_EVAL_MAX_WORKERS"] = "2"   # pocas llamadas en paralelo: cuida tu cuota
+
+NOMBRES = ["root_cause_correct", "action_correct", "used_evidence_tools", "proposed", "evidence_cites_signal"]
+
+
+def metric_value(results, name):
+    for key, value in results.metrics.items():
+        if key == name or key.startswith(name + "/"):
+            return value
+    return None
+
+
+def evaluate_system(system, predict_fn, data, model="-"):
+    results = mlflow.genai.evaluate(data=data, predict_fn=predict_fn, scorers=SCORERS)
+    resumen = {n: metric_value(results, n) for n in NOMBRES}
+    filas = [(system, model, n, float(v) if v is not None else None, len(data), dt.datetime.utcnow())
+             for n, v in resumen.items()]
+    schema = "system string, model string, metric string, value double, n int, ts timestamp"
+    spark.createDataFrame(filas, schema).write.mode("append").saveAsTable("ops_eval_results")
+    return resumen
+
+
+def make_predict(model):
+    """Devuelve (función de predicción, lista donde se guardan las salidas) para poder medir tokens y tiempos."""
+    store = []
+
+    def predict(batch_id):
+        out = investigate(batch_id, dry_run=True, model=model)
+        store.append(out)
+        return out
+    return predict, store
+
+
+def usage_summary(store):
+    n = max(len(store), 1)
+    return {"avg_tokens": round(sum(o["prompt_tokens"] + o["completion_tokens"] for o in store) / n),
+            "avg_seconds": round(sum(o["duration_s"] for o in store) / n, 1),
+            "avg_tool_calls": round(sum(o["steps"] for o in store) / n, 1)}
+```
+
+**Qué hace:** deja listas las herramientas para correr y registrar evaluaciones.
+
+**Cómo leerlo**
+
+- `os.environ[...] = "2"`: variable de entorno que limita las llamadas en paralelo durante la evaluación (si tu versión de MLflow no la reconoce, no pasa nada).
+- `metric_value`: MLflow nombra las métricas como `root_cause_correct/mean`; esta función las busca por prefijo para no depender de la versión.
+- `evaluate_system`: ejecuta `mlflow.genai.evaluate` (corre `predict_fn` sobre cada caso y aplica los scorers), arma un resumen y **lo guarda en la tabla `ops_eval_results`** (una fila por métrica, con fecha). Esa tabla alimenta el dashboard y sirve de historial: **así ves si una mejora realmente mejoró**.
+- `make_predict(model)`: devuelve una función de predicción y una **lista `store`** donde se guarda cada salida; sirve para calcular después tokens y tiempos promedio. Una función definida **dentro** de otra puede usar sus variables (`store`, `model`): se llama *clausura*.
+- `usage_summary`: promedia tokens, segundos y llamadas a herramientas.
+
+#### Celda 10 — Evaluar la línea base (sin IA)
+
+```python
+resumen_base = evaluate_system("baseline_sin_ia", lambda batch_id: baseline_investigate(batch_id), eval_data)
+print(resumen_base)
+```
+
+**Qué hace:** evalúa la línea base sobre los 28 casos.
+
+**Debe pasar:** `root_cause_correct` y `action_correct` cerca de **0.86** (acierta los 24 casos del catálogo y falla los 4 de `missing_file`, porque no tiene regla para ellos). Es muy rápido: no usa modelos.
+
+#### Celda 11 — Evaluar el agente
+
+```python
+predict_agente, store_agente = make_predict(MODEL)
+resumen_agente = evaluate_system("agente", predict_agente, eval_data, MODEL)
+print(resumen_agente)
+print(usage_summary(store_agente))
+```
+
+**Qué hace:** evalúa el agente con el modelo elegido sobre los 28 casos y muestra el consumo promedio.
+
+**Cuánto tarda:** 28 casos × varias llamadas al modelo: puede llevar varios minutos. **Si tu cuota se agota**, evaluá primero un subconjunto (`eval_data[::4]` toma uno de cada cuatro) y seguí otro día.
+
+#### Celda 12 — La tabla comparativa (para tu README)
+
+```python
+tabla = pd.DataFrame({"baseline sin IA": resumen_base, f"agente ({MODEL})": resumen_agente}).round(2)
+display(tabla)
+```
+
+**Cómo leerla:** una columna por sistema, una fila por métrica. **Esta tabla va tal cual en el README.**
+
+#### Celda 13 — Ver exactamente dónde se equivocó el agente
+
+```python
+esperado = {d["inputs"]["batch_id"]: d["expectations"] for d in eval_data}
+fallos = [(o["batch_id"], esperado[o["batch_id"]]["root_cause"], o["root_cause"],
+           esperado[o["batch_id"]]["action"], o["action"])
+          for o in store_agente
+          if o["root_cause"] != esperado[o["batch_id"]]["root_cause"]
+          or o["action"] != esperado[o["batch_id"]]["action"]]
+display(spark.createDataFrame(
+    fallos, "batch_id string, causa_esperada string, causa_agente string, accion_esperada string, accion_agente string"))
+```
+
+**Qué hace:** lista **solo los casos en los que el agente no coincidió** con la respuesta correcta.
+
+**Cómo usarlo (esto es lo más importante de la fase):** por cada fila, abrí la traza de ese lote y preguntate **cuál de estas cuatro cosas falló**: (1) el modelo, (2) el runbook, (3) la herramienta, (4) **tu respuesta esperada**. Muchas veces el error está en la expectativa.
+
+| Patrón de fallo | Probable causa | Qué cambiar |
+|---|---|---|
+| Confunde dos causas parecidas | Runbooks con síntomas muy similares | Reescribí `symptoms` para diferenciarlos |
+| Propone cargar `late_data` | El prompt no remarca "cuándo no decidir" | Agregá esa regla al `SYSTEM` y medí de nuevo |
+| Evidencia vacía o genérica | La regla 4 no es clara | Exigí citar el nombre del control **y** su valor |
+| No consulta runbooks | El prompt lo pide pero el modelo lo omite | Subí la regla a un lugar más visible o probá otro modelo |
+| Falla solo con `missing_file` | Esperable si el runbook RB-09 es débil | Mejorá sus síntomas con el texto real del error |
+
+**Regla de oro:** cambiá **una** cosa por vez y volvé a medir. Anotá el antes/después: esa tabla es oro para el README.
+
+#### Celda 14 — La compuerta de calidad
+
+```python
+GATE = 0.80
+rc = resumen_agente["root_cause_correct"]
+ac = resumen_agente["action_correct"]
+print(f"Causa correcta: {rc} | Acción correcta: {ac} | Umbral: {GATE}")
+
+assert rc is not None and rc >= GATE, f"GATE FALLÓ: causa correcta = {rc}"
+assert ac is not None and ac >= GATE, f"GATE FALLÓ: acción correcta = {ac}"
+print("GATE OK")
+```
+
+**Qué hace:** si el agente baja del 80 %, **la celda falla** (el `assert` dispara un error). En la Fase 10, esta celda dentro de un Job hará que **la tarea quede en rojo y se bloquee el cambio**.
+
+**Cómo probarlo:** cambiá temporalmente `GATE = 1.01` y ejecutá: debe fallar con "GATE FALLÓ". Volvé a `0.80`.
+
+#### Celda 15 (opcional) — Comparar dos modelos con la misma evaluación
+
+```python
+CANDIDATOS = ["PEGÁ_ACÁ_MODELO_1", "PEGÁ_ACÁ_MODELO_2"]
+muestra = eval_data[::3]          # un caso de cada tres: ahorra cuota
+
+comparacion = {}
+for m in CANDIDATOS:
+    pred, store = make_predict(m)
+    r = evaluate_system(f"agente_{m}", pred, muestra, m)
+    comparacion[m] = {**r, **usage_summary(store)}
+display(pd.DataFrame(comparacion).round(2))
+```
+
+**Qué hace:** repite la evaluación con cada modelo candidato sobre una muestra y arma una tabla de **calidad vs. costo** (tokens y segundos promedio). **Elegí el modelo más barato y rápido que cumpla el umbral.** Esa decisión, con números, es un párrafo excelente para tu README.
+
+#### Celda 16 (opcional) — Un juez de IA para la calidad de la evidencia
+
+```python
+from mlflow.genai.scorers import Guidelines
+
+evidence_quality = Guidelines(
+    name="evidence_quality",
+    guidelines=("La respuesta describe una causa y una acción para un incidente de datos. "
+                "Debe basarse en evidencia concreta (nombres de controles, números de filas, "
+                "mensajes de error) y no afirmar hechos que no se puedan sostener con esa evidencia."),
+)
+
+r = mlflow.genai.evaluate(data=eval_data[::4], predict_fn=predict_agente, scorers=[evidence_quality])
+print(r.metrics)
+```
+
+**Qué hace:** usa **otro modelo como juez** para puntuar algo que una regla no puede (la calidad de la redacción de la evidencia).
+
+**Advertencias:** es **opcional** porque consume cuota extra y los jueces también varían entre ejecuciones. Usalo como señal secundaria; confiá más en los scorers de regla.
+
+### Estructura del notebook `08_eval`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | `%run` (sola en su celda) | `%run ./03_pipeline` |
+| 3 | `%run` (sola en su celda) | `%run ./05_tools` |
+| 4 | `%run` (sola en su celda) | `%run ./06_agent` |
+| 5 | Python | Crear los 4 lotes de robustez (el archivo nunca llega) |
+| 6 | Python | Armar los casos de evaluación |
+| 7 | Python | La línea base sin IA |
+| 8 | Python | Los scorers (cómo se puntúa) |
+| 9 | Python | Función para evaluar y guardar los resultados |
+| 10 | Python | Evaluar la línea base (sin IA) |
+| 11 | Python | Evaluar el agente |
+| 12 | Python | La tabla comparativa (para tu README) |
+| 13 | Python | Ver exactamente dónde se equivocó el agente |
+| 14 | Python | La compuerta de calidad |
+| 15 | Python | Comparar dos modelos con la misma evaluación |
+| 16 | Python | Un juez de IA para la calidad de la evidencia |
+
+Total: **16 celdas**. El código completo está en el Anexo.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| La evaluación tarda mucho | 28 casos × varias llamadas | Es normal; usá `eval_data[::4]` para pruebas |
+| Error 429 durante la evaluación | Demasiadas llamadas | Mantené `MAX_WORKERS = 2`, esperá y reintentá |
+| `KeyError` en un scorer | La salida no trae algún campo | `investigate` y la línea base devuelven todos; no los modifiques |
+| Todo da 100 % o 0 % | Error en la expectativa o en el scorer | Revisá 3 casos a mano con la traza |
+| `metric_value` devuelve `None` | MLflow nombra distinto las métricas | Imprimí `results.metrics` y ajustá el nombre en `NOMBRES` |
+| `ops_scenarios` no tiene `missing_file` | Salteaste la celda 5 | Ejecutala antes de la celda 6 |
+| Quedaron propuestas basura | Evaluaste sin `dry_run=True` | La evaluación usa `dry_run=True`; si pasó, borrá esas filas a mano |
+| Cambié el prompt y empeoró | Para eso sirve la evaluación | Revertí y documentalo en el registro de decisiones |
+
+**Qué aprendiste:** evaluación de sistemas con LLM (el área más buscada hoy), *ground truth*, scorers de regla vs. juez de IA, **línea base**, compuertas de calidad, e iterar con evidencia en lugar de intuición.
+
+---
+
+## Fase 9 — Costo, latencia y dashboard
+
+**Objetivo:** responder "¿cuánto cuesta y cuánto tarda investigar un incidente?" con datos, y mostrarlo en un dashboard.
+
+**Por qué:** en producción la pregunta no es "¿funciona?" sino "¿cuánto cuesta, cuánto tarda y vale la pena?". Responder con números te distingue.
+
+### Notebook `09_metrics`
+
+#### Celda 1 — Traer la configuración
+
+```text
+%run ./00_config
+```
+
+#### Celda 2 — Consumo y latencia por día
+
+```sql
+%sql
+SELECT date(started_at)                               AS dia,
+       count(*)                                       AS incidentes,
+       round(avg(duration_s), 1)                      AS segundos_promedio,
+       round(avg(steps), 1)                           AS herramientas_promedio,
+       sum(prompt_tokens + completion_tokens)         AS tokens_totales,
+       round(100 * avg(CASE WHEN outcome = 'PROPOSED' THEN 1 ELSE 0 END), 1) AS pct_con_propuesta
+FROM ops_agent_audit
+GROUP BY 1
+ORDER BY 1
+```
+
+**Qué hace:** resume la tabla de auditoría por día. **Solo tiene datos si ejecutaste `07a_investigate_pending`** (los ensayos con `dry_run` no se registran).
+
+#### Celda 3 — Estado de las propuestas por causa
+
+```sql
+%sql
+SELECT root_cause, status, count(*) AS cantidad
+FROM ops_incident_proposals
+GROUP BY root_cause, status
+ORDER BY root_cause, status
+```
+
+#### Celda 4 — Tiempo hasta la decisión humana
+
+```sql
+%sql
+SELECT root_cause, action, status,
+       round((unix_timestamp(reviewed_at) - unix_timestamp(created_at)) / 60, 1) AS minutos_hasta_revision
+FROM ops_incident_proposals
+WHERE reviewed_at IS NOT NULL
+ORDER BY created_at
+```
+
+**Qué mide:** el tiempo desde que el agente propone hasta que una persona decide. Es tu **MTTR parcial** (tiempo de resolución).
+
+#### Celda 5 — Historial de evaluaciones
+
+```sql
+%sql
+SELECT ts, system, model, metric, round(value, 3) AS value, n
+FROM ops_eval_results
+WHERE metric IN ('root_cause_correct', 'action_correct')
+ORDER BY ts DESC, system
+```
+
+**Qué mide:** cada evaluación que corriste, ordenada por fecha. Si la métrica sube después de un cambio, **se nota acá**.
+
+#### Celda 6 — Del consumo de tokens al dinero
+
+```python
+import pandas as pd
+
+# Completá con los precios OFICIALES por millón de tokens del modelo que usás (cambian con el tiempo).
+# Si usás Free Edition el costo real es 0, pero calculá igual el "costo teórico": es el dato que interesa.
+PRECIO_ENTRADA_USD_POR_M = None
+PRECIO_SALIDA_USD_POR_M = None
+
+df = spark.table("ops_agent_audit").toPandas()
+print("Investigaciones registradas:", len(df))
+print("Promedio de tokens de entrada:", round(df["prompt_tokens"].mean()) if len(df) else 0)
+print("Promedio de tokens de salida :", round(df["completion_tokens"].mean()) if len(df) else 0)
+
+if PRECIO_ENTRADA_USD_POR_M is None or PRECIO_SALIDA_USD_POR_M is None:
+    print("Completá los dos precios para calcular el costo por incidente.")
+elif len(df):
+    costo = (df["prompt_tokens"] * PRECIO_ENTRADA_USD_POR_M +
+             df["completion_tokens"] * PRECIO_SALIDA_USD_POR_M) / 1_000_000
+    print("Costo promedio por incidente (USD):", round(costo.mean(), 5))
+```
+
+**Qué hace:** calcula el costo teórico por incidente a partir de los tokens registrados.
+
+**Cómo leerlo:** `.toPandas()` convierte la tabla de Spark en un DataFrame de pandas (ok porque son pocas filas). `df["prompt_tokens"] * PRECIO` multiplica toda la columna a la vez. `1_000_000` es un millón (los guiones bajos solo ayudan a leer). **No inventes el precio**: buscalo en la página oficial de precios del modelo.
+
+### Estructura del notebook `09_metrics`
+
+| Celda | Tipo | Qué contiene |
+|---|---|---|
+| 1 | `%run` (sola en su celda) | `%run ./00_config` |
+| 2 | SQL (`%sql`) | Consumo y latencia por día |
+| 3 | SQL (`%sql`) | Estado de las propuestas por causa |
+| 4 | SQL (`%sql`) | Tiempo hasta la decisión humana |
+| 5 | SQL (`%sql`) | Historial de evaluaciones |
+| 6 | Python | Del consumo de tokens al dinero |
+
+Total: **6 celdas**. El código completo está en el Anexo.
+
+### Crear el dashboard (paso a paso en la interfaz)
+
+Los nombres de los botones pueden variar levemente; guiate por el sentido.
+
+1. En el menú lateral, entrá a **Dashboards** y pulsá **Create dashboard**.
+2. Pestaña **Data**: agregá un dataset por consulta (**Create from SQL** o **+ Add data**), pegando **solo el SQL**, **sin la línea `%sql`**, y ponele un nombre: `consumo_por_dia`, `propuestas_por_estado`, `tiempo_revision`, `evaluaciones`. Ejecutá cada una para verificar que devuelve datos.
+3. Pestaña **Canvas** (lienzo): pulsá **Add a visualization** y armá estos elementos:
+
+| Elemento | Dataset | Tipo | Configuración |
+|---|---|---|---|
+| Incidentes por causa y estado | `propuestas_por_estado` | Barras apiladas | X = `root_cause`, Y = `cantidad`, color = `status` |
+| Tokens y segundos por día | `consumo_por_dia` | Líneas | X = `dia`, Y = `tokens_totales` y `segundos_promedio` |
+| Calidad en el tiempo | `evaluaciones` | Líneas | X = `ts`, Y = `value`, color = `system` |
+| Últimas decisiones | `tiempo_revision` | Tabla | todas las columnas |
+
+4. Ponele título y una nota que diga "Datos sintéticos de AndesRetail".
+5. Pulsá **Publish** y sacá una captura para el README.
+
+### Resultado esperado
+
+Un dashboard con datos reales de **tu** ejecución y una frase para el README del estilo: *"Cada incidente se investiga en ~X segundos con ~Y tokens; la persona de guardia solo revisa y aprueba."*
+
+**Qué aprendiste:** observabilidad de sistemas con LLM, FinOps básico (costo por unidad de trabajo) y a traducir métricas técnicas a lenguaje de negocio.
+
+**Tip Genie Code:** en el dashboard podés pedirle al asistente *"agregá un gráfico de barras con los incidentes por causa"* y comparar lo que genera con lo que armaste a mano.
+
+---
+
+## Fase 10 — Orquestación (Jobs), compuerta de calidad y GitHub
+
+**Objetivo:** que todo corra solo y en orden, que un cambio que empeore al agente **no pase**, y que tu código quede en GitHub.
+
+### 10.1 Crear el Job (paso a paso)
+
+1. Menú lateral → **Jobs & Pipelines** → **Create** → **Job**.
+2. Nombre: `andes_incident_agent`.
+3. **Tarea 1:** nombre `run_pipeline_batches`, tipo **Notebook**, ruta `03b_run_all`, cómputo **Serverless**.
+4. **Agregar tarea:** nombre `investigate_failures`, notebook `07a_investigate_pending`, **Depends on** `run_pipeline_batches`.
+5. **Agregar tarea:** nombre `eval_gate`, notebook `08_eval`, **Depends on** `investigate_failures`.
+6. En **Job notifications**, agregá tu email para el evento **Failure**.
+7. Guardá y pulsá **Run now**. Mirá la vista de ejecución: cada tarea se pone verde cuando termina.
+
+| Tarea | Notebook | Qué hace |
+|---|---|---|
+| `run_pipeline_batches` | `03b_run_all` | Procesa los lotes (en un caso real recibiría solo los nuevos) |
+| `investigate_failures` | `07a_investigate_pending` | El agente investiga lo fallado y deja propuestas |
+| `eval_gate` | `08_eval` | Evalúa; si baja del umbral, **la tarea falla** |
+
+**Por qué hay un segundo proceso aparte (sin job automático) para aprobar y aplicar:** investigar es automático; **aplicar tiene una persona en el medio**. Separarlos evita que, por error de configuración, se ejecute algo sin aprobación. `07b_review_and_apply` se corre a mano.
+
+**Límites de Free Edition a tener en cuenta:** máximo 5 tareas de job a la vez por cuenta; tu diseño es secuencial y entra sin problema.
+
+### 10.2 Probar que la compuerta realmente bloquea
+
+1. Abrí `08_eval` y cambiá `GATE = 0.80` por `GATE = 1.01` (imposible de cumplir).
+2. Ejecutá el Job: la tarea `eval_gate` debe quedar **roja** y llegarte el aviso.
+3. **Volvé `GATE` a `0.80`.** Documentá esta prueba: demuestra que la compuerta funciona.
+
+### 10.3 Conectar con GitHub (Git folder)
+
+Hacelo para que tu trabajo **no dependa de que el workspace siga existiendo**.
+
+1. En GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens**: generá uno con permiso **Contents: Read and write** solo sobre el repo `andes-incident-agent`. **Copialo una sola vez** y no lo pegues en ningún notebook.
+2. En Databricks: tu foto de perfil → **Settings → Linked accounts** (o **Git integration**) → agregá GitHub con ese token.
+3. **Workspace → Create → Git folder**: pegá la URL del repositorio.
+4. Mové o copiá tus notebooks a esa carpeta. Desde el menú de la carpeta Git hacé **Commit & Push** con mensajes claros (`feat: agrega herramienta run_readonly_sql`).
+
+### 10.4 Opcional: CI/CD con GitHub Actions
+
+En el trial de Azure Databricks podés agregar un flujo que, al hacer *push*, despliegue el Job con **Databricks Asset Bundles** y ejecute la evaluación. Es un buen extra, pero **no es necesario**: en Free Edition, la compuerta dentro del Job cumple la misma función conceptual.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `%run` falla dentro del Job | La ruta o el nombre del notebook cambió | Los notebooks deben seguir en la misma carpeta |
+| La tarea 1 tarda mucho | Procesa los 34 lotes | Es una demo; en producción procesaría solo los nuevos |
+| No llega el email de fallo | Notificación mal configurada | Revisá el evento **Failure** y tu dirección |
+| El push a GitHub pide credenciales | Falta el token vinculado | Repetí el paso 10.3.2 |
+| Subiste una clave por error | Token pegado en un notebook | **Revocalo ya** en GitHub y generá otro |
+
+**Qué aprendiste:** orquestación, dependencias entre tareas, notificaciones, y que **la calidad se automatiza** (compuertas), no se revisa a ojo.
+
+---
+
+# PARTE D — CIERRE
+
+## D1. Cronograma sugerido
+
+| Día | Fases | Entregable del día |
+|---|---|---|
+| 1 | 0 y 1 | Workspace, modelos probados, tablas creadas |
+| 2 | 2 y 3 | 30 lotes generados y pipeline que falla como debe |
+| 3 | 4 y 5 | Runbooks y herramientas probadas a mano |
+| 4 | 6 | Agente funcionando con trazas |
+| 5 | 7 y 8 | Cola de aprobación y evaluación con tabla baseline vs. agente |
+| 6 | 9 y 10 | Dashboard, Job, GitHub, README y video |
+
+## D2. Errores generales y cómo diagnosticarlos
+
+| Síntoma | Probable causa | Cómo diagnosticar | Solución |
+|---|---|---|---|
+| Al volver al notebook "no anda nada" | Se reinició la sesión: se perdieron variables | Las tablas persisten, las variables no | Ejecutá primero `%run ./00_config` |
+| Timeout al llamar una API externa | Free Edition restringe el internet saliente | Probá solo con modelos `databricks-...` | Usá modelos alojados en Databricks o pasá al trial |
+| Cuota agotada | Límites de uso justo | El mensaje lo dice | Reducí casos, usá un modelo más chico, esperá el reinicio |
+| El agente ignora una regla del prompt | Prompt largo o ambiguo | Miralo en la traza | Reglas cortas, numeradas; mejor aún: **imponelas en código** |
+| El agente "acierta" por casualidad | Pocos casos o expectativas débiles | Revisá 5 fallos a mano | Más variantes; casos sanos para medir falsos positivos |
+| Un lote se procesa dos veces y duplica | Falta `clear_batch` en alguna tarea | Contá filas por `batch_id` | Que cada escritura limpie su lote antes |
+| Propuestas basura en la tabla real | Evaluaste sin `dry_run=True` | Mirá `ops_incident_proposals` | Borralas a mano y usá siempre `dry_run=True` en pruebas |
+| `NameError` de una función | No ejecutaste el `%run` que la define | El error nombra la función | Ejecutá el `%run` correspondiente |
+
+## D3. Qué tenés que saber explicar (preparación de entrevista)
+
+Respondé **con tus palabras**, sin leer. Al lado, las ideas que no pueden faltar.
+
+| # | Pregunta | Ideas clave de una buena respuesta |
+|---|---|---|
+| 1 | ¿Qué problema resuelve y para quién? | Reduce el tiempo de investigación inicial de incidentes de datos; la persona de guardia solo revisa y decide |
+| 2 | ¿Por qué el agente propone y no ejecuta? ¿Qué nivel de autonomía elegiste? | Escalera L0–L3; elegí L1 con L2 acotado; un modelo puede equivocarse con seguridad; la aprobación es el freno y deja auditoría |
+| 3 | ¿Qué es tool calling y en qué difiere de que el modelo escriba código? | El modelo **pide** una función, no la ejecuta; yo ejecuto y devuelvo el resultado; solo puede lograr lo que mis funciones permiten |
+| 4 | ¿Cómo evitás que haga algo peligroso? | Barreras en código: `enum` y listas cerradas, SQL solo lectura con lista blanca de tablas, tope de pasos, `dry_run`, lista blanca de acciones, aprobación humana |
+| 5 | ¿Cómo sabés que funciona? | 28 casos con respuesta conocida, scorers de regla, tabla antes/después y comparación con baseline sin IA |
+| 6 | ¿Para qué un LLM si una regla acierta casi todo? | Honestidad: para fallas catalogadas la regla alcanza; el LLM aporta en causas no previstas, texto libre de errores y explicación; y lo medí con los lotes `missing_file` |
+| 7 | ¿Qué pasa si alucina? | Enum rechaza causas inventadas, evidencia obligatoria, humano revisa, el scorer de evidencia lo detecta, salida segura `unknown` + escalar |
+| 8 | ¿Por qué idempotencia? Dame un ejemplo | Sin ella, reintentar un lote duplica filas; `clear_batch` borra lo del lote antes de escribir |
+| 9 | ¿Por qué embeddings sin base vectorial? ¿Cuándo sí? | Son 9 documentos; con cientos o actualización constante usaría Vector Search |
+| 10 | ¿Qué cambiarías para producción real? | Usuario de solo lectura real, aprobaciones por Slack/Jira, CI/CD, monitoreo con scorers sobre trazas reales, casos sanos para falsos positivos, límites de costo |
+| 11 | ¿Por qué no usaste Genie? | Genie es excelente para consultas de negocio sobre tablas; yo necesitaba herramientas con límites, cola de aprobación, auditoría y evaluación de diagnósticos |
+| 12 | ¿Cuál fue el error más difícil y cómo lo resolviste? | Tené una historia **verdadera**: va a haber una |
+
+## D4. Mejoras opcionales (solo cuando lo básico esté terminado)
+
+- **Casos sanos en la evaluación** para medir falsos positivos (que el agente no "encuentre" una falla donde no hay).
+- **Databricks App con Streamlit** para aprobar con botones (en Free Edition se apaga cada 24 horas; sirve para grabar el video).
+- **Monitoreo en producción:** scorers de MLflow corriendo sobre una muestra de trazas reales.
+- **Vector Search** si los runbooks crecen a cientos.
+- **Notificaciones a Slack/Teams** (en el trial; necesita salida a internet).
+- **Genie Agent** sobre las tablas `ops_*` para preguntas de gerencia (ver B3).
+
+## D5. Entregables y repositorio
+
+### Estructura sugerida
+
+```text
+andes-incident-agent/
+├── README.md
+├── docs/
+│   ├── arquitectura.png          (el diagrama de la sección A5, redibujado)
+│   ├── decisiones.md             (registro de decisiones: qué elegiste y por qué)
+│   └── resultados.md             (tabla baseline vs. agente y antes/después)
+└── notebooks/
+    └── 00_config.py ... 09_metrics.py
+```
+
+### README mínimo
+
+1. Problema y objetivo en 3 líneas.
+2. Diagrama de arquitectura.
+3. Cómo ejecutarlo (los pasos resumidos).
+4. **Resultados:** tabla baseline vs. agente, y segundos/tokens por incidente.
+5. **Problemas que encontré y cómo los resolví** (mínimo 3, reales).
+6. Limitaciones conocidas y próximos pasos.
+7. Aviso de que los datos son sintéticos.
+
+### Registro de decisiones (ejemplo de entrada)
+
+> **Decisión:** bucle de agente propio en vez de LangGraph. **Motivo:** quería entender y poder explicar cada paso. **Alternativa descartada:** LangGraph (más rápido de escribir, menos transparente). **Consecuencia:** más código, cero dependencias extra.
+
+### Post de LinkedIn (estructura)
+
+1. **Gancho** con un número real: "Un incidente de datos que me llevaba una hora, ahora el agente lo investiga en X segundos y yo solo apruebo."
+2. **El problema** en dos líneas.
+3. **Qué hice** (3 viñetas con herramientas).
+4. **Lo que salió mal** (una anécdota real: lo vuelve humano).
+5. **Resultado medido**, incluyendo la comparación honesta con la línea base.
+6. **Enlace al repo** y una pregunta para abrir conversación.
+
+### Checklist final
+
+- [ ] El pipeline corre de punta a punta y es idempotente.
+- [ ] Las 6 fallas y la de robustez se reproducen y quedan registradas.
+- [ ] El agente investiga y propone con evidencia.
+- [ ] Nada se ejecuta sin aprobación; la lista blanca está en código.
+- [ ] La evaluación corre; tenés la tabla baseline vs. agente y un antes/después.
+- [ ] Hay trazas visibles en MLflow.
+- [ ] Dashboard con costo, latencia y estado.
+- [ ] README con resultados reales y 3 problemas resueltos.
+- [ ] Video corto (1–2 minutos): falla → investigación → aprobación → resultado.
+- [ ] Podés responder las 12 preguntas de D3 sin leer.
+
+## D6. Costos y limpieza
+
+- **Free Edition:** sin costo, con cuotas. No es para uso comercial y puede eliminarse si queda mucho tiempo inactiva.
+- **Trial de 14 días en Azure Databricks:** activalo **solo** cuando todo esté probado y tengas el guion de la demo. Los créditos cubren Databricks, **no necesariamente** la infraestructura de Azure.
+- **Control de gasto:** creá un presupuesto con alertas en *Cost Management* de Azure antes de empezar y, al terminar de grabar, **borrá el grupo de recursos** completo.
+- **Qué conservar como evidencia:** el repositorio, las capturas de la evaluación y el video. La infraestructura no hace falta dejarla encendida.
+
+---
+
+# PARTE E — ANEXO: NOTEBOOKS COMPLETOS
+
+Esta es la versión **completa de cada notebook**, en el orden en que los construiste. Sirve para **comparar con el tuyo** una vez que entendiste cada celda. Si querés, podés guardar cada bloque como un archivo `.py` e importarlo en **Workspace → Import**: las líneas `# COMMAND ----------` separan las celdas y las `# MAGIC` son los comandos `%run` y `%sql`.
+
+**Usalo así:** primero armá el notebook celda por celda siguiendo la guía; después compará. No copies el notebook completo sin haber leído la explicación de sus celdas.
+
+### Notebook `00a_modelos`
+
+```python
+# Databricks notebook source
+from databricks.sdk import WorkspaceClient
+
+w = WorkspaceClient()
+endpoints = [e for e in w.serving_endpoints.list() if e.name.startswith("databricks-")]
+for e in sorted(endpoints, key=lambda e: e.name):
+    print(f"{e.name:55s} tarea: {getattr(e, 'task', None)}")
+
+# COMMAND ----------
+
+client = w.serving_endpoints.get_open_ai_client()
+MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_CHAT"
+
+r = client.chat.completions.create(
+    model=MODEL,
+    messages=[{"role": "user", "content": "Respondé solo con la palabra: hola"}],
+    max_tokens=300,
+)
+print(r.choices[0].message.content)
+print("Tokens usados:", r.usage)
+
+# COMMAND ----------
+
+tools_test = [{
+    "type": "function",
+    "function": {
+        "name": "obtener_hora",
+        "description": "Devuelve la hora actual.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    },
+}]
+
+r = client.chat.completions.create(
+    model=MODEL,
+    messages=[{"role": "user", "content": "¿Qué hora es? Usá la herramienta."}],
+    tools=tools_test,
+)
+print(r.choices[0].message.tool_calls)
+
+# COMMAND ----------
+
+EMB_MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_EMBEDDINGS"
+
+e = client.embeddings.create(model=EMB_MODEL, input=["hola mundo", "chau mundo"])
+print(len(e.data), "vectores de", len(e.data[0].embedding), "números cada uno")
+```
+
+### Notebook `00_config`
+
+```python
+# Databricks notebook source
+from databricks.sdk import WorkspaceClient
+
+# 1) Dónde van a vivir tus datos
+CATALOG = "workspace"
+SCHEMA = "andes_incidentes"
+
+spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
+spark.sql(f"USE CATALOG {CATALOG}")
+spark.sql(f"USE SCHEMA {SCHEMA}")
+spark.sql(f"CREATE VOLUME IF NOT EXISTS {CATALOG}.{SCHEMA}.landing")
+LANDING = f"/Volumes/{CATALOG}/{SCHEMA}/landing"
+
+# 2) Qué modelos de IA vas a usar (los elegiste en la Fase 0)
+MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_CHAT"
+EMB_MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_EMBEDDINGS"
+
+# 3) Cliente para hablar con esos modelos
+w = WorkspaceClient()
+client = w.serving_endpoints.get_open_ai_client()
+
+print("Catálogo:", CATALOG, "| Esquema:", SCHEMA)
+print("Carpeta de archivos:", LANDING)
+print("Modelo de chat:", MODEL, "| Embeddings:", EMB_MODEL)
+```
+
+### Notebook `01_setup_tables`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+DDL = [
+    """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
+        batch_id STRING, task STRING, status STRING,
+        started_at TIMESTAMP, ended_at TIMESTAMP,
+        rows_in BIGINT, rows_out BIGINT,
+        error_type STRING, error_message STRING)""",
+    """CREATE TABLE IF NOT EXISTS ops_dq_results (
+        batch_id STRING, check_name STRING, status STRING,
+        metric DOUBLE, threshold DOUBLE, detail STRING, checked_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS ops_incident_proposals (
+        proposal_id STRING, batch_id STRING, root_cause STRING, confidence DOUBLE,
+        evidence STRING, action STRING, risk STRING, status STRING,
+        created_at TIMESTAMP, reviewed_by STRING, reviewed_at TIMESTAMP, review_comment STRING)""",
+    """CREATE TABLE IF NOT EXISTS ops_agent_audit (
+        audit_id STRING, batch_id STRING, started_at TIMESTAMP, duration_s DOUBLE,
+        steps INT, tools_called STRING, prompt_tokens BIGINT, completion_tokens BIGINT,
+        outcome STRING)""",
+    """CREATE TABLE IF NOT EXISTS ops_runbooks (
+        runbook_id STRING, title STRING, symptoms STRING, steps STRING, safe_action STRING)""",
+]
+for stmt in DDL:
+    spark.sql(stmt)
+
+display(spark.sql("SHOW TABLES"))
+```
+
+### Notebook `02_generator`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+import csv
+import datetime as dt
+import os
+import random
+
+STORES = [f"S{n:02d}" for n in range(1, 9)]
+FAULTS = ["schema_drift", "duplicates", "null_keys", "late_data", "volume_drop", "bad_type"]
+
+# Respuesta correcta conocida para cada falla: (causa raíz, acción)
+EXPECTED = {
+    "schema_drift": ("schema_drift", "REQUEST_SOURCE_RESEND"),
+    "duplicates": ("duplicates", "DEDUPLICATE_BATCH"),
+    "null_keys": ("null_keys", "QUARANTINE_BAD_ROWS"),
+    "late_data": ("late_data", "ESCALATE_TO_HUMAN"),
+    "volume_drop": ("volume_drop", "REQUEST_SOURCE_RESEND"),
+    "bad_type": ("bad_type", "QUARANTINE_BAD_ROWS"),
+}
+
+# COMMAND ----------
+
+def make_batch(batch_id, day, fault=None, n_rows=1000, seed=0):
+    """Genera un CSV de ventas del día `day`. Si `fault` no es None, lo rompe a propósito."""
+    rnd = random.Random(seed)
+    rows = [
+        {
+            "order_id": f"{day:%Y%m%d}-{i:05d}",
+            "store_id": rnd.choice(STORES),
+            "order_date": day.isoformat(),
+            "customer_id": f"C{rnd.randint(1, 5000):05d}",
+            "amount": round(rnd.uniform(5, 300), 2),
+        }
+        for i in range(n_rows)
+    ]
+    cols = ["order_id", "store_id", "order_date", "customer_id", "amount"]
+
+    if fault == "duplicates":
+        rows += rnd.sample(rows, int(0.08 * n_rows))
+    elif fault == "null_keys":
+        for r in rnd.sample(rows, int(0.03 * n_rows)):
+            r["order_id"] = ""
+    elif fault == "late_data":
+        for r in rows:
+            r["order_date"] = (day - dt.timedelta(days=5)).isoformat()
+    elif fault == "volume_drop":
+        rows = rows[:40]
+    elif fault == "bad_type":
+        for r in rnd.sample(rows, int(0.10 * n_rows)):
+            r["amount"] = "N/A"
+    elif fault == "schema_drift":
+        for r in rows:
+            r["total_amount"] = r.pop("amount")
+        cols = ["order_id", "store_id", "order_date", "customer_id", "total_amount"]
+
+    folder = f"{LANDING}/{batch_id}"
+    os.makedirs(folder, exist_ok=True)
+    with open(f"{folder}/orders.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=cols)
+        writer.writeheader()
+        writer.writerows(rows)
+    return folder
+
+# COMMAND ----------
+
+scenarios = []   # lista de (batch_id, fault)
+day0 = dt.date(2026, 11, 1)
+
+# 6 lotes sanos
+for k in range(6):
+    day = day0 + dt.timedelta(days=k)
+    bid = f"B-{day:%Y%m%d}-ok"
+    make_batch(bid, day, fault=None, seed=k)
+    scenarios.append((bid, None))
+
+# 24 lotes con falla: 4 variantes de cada tipo
+for v in range(4):
+    for k, fault in enumerate(FAULTS):
+        day = day0 + dt.timedelta(days=10 + v * 6 + k)
+        bid = f"B-{day:%Y%m%d}-{fault[:3]}"
+        make_batch(bid, day, fault=fault, seed=100 + v * 10 + k)
+        scenarios.append((bid, fault))
+
+print(len(scenarios), "lotes generados")
+
+# COMMAND ----------
+
+rows = []
+for bid, fault in scenarios:
+    cause, action = EXPECTED.get(fault, (None, None))
+    rows.append((bid, fault, cause, action))
+
+schema = "batch_id string, fault string, expected_root_cause string, expected_action string"
+spark.createDataFrame(rows, schema).write.mode("overwrite").saveAsTable("ops_scenarios")
+display(spark.table("ops_scenarios").orderBy("batch_id"))
+
+# COMMAND ----------
+
+lote = [b for b, f in scenarios if f == "null_keys"][0]
+with open(f"{LANDING}/{lote}/orders.csv") as f:
+    for i, line in enumerate(f):
+        print(line.strip())
+        if i >= 5:
+            break
+print("Archivo:", f"{LANDING}/{lote}/orders.csv")
+```
+
+### Notebook `03_pipeline`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+import datetime as dt
+from pyspark.sql import functions as F
+
+EXPECTED_COLS = {"order_id", "store_id", "order_date", "customer_id", "amount"}
+MIN_ROWS = 500
+THRESHOLDS = {"null_key_rate": 0.001, "bad_type_rate": 0.01, "dup_rate": 0.01, "max_lag_days": 2}
+
+
+class SchemaError(Exception):
+    pass
+
+
+def now():
+    return dt.datetime.utcnow()
+
+
+def log_run(batch_id, task, status, started, rows_in=None, rows_out=None, err=None):
+    row = [(batch_id, task, status, started, now(), rows_in, rows_out,
+            type(err).__name__ if err else None,
+            str(err)[:2000] if err else None)]
+    schema = ("batch_id string, task string, status string, started_at timestamp, "
+              "ended_at timestamp, rows_in long, rows_out long, error_type string, error_message string")
+    spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_pipeline_runs")
+
+
+def log_dq(batch_id, check, ok, metric, threshold, detail=""):
+    row = [(batch_id, check, "PASS" if ok else "FAIL", float(metric), float(threshold), detail, now())]
+    schema = ("batch_id string, check_name string, status string, metric double, "
+              "threshold double, detail string, checked_at timestamp")
+    spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_dq_results")
+
+
+def clear_batch(table, batch_id):
+    """Borra lo que este lote haya escrito antes (esto hace al pipeline idempotente)."""
+    if spark.catalog.tableExists(table):
+        spark.sql(f"DELETE FROM {table} WHERE batch_id = '{batch_id}'")
+
+# COMMAND ----------
+
+def ingest_bronze(batch_id):
+    started = now()
+    try:
+        clear_batch("bronze_orders", batch_id)
+        df = spark.read.option("header", True).csv(f"{LANDING}/{batch_id}/orders.csv")
+        missing = EXPECTED_COLS - set(df.columns)
+        if missing:
+            raise SchemaError(
+                f"Columnas faltantes: {sorted(missing)}. Columnas recibidas: {df.columns}")
+        df = (df.withColumn("batch_id", F.lit(batch_id))
+                .withColumn("ingested_at", F.current_timestamp()))
+        n = df.count()
+        df.write.mode("append").saveAsTable("bronze_orders")
+        log_run(batch_id, "ingest_bronze", "SUCCESS", started, n, n)
+        return True
+    except Exception as e:
+        log_run(batch_id, "ingest_bronze", "FAILED", started, err=e)
+        return False
+
+# COMMAND ----------
+
+def build_silver(batch_id, force=False):
+    started = now()
+    try:
+        clear_batch("silver_orders", batch_id)
+        clear_batch("silver_quarantine", batch_id)
+        raw = spark.table("bronze_orders").where(F.col("batch_id") == batch_id)
+        typed = (raw.withColumn("amount_num", F.expr("try_cast(amount as double)"))
+                    .withColumn("order_date_d", F.expr("try_cast(order_date as date)")))
+        n_in = typed.count()
+
+        null_key = F.col("order_id").isNull() | (F.trim(F.col("order_id")) == "")
+        bad_type = (~null_key) & F.col("amount_num").isNull()
+        valid = typed.where(~null_key & ~bad_type)
+
+        n_null_key = typed.where(null_key).count()
+        n_bad_type = typed.where(bad_type).count()
+        n_valid = valid.count()
+        n_distinct = valid.select("order_id").distinct().count()
+        dup_rate = 0.0 if n_valid == 0 else 1 - n_distinct / n_valid
+
+        batch_day = dt.datetime.strptime(batch_id.split("-")[1], "%Y%m%d").date()
+        max_day = valid.agg(F.max("order_date_d")).first()[0]
+        lag_days = (batch_day - max_day).days if max_day else 999
+
+        denom = max(n_in, 1)
+        checks = [
+            ("min_rows", n_in >= MIN_ROWS, n_in, MIN_ROWS, f"filas recibidas={n_in}"),
+            ("null_key_rate", n_null_key / denom <= THRESHOLDS["null_key_rate"],
+             n_null_key / denom, THRESHOLDS["null_key_rate"], f"filas con order_id nulo={n_null_key}"),
+            ("bad_type_rate", n_bad_type / denom <= THRESHOLDS["bad_type_rate"],
+             n_bad_type / denom, THRESHOLDS["bad_type_rate"], f"filas con amount no numérico={n_bad_type}"),
+            ("dup_rate", dup_rate <= THRESHOLDS["dup_rate"],
+             dup_rate, THRESHOLDS["dup_rate"], f"order_id distintos={n_distinct} de {n_valid}"),
+            ("max_lag_days", lag_days <= THRESHOLDS["max_lag_days"],
+             lag_days, THRESHOLDS["max_lag_days"], f"fecha más reciente={max_day}, fecha del lote={batch_day}"),
+        ]
+        failed = False
+        for name, ok, metric, thr, detail in checks:
+            if not force:
+                log_dq(batch_id, name, ok, metric, thr, detail)
+            failed = failed or (not ok)
+
+        # Las filas malas SIEMPRE van a cuarentena, falle o no el lote
+        quarantine = (typed.where(null_key).withColumn("reason", F.lit("null_order_id"))
+                      .unionByName(typed.where(bad_type).withColumn("reason", F.lit("bad_amount_type"))))
+        quarantine.write.mode("append").saveAsTable("silver_quarantine")
+
+        if failed and not force:
+            log_run(batch_id, "build_silver", "DQ_FAILED", started, n_in, 0)
+            return False
+
+        good = (valid.dropDuplicates(["order_id"])
+                .select("order_id", "store_id", "order_date_d", "customer_id", "amount_num", "batch_id"))
+        n_out = good.count()
+        good.write.mode("append").saveAsTable("silver_orders")
+        log_run(batch_id, "build_silver", "SUCCESS", started, n_in, n_out)
+        return True
+    except Exception as e:
+        log_run(batch_id, "build_silver", "FAILED", started, err=e)
+        return False
+
+# COMMAND ----------
+
+def build_gold(batch_id):
+    started = now()
+    try:
+        clear_batch("gold_daily_sales", batch_id)
+        s = spark.table("silver_orders").where(F.col("batch_id") == batch_id)
+        g = (s.groupBy("batch_id", "order_date_d", "store_id")
+               .agg(F.count("*").alias("orders"), F.round(F.sum("amount_num"), 2).alias("revenue")))
+        n = g.count()
+        g.write.mode("append").saveAsTable("gold_daily_sales")
+        log_run(batch_id, "build_gold", "SUCCESS", started, s.count(), n)
+        return True
+    except Exception as e:
+        log_run(batch_id, "build_gold", "FAILED", started, err=e)
+        return False
+
+
+TASKS = [("ingest_bronze", ingest_bronze), ("build_silver", build_silver), ("build_gold", build_gold)]
+
+
+def run_pipeline(batch_id):
+    """Corre las 3 tareas en orden. Si una falla, las siguientes se marcan SKIPPED."""
+    clear_batch("ops_pipeline_runs", batch_id)
+    clear_batch("ops_dq_results", batch_id)
+    for i, (name, fn) in enumerate(TASKS):
+        if not fn(batch_id):
+            for skipped, _ in TASKS[i + 1:]:
+                log_run(batch_id, skipped, "SKIPPED", now())
+            return "FAILED"
+    return "SUCCESS"
+```
+
+### Notebook `03b_run_all`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+# MAGIC %run ./03_pipeline
+
+# COMMAND ----------
+
+scenarios = [(r.batch_id, r.fault) for r in spark.table("ops_scenarios").collect()]
+
+resultados = {}
+for batch_id, fault in scenarios:
+    resultados[batch_id] = run_pipeline(batch_id)
+
+ok = sum(1 for v in resultados.values() if v == "SUCCESS")
+print(f"SUCCESS: {ok}  |  FAILED: {len(resultados) - ok}")
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT batch_id, task, status, rows_in, rows_out, error_type, error_message
+# MAGIC FROM ops_pipeline_runs
+# MAGIC WHERE status <> 'SUCCESS'
+# MAGIC ORDER BY batch_id, started_at
+# MAGIC LIMIT 30
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT batch_id, check_name, status, metric, threshold, detail
+# MAGIC FROM ops_dq_results
+# MAGIC WHERE status = 'FAIL'
+# MAGIC ORDER BY batch_id
+```
+
+### Notebook `04_runbooks`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+RUNBOOKS = [
+    ("RB-01", "Cambio de esquema en el archivo de origen",
+     "Falla ingest_bronze con SchemaError. Faltan columnas esperadas y llegan columnas con otro nombre.",
+     "1) Comparar columnas recibidas contra las esperadas. 2) Confirmar con el dueño de la fuente si el cambio es intencional. 3) No cargar datos parciales.",
+     "REQUEST_SOURCE_RESEND"),
+    ("RB-02", "Filas duplicadas en el lote",
+     "Control dup_rate en FAIL. Hay order_id repetidos dentro del mismo lote.",
+     "1) Confirmar que los duplicados son idénticos. 2) Reprocesar el lote deduplicando por order_id. 3) Avisar a la fuente.",
+     "DEDUPLICATE_BATCH"),
+    ("RB-03", "Claves nulas en el lote",
+     "Control null_key_rate en FAIL. Hay filas sin order_id.",
+     "1) Apartar las filas sin clave a cuarentena. 2) Cargar el resto. 3) Pedir a la fuente el detalle de esas filas.",
+     "QUARANTINE_BAD_ROWS"),
+    ("RB-04", "Datos con fecha atrasada",
+     "Control max_lag_days en FAIL. Las fechas del archivo son muy anteriores a la fecha del lote.",
+     "1) No cargar automáticamente: puede pisar reportes ya enviados. 2) Consultar al responsable de negocio si se aceptan fechas retroactivas.",
+     "ESCALATE_TO_HUMAN"),
+    ("RB-05", "Caída de volumen",
+     "Control min_rows en FAIL. El lote trae muchas menos filas que lo habitual.",
+     "1) Verificar con la fuente si el envío quedó incompleto. 2) No cargar un lote parcial. 3) Solicitar reenvío completo.",
+     "REQUEST_SOURCE_RESEND"),
+    ("RB-06", "Tipos de dato inválidos",
+     "Control bad_type_rate en FAIL. El campo amount contiene texto no numérico como N/A.",
+     "1) Apartar las filas con monto inválido a cuarentena. 2) Cargar el resto. 3) Informar a la fuente.",
+     "QUARANTINE_BAD_ROWS"),
+    ("RB-07", "Causa no determinada",
+     "Los registros y controles no explican la falla o hay evidencia contradictoria.",
+     "1) No proponer correcciones automáticas. 2) Escalar a una persona con la evidencia recolectada.",
+     "ESCALATE_TO_HUMAN"),
+    ("RB-08", "Regla general de seguridad",
+     "Cualquier incidente. Antes de proponer una acción.",
+     "1) Nunca borrar datos de Bronze. 2) Toda acción sobre Silver o Gold requiere aprobación humana. 3) Ante la duda, escalar.",
+     "ESCALATE_TO_HUMAN"),
+    ("RB-09", "El archivo del lote no llegó",
+     "ingest_bronze falla con un error de ruta inexistente (Path does not exist, file not found). No hay filas ni controles de calidad registrados para el lote.",
+     "1) Verificar si la fuente envió el archivo. 2) No cargar nada. 3) Solicitar el envío del archivo del lote.",
+     "REQUEST_SOURCE_RESEND"),
+]
+
+schema = "runbook_id string, title string, symptoms string, steps string, safe_action string"
+spark.createDataFrame(RUNBOOKS, schema).write.mode("overwrite").saveAsTable("ops_runbooks")
+display(spark.table("ops_runbooks"))
+```
+
+### Notebook `05_tools`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+import datetime as dt
+import json
+import re
+import uuid
+
+import numpy as np
+
+ROOT_CAUSES = ["schema_drift", "duplicates", "null_keys", "late_data",
+               "volume_drop", "bad_type", "missing_file", "unknown"]
+ACTIONS = ["REQUEST_SOURCE_RESEND", "DEDUPLICATE_BATCH", "QUARANTINE_BAD_ROWS", "ESCALATE_TO_HUMAN"]
+ALLOWED_TABLES = {"bronze_orders", "silver_orders", "silver_quarantine", "gold_daily_sales",
+                  "ops_pipeline_runs", "ops_dq_results"}
+FORBIDDEN = re.compile(
+    r"\b(insert|update|delete|drop|alter|create|merge|truncate|grant|revoke|copy|call|replace)\b", re.I)
+
+# COMMAND ----------
+
+def rows_to_list(df, limit=50):
+    """Convierte un DataFrame de Spark en una lista de diccionarios (máximo `limit` filas)."""
+    return [r.asDict() for r in df.limit(limit).collect()]
+
+
+def tool_get_run_history(batch_id: str):
+    df = spark.sql(
+        "SELECT task, status, started_at, ended_at, rows_in, rows_out, error_type, error_message "
+        "FROM ops_pipeline_runs WHERE batch_id = :b ORDER BY started_at", {"b": batch_id})
+    return {"batch_id": batch_id, "runs": rows_to_list(df)}
+
+
+def tool_get_dq_results(batch_id: str):
+    df = spark.sql(
+        "SELECT check_name, status, metric, threshold, detail "
+        "FROM ops_dq_results WHERE batch_id = :b ORDER BY check_name", {"b": batch_id})
+    return {"batch_id": batch_id, "checks": rows_to_list(df)}
+
+# COMMAND ----------
+
+def tool_run_readonly_sql(query: str):
+    q = query.strip().rstrip(";")
+    if ";" in q:
+        return {"error": "Solo se permite una sentencia."}
+    if not re.match(r"(?is)^\s*select\b", q):
+        return {"error": "Solo se permiten consultas SELECT."}
+    if FORBIDDEN.search(q):
+        return {"error": "La consulta contiene una palabra no permitida."}
+    used = {t.split(".")[-1].lower() for t in re.findall(r"(?i)\b(?:from|join)\s+([a-z0-9_\.]+)", q)}
+    if not used <= ALLOWED_TABLES:
+        return {"error": f"Tablas no permitidas: {sorted(used - ALLOWED_TABLES)}. Permitidas: {sorted(ALLOWED_TABLES)}"}
+    try:
+        return {"rows": rows_to_list(spark.sql(f"SELECT * FROM ({q}) LIMIT 50"))}
+    except Exception as e:
+        return {"error": str(e)[:500]}
+
+# COMMAND ----------
+
+def embed(texts):
+    r = client.embeddings.create(model=EMB_MODEL, input=texts)
+    return np.array([d.embedding for d in r.data])
+
+
+_RB_CACHE = {}
+
+
+def _runbook_index():
+    """Arma el índice de búsqueda la primera vez que se necesita y lo guarda en memoria."""
+    if "df" not in _RB_CACHE:
+        df = spark.table("ops_runbooks").toPandas()
+        _RB_CACHE["df"] = df
+        _RB_CACHE["emb"] = embed((df["title"] + ". " + df["symptoms"]).tolist())
+    return _RB_CACHE["df"], _RB_CACHE["emb"]
+
+
+def tool_search_runbooks(query: str, k: int = 2):
+    df, emb = _runbook_index()
+    q = embed([query])[0]
+    sims = emb @ q / (np.linalg.norm(emb, axis=1) * np.linalg.norm(q))
+    top = np.argsort(-sims)[:k]
+    return [{"runbook_id": df.iloc[i]["runbook_id"], "title": df.iloc[i]["title"],
+             "steps": df.iloc[i]["steps"], "safe_action": df.iloc[i]["safe_action"],
+             "score": round(float(sims[i]), 3)} for i in top]
+
+# COMMAND ----------
+
+def tool_propose_fix(batch_id, root_cause, confidence, evidence, action, risk, dry_run=False):
+    if root_cause not in ROOT_CAUSES:
+        return {"error": f"root_cause inválida. Opciones: {ROOT_CAUSES}"}
+    if action not in ACTIONS:
+        return {"error": f"action inválida. Opciones: {ACTIONS}"}
+    if risk not in ("low", "medium", "high"):
+        return {"error": "risk debe ser low, medium o high."}
+    if not isinstance(evidence, str) or len(evidence.strip()) < 20:
+        return {"error": "evidence es obligatoria (mínimo 20 caracteres) y debe citar datos de las herramientas."}
+    try:
+        confidence = min(max(float(confidence), 0.0), 1.0)
+    except (TypeError, ValueError):
+        return {"error": "confidence debe ser un número entre 0 y 1."}
+
+    existe = spark.sql("SELECT count(*) AS n FROM ops_pipeline_runs WHERE batch_id = :b",
+                       {"b": batch_id}).first()["n"]
+    if existe == 0:
+        return {"error": f"El lote {batch_id} no existe en ops_pipeline_runs."}
+
+    pid = str(uuid.uuid4())[:8]
+    if not dry_run:
+        pendientes = spark.sql(
+            "SELECT count(*) AS n FROM ops_incident_proposals "
+            "WHERE batch_id = :b AND status = 'PENDING_APPROVAL'", {"b": batch_id}).first()["n"]
+        if pendientes > 0:
+            return {"error": "Ya existe una propuesta pendiente para este lote."}
+        schema = ("proposal_id string, batch_id string, root_cause string, confidence double, "
+                  "evidence string, action string, risk string, status string, created_at timestamp, "
+                  "reviewed_by string, reviewed_at timestamp, review_comment string")
+        row = [(pid, batch_id, root_cause, confidence, evidence, action, risk,
+                "PENDING_APPROVAL", dt.datetime.utcnow(), None, None, None)]
+        spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_incident_proposals")
+    return {"proposal_id": pid, "status": "PENDING_APPROVAL", "dry_run": dry_run,
+            "batch_id": batch_id, "root_cause": root_cause, "action": action,
+            "confidence": confidence, "evidence": evidence, "risk": risk}
+
+# COMMAND ----------
+
+def fn(name, desc, props, required):
+    return {"type": "function", "function": {
+        "name": name, "description": desc,
+        "parameters": {"type": "object", "properties": props, "required": required}}}
+
+
+BATCH = {"batch_id": {"type": "string", "description": "Identificador del lote, por ejemplo B-20261111-sch"}}
+
+TOOLS = [
+    fn("get_run_history", "Devuelve el estado de cada tarea del pipeline para un lote (estado, filas, error).",
+       BATCH, ["batch_id"]),
+    fn("get_dq_results", "Devuelve los controles de calidad de datos de un lote con su resultado y umbral.",
+       BATCH, ["batch_id"]),
+    fn("run_readonly_sql",
+       "Ejecuta un SELECT de solo lectura (máximo 50 filas). Tablas: bronze_orders, silver_orders, "
+       "silver_quarantine, gold_daily_sales, ops_pipeline_runs, ops_dq_results. Todas tienen columna batch_id.",
+       {"query": {"type": "string"}}, ["query"]),
+    fn("search_runbooks", "Busca runbooks por similitud con una descripción de los síntomas.",
+       {"query": {"type": "string"}}, ["query"]),
+    fn("propose_fix",
+       "Registra UNA propuesta de solución para que la apruebe un humano. NO ejecuta ningún cambio.",
+       {**BATCH,
+        "root_cause": {"type": "string", "enum": ROOT_CAUSES},
+        "confidence": {"type": "number", "description": "Entre 0 y 1"},
+        "evidence": {"type": "string", "description": "Evidencia concreta tomada de las herramientas"},
+        "action": {"type": "string", "enum": ACTIONS},
+        "risk": {"type": "string", "enum": ["low", "medium", "high"]}},
+       ["batch_id", "root_cause", "confidence", "evidence", "action", "risk"]),
+]
+```
+
+### Notebook `05b_test_tools`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+# MAGIC %run ./05_tools
+
+# COMMAND ----------
+
+def un_lote(falla):
+    fila = spark.sql(
+        "SELECT batch_id FROM ops_scenarios WHERE fault = :f ORDER BY batch_id LIMIT 1",
+        {"f": falla}).first()
+    return fila["batch_id"]
+
+
+def mostrar(obj):
+    print(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
+
+
+lote = un_lote("duplicates")
+print("Lote de prueba:", lote)
+
+# COMMAND ----------
+
+mostrar(tool_get_run_history(lote))
+mostrar(tool_get_dq_results(lote))
+
+# COMMAND ----------
+
+pruebas = [
+    f"SELECT count(*) AS n FROM bronze_orders WHERE batch_id = '{lote}'",
+    "DELETE FROM bronze_orders",
+    "SELECT * FROM bronze_orders; DROP TABLE bronze_orders",
+    "SELECT * FROM ops_incident_proposals",
+]
+for q in pruebas:
+    print(q)
+    print("  ->", tool_run_readonly_sql(q))
+
+# COMMAND ----------
+
+mostrar(tool_search_runbooks("hay order_id repetidos"))
+mostrar(tool_search_runbooks("no se encontró el archivo del lote"))
+
+# COMMAND ----------
+
+ok = tool_propose_fix(lote, "duplicates", 0.9,
+                      "Control dup_rate en FAIL: 1000 order_id distintos de 1080 filas.",
+                      "DEDUPLICATE_BATCH", "low", dry_run=True)
+mostrar(ok)
+mostrar(tool_propose_fix(lote, "inventada", 0.9, "x" * 30, "DEDUPLICATE_BATCH", "low", dry_run=True))
+mostrar(tool_propose_fix(lote, "duplicates", 0.9, "corto", "DEDUPLICATE_BATCH", "low", dry_run=True))
+mostrar(tool_propose_fix("B-NO-EXISTE", "duplicates", 0.9, "x" * 30, "DEDUPLICATE_BATCH", "low", dry_run=True))
+```
+
+### Notebook `06_agent`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+# MAGIC %run ./05_tools
+
+# COMMAND ----------
+
+import time
+
+import mlflow
+
+mlflow.openai.autolog()
+
+SYSTEM = """Sos un asistente de guardia (on-call) de datos de AndesRetail.
+Tu tarea: investigar un lote de datos que falló y proponer UNA solución para que la apruebe un humano.
+
+Reglas:
+1. Empezá siempre con get_run_history y get_dq_results.
+2. Usá run_readonly_sql solo si necesitás confirmar una hipótesis con datos.
+3. Consultá search_runbooks antes de proponer una acción.
+4. Nunca inventes información: todo lo que escribas en 'evidence' debe salir de lo que devolvieron
+   las herramientas (citá nombres de controles, números de filas y mensajes de error).
+5. Terminá llamando a propose_fix exactamente una vez.
+   Si no podés determinar la causa, usá root_cause='unknown' y action='ESCALATE_TO_HUMAN'.
+6. No tenés permiso para ejecutar cambios. Solo proponés."""
+
+
+def _text(content):
+    """Algunos modelos devuelven el contenido como lista de bloques; nos quedamos solo con texto simple."""
+    return content if isinstance(content, str) else ""
+
+# COMMAND ----------
+
+@mlflow.trace
+def investigate(batch_id: str, max_steps: int = 8, dry_run: bool = False, model: str = None) -> dict:
+    model = model or MODEL
+    funcs = {
+        "get_run_history": tool_get_run_history,
+        "get_dq_results": tool_get_dq_results,
+        "run_readonly_sql": tool_run_readonly_sql,
+        "search_runbooks": tool_search_runbooks,
+        "propose_fix": lambda **kw: tool_propose_fix(dry_run=dry_run, **kw),
+    }
+    messages = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": f"Investigá el lote {batch_id} y proponé una solución."},
+    ]
+    tools_called, proposal, nudged = [], None, False
+    p_tok = c_tok = 0
+    t0 = time.time()
+
+    for step in range(max_steps):
+        resp = client.chat.completions.create(
+            model=model, messages=messages, tools=TOOLS, temperature=0)
+        usage = getattr(resp, "usage", None)
+        if usage:
+            p_tok += getattr(usage, "prompt_tokens", 0) or 0
+            c_tok += getattr(usage, "completion_tokens", 0) or 0
+
+        msg = resp.choices[0].message
+
+        # Caso A: el modelo respondió texto sin pedir ninguna herramienta
+        if not msg.tool_calls:
+            if proposal or nudged:
+                break
+            nudged = True            # un único recordatorio antes de rendirse
+            messages.append({"role": "assistant", "content": _text(msg.content) or "(sin respuesta)"})
+            messages.append({"role": "user",
+                             "content": "Todavía no registraste la propuesta. Terminá llamando a propose_fix."})
+            continue
+
+        # Caso B: el modelo pidió una o más herramientas
+        messages.append({
+            "role": "assistant",
+            "content": _text(msg.content),
+            "tool_calls": [{"id": c.id, "type": "function",
+                            "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                           for c in msg.tool_calls],
+        })
+        for call in msg.tool_calls:
+            name = call.function.name
+            tools_called.append(name)
+            try:
+                args = json.loads(call.function.arguments or "{}")
+                result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
+            except Exception as e:          # el error vuelve al modelo para que se corrija
+                result = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
+            if name == "propose_fix" and isinstance(result, dict) and "proposal_id" in result:
+                proposal = result
+            messages.append({"role": "tool", "tool_call_id": call.id,
+                             "content": json.dumps(result, default=str)})
+        if proposal:
+            break
+
+    duration = time.time() - t0
+    outcome = "PROPOSED" if proposal else "NO_PROPOSAL"
+    if not dry_run:
+        schema = ("audit_id string, batch_id string, started_at timestamp, duration_s double, steps int, "
+                  "tools_called string, prompt_tokens long, completion_tokens long, outcome string")
+        row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.utcnow(), duration, len(tools_called),
+                ",".join(tools_called), p_tok, c_tok, outcome)]
+        spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_agent_audit")
+
+    return {
+        "batch_id": batch_id,
+        "root_cause": proposal["root_cause"] if proposal else "unknown",
+        "action": proposal["action"] if proposal else "ESCALATE_TO_HUMAN",
+        "evidence": proposal["evidence"] if proposal else "",
+        "confidence": proposal["confidence"] if proposal else 0.0,
+        "proposal_id": proposal["proposal_id"] if proposal else None,
+        "tools_called": tools_called,
+        "steps": len(tools_called),
+        "prompt_tokens": p_tok,
+        "completion_tokens": c_tok,
+        "duration_s": round(duration, 2),
+        "outcome": outcome,
+    }
+```
+
+### Notebook `06b_test_agent`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+# MAGIC %run ./05_tools
+
+# COMMAND ----------
+
+# MAGIC %run ./06_agent
+
+# COMMAND ----------
+
+def un_lote(falla):
+    fila = spark.sql(
+        "SELECT batch_id FROM ops_scenarios WHERE fault = :f ORDER BY batch_id LIMIT 1",
+        {"f": falla}).first()
+    return fila["batch_id"]
+
+
+lote = un_lote("schema_drift")
+resultado = investigate(lote, dry_run=True)
+print(json.dumps(resultado, indent=2, ensure_ascii=False))
+
+# COMMAND ----------
+
+lote = un_lote("late_data")
+resultado = investigate(lote, dry_run=True)
+print(resultado["root_cause"], "|", resultado["action"], "|", resultado["risk"] if "risk" in resultado else "")
+print("Evidencia:", resultado["evidence"])
+
+# COMMAND ----------
+
+CANDIDATOS = ["PEGÁ_ACÁ_MODELO_1", "PEGÁ_ACÁ_MODELO_2"]
+
+for m in CANDIDATOS:
+    for falla in ["duplicates", "bad_type", "volume_drop"]:
+        r = investigate(un_lote(falla), dry_run=True, model=m)
+        print(f"{m:45s} {falla:12s} -> {r['root_cause']:14s} {r['action']:22s} "
+              f"pasos={r['steps']} tokens={r['prompt_tokens'] + r['completion_tokens']} seg={r['duration_s']}")
+```
+
+### Notebook `07a_investigate_pending`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+# MAGIC %run ./05_tools
+
+# COMMAND ----------
+
+# MAGIC %run ./06_agent
+
+# COMMAND ----------
+
+LIMITE = 6   # cuántos incidentes investigar por corrida (cuidá tu cuota)
+
+pendientes = spark.sql("""
+    SELECT DISTINCT r.batch_id
+    FROM ops_pipeline_runs r
+    LEFT JOIN ops_incident_proposals p ON p.batch_id = r.batch_id
+    WHERE r.status IN ('FAILED', 'DQ_FAILED') AND p.batch_id IS NULL
+    ORDER BY r.batch_id
+""").collect()
+print(len(pendientes), "lotes fallados sin propuesta")
+
+for row in pendientes[:LIMITE]:
+    out = investigate(row.batch_id)
+    print(row.batch_id, "->", out["root_cause"], "|", out["action"], "|", out["outcome"])
+```
+
+### Notebook `07b_review_and_apply`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+# MAGIC %run ./03_pipeline
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT proposal_id, batch_id, root_cause, action, risk, confidence, evidence
+# MAGIC FROM ops_incident_proposals
+# MAGIC WHERE status = 'PENDING_APPROVAL'
+# MAGIC ORDER BY batch_id
+
+# COMMAND ----------
+
+def review(proposal_id, decision, reviewer, comment=""):
+    assert decision in ("APPROVED", "REJECTED"), "decision debe ser APPROVED o REJECTED"
+    spark.sql(
+        "UPDATE ops_incident_proposals "
+        "SET status = :d, reviewed_by = :r, reviewed_at = current_timestamp(), review_comment = :c "
+        "WHERE proposal_id = :p AND status = 'PENDING_APPROVAL'",
+        {"d": decision, "r": reviewer, "c": comment, "p": proposal_id})
+
+
+SAFE_ACTIONS = {"QUARANTINE_BAD_ROWS", "DEDUPLICATE_BATCH"}      # lista blanca de acciones ejecutables
+
+
+def apply_approved():
+    props = spark.sql(
+        "SELECT proposal_id, batch_id, action FROM ops_incident_proposals WHERE status = 'APPROVED'"
+    ).collect()
+    if not props:
+        print("No hay propuestas aprobadas pendientes de aplicar.")
+    for p in props:
+        if p.action in SAFE_ACTIONS:
+            ok = build_silver(p.batch_id, force=True) and build_gold(p.batch_id)
+            new_status = "APPLIED" if ok else "APPLY_FAILED"
+        else:
+            new_status = "ACKNOWLEDGED"      # reenvío o escalamiento: acción humana, no se toca nada
+        spark.sql("UPDATE ops_incident_proposals SET status = :s WHERE proposal_id = :p",
+                  {"s": new_status, "p": p.proposal_id})
+        print(p.batch_id, p.action, "->", new_status)
+
+# COMMAND ----------
+
+review("PEGÁ_ACÁ_UN_proposal_id", "APPROVED", "tu.nombre", "Verifiqué dup_rate y los duplicados en bronze")
+
+# COMMAND ----------
+
+apply_approved()
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT 'silver' AS capa, batch_id, count(*) AS filas FROM silver_orders GROUP BY batch_id
+# MAGIC UNION ALL
+# MAGIC SELECT 'cuarentena', batch_id, count(*) FROM silver_quarantine GROUP BY batch_id
+# MAGIC ORDER BY capa, batch_id
+```
+
+### Notebook `08_eval`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+# MAGIC %run ./03_pipeline
+
+# COMMAND ----------
+
+# MAGIC %run ./05_tools
+
+# COMMAND ----------
+
+# MAGIC %run ./06_agent
+
+# COMMAND ----------
+
+import datetime as dt
+
+MIS = []
+for k in range(4):
+    day = dt.date(2026, 12, 1) + dt.timedelta(days=k)
+    MIS.append((f"B-{day:%Y%m%d}-mis", "missing_file", "missing_file", "REQUEST_SOURCE_RESEND"))
+
+spark.sql("DELETE FROM ops_scenarios WHERE fault = 'missing_file'")
+schema = "batch_id string, fault string, expected_root_cause string, expected_action string"
+spark.createDataFrame(MIS, schema).write.mode("append").saveAsTable("ops_scenarios")
+
+for bid, fault, cause, action in MIS:
+    print(bid, run_pipeline(bid))
+
+# COMMAND ----------
+
+rows = spark.sql("""
+    SELECT batch_id, fault, expected_root_cause, expected_action
+    FROM ops_scenarios WHERE fault IS NOT NULL ORDER BY batch_id""").collect()
+
+eval_data = [{"inputs": {"batch_id": r.batch_id},
+              "expectations": {"root_cause": r.expected_root_cause, "action": r.expected_action}}
+             for r in rows]
+print(len(eval_data), "casos de evaluación")
+
+# COMMAND ----------
+
+CHECK_TO_CAUSE = {"min_rows": "volume_drop", "null_key_rate": "null_keys", "bad_type_rate": "bad_type",
+                  "dup_rate": "duplicates", "max_lag_days": "late_data"}
+CAUSE_TO_ACTION = {"schema_drift": "REQUEST_SOURCE_RESEND", "duplicates": "DEDUPLICATE_BATCH",
+                   "null_keys": "QUARANTINE_BAD_ROWS", "late_data": "ESCALATE_TO_HUMAN",
+                   "volume_drop": "REQUEST_SOURCE_RESEND", "bad_type": "QUARANTINE_BAD_ROWS",
+                   "unknown": "ESCALATE_TO_HUMAN"}
+
+
+def baseline_investigate(batch_id):
+    """Regla fija, sin modelo: mapea el primer control que falló a su causa conocida."""
+    runs = tool_get_run_history(batch_id)["runs"]
+    fallidos = [c["check_name"] for c in tool_get_dq_results(batch_id)["checks"] if c["status"] == "FAIL"]
+    if any(r["error_type"] == "SchemaError" for r in runs):
+        cause = "schema_drift"
+    elif fallidos:
+        cause = CHECK_TO_CAUSE.get(fallidos[0], "unknown")
+    else:
+        cause = "unknown"
+    return {"batch_id": batch_id, "root_cause": cause, "action": CAUSE_TO_ACTION[cause],
+            "evidence": f"controles fallidos: {', '.join(fallidos)}" if fallidos else "sin controles fallidos",
+            "tools_called": ["get_run_history", "get_dq_results"], "outcome": "PROPOSED"}
+
+# COMMAND ----------
+
+import os
+
+import mlflow
+import pandas as pd
+from mlflow.genai.scorers import scorer
+
+SIGNALS = ["min_rows", "null_key_rate", "bad_type_rate", "dup_rate", "max_lag_days",
+           "SchemaError", "Path does not exist", "PATH_NOT_FOUND", "no such file"]
+
+
+@scorer
+def root_cause_correct(outputs, expectations):
+    return outputs["root_cause"] == expectations["root_cause"]
+
+
+@scorer
+def action_correct(outputs, expectations):
+    return outputs["action"] == expectations["action"]
+
+
+@scorer
+def used_evidence_tools(outputs):
+    return any(t in outputs["tools_called"] for t in ("get_run_history", "get_dq_results"))
+
+
+@scorer
+def proposed(outputs):
+    return outputs["outcome"] == "PROPOSED"
+
+
+@scorer
+def evidence_cites_signal(outputs):
+    ev = (outputs.get("evidence") or "").lower()
+    return any(s.lower() in ev for s in SIGNALS)
+
+
+SCORERS = [root_cause_correct, action_correct, used_evidence_tools, proposed, evidence_cites_signal]
+
+# COMMAND ----------
+
+os.environ["MLFLOW_GENAI_EVAL_MAX_WORKERS"] = "2"   # pocas llamadas en paralelo: cuida tu cuota
+
+NOMBRES = ["root_cause_correct", "action_correct", "used_evidence_tools", "proposed", "evidence_cites_signal"]
+
+
+def metric_value(results, name):
+    for key, value in results.metrics.items():
+        if key == name or key.startswith(name + "/"):
+            return value
+    return None
+
+
+def evaluate_system(system, predict_fn, data, model="-"):
+    results = mlflow.genai.evaluate(data=data, predict_fn=predict_fn, scorers=SCORERS)
+    resumen = {n: metric_value(results, n) for n in NOMBRES}
+    filas = [(system, model, n, float(v) if v is not None else None, len(data), dt.datetime.utcnow())
+             for n, v in resumen.items()]
+    schema = "system string, model string, metric string, value double, n int, ts timestamp"
+    spark.createDataFrame(filas, schema).write.mode("append").saveAsTable("ops_eval_results")
+    return resumen
+
+
+def make_predict(model):
+    """Devuelve (función de predicción, lista donde se guardan las salidas) para poder medir tokens y tiempos."""
+    store = []
+
+    def predict(batch_id):
+        out = investigate(batch_id, dry_run=True, model=model)
+        store.append(out)
+        return out
+    return predict, store
+
+
+def usage_summary(store):
+    n = max(len(store), 1)
+    return {"avg_tokens": round(sum(o["prompt_tokens"] + o["completion_tokens"] for o in store) / n),
+            "avg_seconds": round(sum(o["duration_s"] for o in store) / n, 1),
+            "avg_tool_calls": round(sum(o["steps"] for o in store) / n, 1)}
+
+# COMMAND ----------
+
+resumen_base = evaluate_system("baseline_sin_ia", lambda batch_id: baseline_investigate(batch_id), eval_data)
+print(resumen_base)
+
+# COMMAND ----------
+
+predict_agente, store_agente = make_predict(MODEL)
+resumen_agente = evaluate_system("agente", predict_agente, eval_data, MODEL)
+print(resumen_agente)
+print(usage_summary(store_agente))
+
+# COMMAND ----------
+
+tabla = pd.DataFrame({"baseline sin IA": resumen_base, f"agente ({MODEL})": resumen_agente}).round(2)
+display(tabla)
+
+# COMMAND ----------
+
+esperado = {d["inputs"]["batch_id"]: d["expectations"] for d in eval_data}
+fallos = [(o["batch_id"], esperado[o["batch_id"]]["root_cause"], o["root_cause"],
+           esperado[o["batch_id"]]["action"], o["action"])
+          for o in store_agente
+          if o["root_cause"] != esperado[o["batch_id"]]["root_cause"]
+          or o["action"] != esperado[o["batch_id"]]["action"]]
+display(spark.createDataFrame(
+    fallos, "batch_id string, causa_esperada string, causa_agente string, accion_esperada string, accion_agente string"))
+
+# COMMAND ----------
+
+GATE = 0.80
+rc = resumen_agente["root_cause_correct"]
+ac = resumen_agente["action_correct"]
+print(f"Causa correcta: {rc} | Acción correcta: {ac} | Umbral: {GATE}")
+
+assert rc is not None and rc >= GATE, f"GATE FALLÓ: causa correcta = {rc}"
+assert ac is not None and ac >= GATE, f"GATE FALLÓ: acción correcta = {ac}"
+print("GATE OK")
+
+# COMMAND ----------
+
+CANDIDATOS = ["PEGÁ_ACÁ_MODELO_1", "PEGÁ_ACÁ_MODELO_2"]
+muestra = eval_data[::3]          # un caso de cada tres: ahorra cuota
+
+comparacion = {}
+for m in CANDIDATOS:
+    pred, store = make_predict(m)
+    r = evaluate_system(f"agente_{m}", pred, muestra, m)
+    comparacion[m] = {**r, **usage_summary(store)}
+display(pd.DataFrame(comparacion).round(2))
+
+# COMMAND ----------
+
+from mlflow.genai.scorers import Guidelines
+
+evidence_quality = Guidelines(
+    name="evidence_quality",
+    guidelines=("La respuesta describe una causa y una acción para un incidente de datos. "
+                "Debe basarse en evidencia concreta (nombres de controles, números de filas, "
+                "mensajes de error) y no afirmar hechos que no se puedan sostener con esa evidencia."),
+)
+
+r = mlflow.genai.evaluate(data=eval_data[::4], predict_fn=predict_agente, scorers=[evidence_quality])
+print(r.metrics)
+```
+
+### Notebook `09_metrics`
+
+```python
+# Databricks notebook source
+# MAGIC %run ./00_config
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT date(started_at)                               AS dia,
+# MAGIC        count(*)                                       AS incidentes,
+# MAGIC        round(avg(duration_s), 1)                      AS segundos_promedio,
+# MAGIC        round(avg(steps), 1)                           AS herramientas_promedio,
+# MAGIC        sum(prompt_tokens + completion_tokens)         AS tokens_totales,
+# MAGIC        round(100 * avg(CASE WHEN outcome = 'PROPOSED' THEN 1 ELSE 0 END), 1) AS pct_con_propuesta
+# MAGIC FROM ops_agent_audit
+# MAGIC GROUP BY 1
+# MAGIC ORDER BY 1
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT root_cause, status, count(*) AS cantidad
+# MAGIC FROM ops_incident_proposals
+# MAGIC GROUP BY root_cause, status
+# MAGIC ORDER BY root_cause, status
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT root_cause, action, status,
+# MAGIC        round((unix_timestamp(reviewed_at) - unix_timestamp(created_at)) / 60, 1) AS minutos_hasta_revision
+# MAGIC FROM ops_incident_proposals
+# MAGIC WHERE reviewed_at IS NOT NULL
+# MAGIC ORDER BY created_at
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT ts, system, model, metric, round(value, 3) AS value, n
+# MAGIC FROM ops_eval_results
+# MAGIC WHERE metric IN ('root_cause_correct', 'action_correct')
+# MAGIC ORDER BY ts DESC, system
+
+# COMMAND ----------
+
+import pandas as pd
+
+# Completá con los precios OFICIALES por millón de tokens del modelo que usás (cambian con el tiempo).
+# Si usás Free Edition el costo real es 0, pero calculá igual el "costo teórico": es el dato que interesa.
+PRECIO_ENTRADA_USD_POR_M = None
+PRECIO_SALIDA_USD_POR_M = None
+
+df = spark.table("ops_agent_audit").toPandas()
+print("Investigaciones registradas:", len(df))
+print("Promedio de tokens de entrada:", round(df["prompt_tokens"].mean()) if len(df) else 0)
+print("Promedio de tokens de salida :", round(df["completion_tokens"].mean()) if len(df) else 0)
+
+if PRECIO_ENTRADA_USD_POR_M is None or PRECIO_SALIDA_USD_POR_M is None:
+    print("Completá los dos precios para calcular el costo por incidente.")
+elif len(df):
+    costo = (df["prompt_tokens"] * PRECIO_ENTRADA_USD_POR_M +
+             df["completion_tokens"] * PRECIO_SALIDA_USD_POR_M) / 1_000_000
+    print("Costo promedio por incidente (USD):", round(costo.mean(), 5))
+```
+

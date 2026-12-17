@@ -1,0 +1,76 @@
+# Estado del proyecto
+
+Rama de trabajo: `claude/clever-wozniak-rmfcaq` (asignada por la sesión web; equivale a `guia-probada`). La sesión anterior trabajó en `claude/cool-ptolemy-34du2e`; de ahí se trajeron `docs/` y `CLAUDE.md`.
+Catálogo/esquema de prueba: `workspace.andes_incident_test` (**creado** 2026-12-17; contiene la tabla de humo `_humo`, creada por mí).
+Carpeta del workspace: `/Workspace/Users/<TU_CORREO>/andes-incident-agent-test/` (**creada**; contiene el notebook `00_humo`).
+Método de ejecución de notebooks (**fijado**, probado OK): SDK de Python, `workspace.import_` (formato `SOURCE`, lenguaje `PYTHON`, `overwrite=True`) + `jobs.submit` con una `SubmitTask` con `notebook_task` y **sin cluster** (eso lo manda a serverless). Resultado con `jobs.get_run_output(run.tasks[0].run_id).notebook_output.result` (lo que el notebook devuelve con `dbutils.notebook.exit(...)`).
+
+```python
+import base64, datetime
+from databricks.sdk import WorkspaceClient
+from databricks.sdk.service import jobs, workspace as ws
+w = WorkspaceClient()   # lee DATABRICKS_HOST y DATABRICKS_TOKEN
+path = f"/Users/{w.current_user.me().user_name}/andes-incident-agent-test/00_humo"
+w.workspace.import_(path=path, format=ws.ImportFormat.SOURCE, language=ws.Language.PYTHON,
+                    content=base64.b64encode(open("notebooks/00_humo.py","rb").read()).decode(), overwrite=True)
+run = w.jobs.submit(run_name="andes-humo",
+    tasks=[jobs.SubmitTask(task_key="humo", notebook_task=jobs.NotebookTask(notebook_path=path))]
+).result(timeout=datetime.timedelta(minutes=15))
+print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).notebook_output.result)
+```
+
+| Fase | Estado | Fecha | Consumo | Notas |
+|---|---|---|---|---|
+| A (acceso y humo) | PROBADO | 2026-12-17 | ~90 tokens LLM; 1 job serverless de 33 s | Token nuevo con `all-apis`: las 7 llamadas de humo OK. Esquema y carpeta creados. Notebook de humo en serverless: `SUCCESS`. Llama 3.3 70B responde; Llama 3.1 8B sigue deprecado. |
+| B (preparar material) | PENDIENTE | 2026-12-17 | — | Guía v2 subida a `docs/original/` (4297 líneas; Anexo E desde la línea 3046). |
+| 0 | PENDIENTE | | | |
+| 1 | PENDIENTE | | | |
+| 2 | PENDIENTE | | | |
+| 3 | PENDIENTE | | | |
+| 4 | PENDIENTE | | | |
+| 5 | PENDIENTE | | | |
+| 6 | PENDIENTE | | | |
+| 7 | PENDIENTE | | | |
+| 8 | PENDIENTE | | | |
+| 9 | PENDIENTE | | | |
+| 10 | PENDIENTE | | | |
+
+## Fase A — detalle (2026-12-17)
+
+Entorno de la sesión:
+- CLI `databricks`: **no instalado** en la sesión web. Se usa el SDK de Python `databricks-sdk` 0.178.0 (instalado por el setup script).
+- `DATABRICKS_HOST` y `DATABRICKS_TOKEN`: definidas (se comprobó solo existencia y longitud).
+
+Pruebas de humo (SDK):
+
+| Prueba | Resultado |
+|---|---|
+| `current_user.me()` | OK (usuario activo) |
+| `catalogs.list()` | `PermissionDenied: Provided access token does not have required scopes: unity-catalog` |
+| `serving_endpoints.list()` | `PermissionDenied ... scopes: model-serving` |
+| `workspace.list(...)` | `PermissionDenied ... scopes: workspace` |
+| `jobs.list()` | `PermissionDenied ... scopes: jobs` |
+| `warehouses.list()` | `PermissionDenied ... scopes: sql` |
+| `experiments.list_experiments()` | `PermissionDenied ... scopes: mlflow` |
+
+Causa: el PAT se generó con *scopes* (permisos por API). La guía web dice "si pide scopes, dejalos vacíos".
+Arreglo: generar un PAT nuevo **sin scopes** (o con todos los anteriores) y reemplazarlo en el entorno de claude.ai/code; abrir sesión nueva.
+
+### Segunda sesión (2026-12-17) — token regenerado con `all-apis`
+
+| Prueba | Resultado |
+|---|---|
+| `current_user.me()` | OK (activo) |
+| `catalogs.list()` | OK: `workspace`, `system`, `samples` |
+| `schemas.list(workspace)` | OK: `default`, `information_schema` (antes de crear el de prueba) |
+| `serving_endpoints.list()` | OK: 11 endpoints, coinciden con la lista de Nahuel (incluye el 3.1 8B deprecado) |
+| `workspace.list(home)` | OK |
+| `jobs.list()` | OK (0 jobs) |
+| `warehouses.list()` | OK: `Serverless Starter Warehouse` (detenido) |
+| `experiments.list_experiments()` | OK (0) |
+| `schemas.create(workspace.andes_incident_test)` | OK |
+| Notebook `00_humo` vía `jobs.submit` sin cluster | `TERMINATED / SUCCESS` en 33 s; creó e insertó en una tabla Delta del esquema de prueba (`filas_humo=1`) |
+| `databricks-meta-llama-3-3-70b-instruct` (`max_tokens=10`) | `'hola'`, 44 tokens, 1.0 s |
+| `databricks-meta-llama-3-1-8b-instruct` | `400 BAD_REQUEST ... is deprecated` (confirmado) |
+
+Pendiente para la Fase 0: repetir `00a_modelos` (tool calling con 3–4 modelos) y elegir cliente (`get_open_ai_client()` vs `DatabricksOpenAI`).
