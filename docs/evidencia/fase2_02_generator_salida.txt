@@ -1,0 +1,27 @@
+# 02_generator: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+[notice] A new release of pip is available: 24.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+--- celda 3 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+30 lotes generados
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+order_id,store_id,order_date,customer_id,amount
+,S03,2026-11-13,C02935,55.06
+20261113-00001,S03,2026-11-13,C03149,91.38
+20261113-00002,S07,2026-11-13,C04639,176.49
+20261113-00003,S03,2026-11-13,C03090,135.25
+20261113-00004,S03,2026-11-13,C00696,244.01
+Archivo: /Volumes/workspace/andes_incident_test/landing/B-20261113-nul/orders.csv

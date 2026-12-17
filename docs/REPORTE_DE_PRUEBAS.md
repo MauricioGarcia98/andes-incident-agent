@@ -50,3 +50,34 @@ Verificación por SDK: `['ops_agent_audit', 'ops_dq_results', 'ops_incident_prop
 Prueba de `%run` doble: `{"MARCA": "sigo vivo", "funcion": 42, "client": "OpenAI", "SCHEMA": "andes_incident_test"}`.
 
 **Consumo:** 0 tokens LLM. **Tiempo:** jobs de 33–72 s.
+
+## Fase 2 — Generador de datos — PROBADO
+
+**Qué se probó:** `02_generator` tal cual la guía (job serverless), dos veces; verificación con `tools/verificacion/v02_generator.py` (lee la tabla y los 30 CSV del volumen).
+
+**Evidencia (salida real de las celdas 6 y 8)**
+
+```
+30 lotes generados
+order_id,store_id,order_date,customer_id,amount
+,S03,2026-11-13,C02935,55.06
+20261113-00001,S03,2026-11-13,C03149,91.38
+...
+Archivo: /Volumes/workspace/andes_incident_test/landing/B-20261113-nul/orders.csv
+```
+
+**Verificación (medida en los CSV)**
+
+| Falla | Lotes | Filas | Medición |
+|---|---|---|---|
+| sano | 6 | 1000 | sin vacíos, duplicados ni `N/A` |
+| `schema_drift` | 4 | 1000 | columnas `...,customer_id,total_amount` |
+| `duplicates` | 4 | 1080 | 80 filas repetidas (8 %) |
+| `null_keys` | 4 | 1000 | 30 `order_id` vacíos (3 %) |
+| `late_data` | 4 | 1000 | todas las fechas 5 días antes del día del lote |
+| `volume_drop` | 4 | 40 | — |
+| `bad_type` | 4 | 1000 | 100 montos `N/A` (10 %) |
+
+`ops_scenarios`: 30 filas, 30 `batch_id` distintos. Reproducibilidad: la 2ª corrida produjo los mismos md5 en los 30 archivos y la tabla quedó en 30 filas (el `overwrite` funciona). Detalle: `docs/evidencia/fase2_verificacion.json`.
+
+**Consumo:** 0 tokens LLM. **Tiempo:** 41–52 s por corrida.

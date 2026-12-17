@@ -1,0 +1,376 @@
+{
+ "filas_ops_scenarios": 30,
+ "sanos": 6,
+ "por_falla": {
+  "None": 6,
+  "schema_drift": 4,
+  "duplicates": 4,
+  "null_keys": 4,
+  "late_data": 4,
+  "volume_drop": 4,
+  "bad_type": 4
+ },
+ "ids_unicos": true,
+ "lotes": {
+  "B-20261101-ok": {
+   "fault": null,
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-01"
+   ],
+   "md5": "35565a6f0d"
+  },
+  "B-20261102-ok": {
+   "fault": null,
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-02"
+   ],
+   "md5": "c7755f1302"
+  },
+  "B-20261103-ok": {
+   "fault": null,
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-03"
+   ],
+   "md5": "4fbd6844fc"
+  },
+  "B-20261104-ok": {
+   "fault": null,
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-04"
+   ],
+   "md5": "9eaea714c3"
+  },
+  "B-20261105-ok": {
+   "fault": null,
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-05"
+   ],
+   "md5": "11caf95ab3"
+  },
+  "B-20261106-ok": {
+   "fault": null,
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-06"
+   ],
+   "md5": "18e3a8e0aa"
+  },
+  "B-20261111-sch": {
+   "fault": "schema_drift",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,total_amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-11"
+   ],
+   "md5": "bd7fd99772"
+  },
+  "B-20261112-dup": {
+   "fault": "duplicates",
+   "filas": 1080,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 80,
+   "na": 0,
+   "fechas": [
+    "2026-11-12"
+   ],
+   "md5": "abf7a8abbe"
+  },
+  "B-20261113-nul": {
+   "fault": "null_keys",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 30,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-13"
+   ],
+   "md5": "eabce19c20"
+  },
+  "B-20261114-lat": {
+   "fault": "late_data",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-09"
+   ],
+   "md5": "9654bacd00"
+  },
+  "B-20261115-vol": {
+   "fault": "volume_drop",
+   "filas": 40,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-15"
+   ],
+   "md5": "3d7126897c"
+  },
+  "B-20261116-bad": {
+   "fault": "bad_type",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 100,
+   "fechas": [
+    "2026-11-16"
+   ],
+   "md5": "50b6ab2bc0"
+  },
+  "B-20261117-sch": {
+   "fault": "schema_drift",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,total_amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-17"
+   ],
+   "md5": "99d065d2c0"
+  },
+  "B-20261118-dup": {
+   "fault": "duplicates",
+   "filas": 1080,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 80,
+   "na": 0,
+   "fechas": [
+    "2026-11-18"
+   ],
+   "md5": "c0f46dc73c"
+  },
+  "B-20261119-nul": {
+   "fault": "null_keys",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 30,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-19"
+   ],
+   "md5": "3ae93fba45"
+  },
+  "B-20261120-lat": {
+   "fault": "late_data",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-15"
+   ],
+   "md5": "11082fb31e"
+  },
+  "B-20261121-vol": {
+   "fault": "volume_drop",
+   "filas": 40,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-21"
+   ],
+   "md5": "257b576e2e"
+  },
+  "B-20261122-bad": {
+   "fault": "bad_type",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 100,
+   "fechas": [
+    "2026-11-22"
+   ],
+   "md5": "5fa324e6bc"
+  },
+  "B-20261123-sch": {
+   "fault": "schema_drift",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,total_amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-23"
+   ],
+   "md5": "71f1adbc06"
+  },
+  "B-20261124-dup": {
+   "fault": "duplicates",
+   "filas": 1080,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 80,
+   "na": 0,
+   "fechas": [
+    "2026-11-24"
+   ],
+   "md5": "71d4f0ffe5"
+  },
+  "B-20261125-nul": {
+   "fault": "null_keys",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 30,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-25"
+   ],
+   "md5": "743d3e89eb"
+  },
+  "B-20261126-lat": {
+   "fault": "late_data",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-21"
+   ],
+   "md5": "d06df82edb"
+  },
+  "B-20261127-vol": {
+   "fault": "volume_drop",
+   "filas": 40,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-27"
+   ],
+   "md5": "980074c9e0"
+  },
+  "B-20261128-bad": {
+   "fault": "bad_type",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 100,
+   "fechas": [
+    "2026-11-28"
+   ],
+   "md5": "4c10d09fca"
+  },
+  "B-20261129-sch": {
+   "fault": "schema_drift",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,total_amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-29"
+   ],
+   "md5": "150f604e98"
+  },
+  "B-20261130-dup": {
+   "fault": "duplicates",
+   "filas": 1080,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 80,
+   "na": 0,
+   "fechas": [
+    "2026-11-30"
+   ],
+   "md5": "d46426490f"
+  },
+  "B-20261201-nul": {
+   "fault": "null_keys",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 30,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-12-01"
+   ],
+   "md5": "7f7f1c90fd"
+  },
+  "B-20261202-lat": {
+   "fault": "late_data",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-11-27"
+   ],
+   "md5": "a21758f407"
+  },
+  "B-20261203-vol": {
+   "fault": "volume_drop",
+   "filas": 40,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 0,
+   "fechas": [
+    "2026-12-03"
+   ],
+   "md5": "f3c18d0309"
+  },
+  "B-20261204-bad": {
+   "fault": "bad_type",
+   "filas": 1000,
+   "cols": "order_id,store_id,order_date,customer_id,amount",
+   "ids_vacios": 0,
+   "duplicados": 0,
+   "na": 100,
+   "fechas": [
+    "2026-12-04"
+   ],
+   "md5": "fce0f40dc2"
+  }
+ }
+}

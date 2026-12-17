@@ -25,7 +25,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 | B (preparar material) | PROBADO | 2026-12-17 | — | `tools/extraer_notebooks.py` sacó del Anexo E **15 notebooks, 82 celdas** (coincide con la guía) a `notebooks/`. Ejecutor reutilizable: `tools/run_notebook.py <nb.py> [deps.py ...]`. |
 | 0 | PROBADO CON CAMBIOS | 2026-12-17 | ~16,8 mil tokens de chat (medición) + ~0,3 mil (00a); 7 jobs serverless | `00a_modelos` final: `SUCCESS` en 103 s. Cambios: celdas `%pip install -q openai httpx` + `restartPython()`; `MODEL=databricks-meta-llama-3-3-70b-instruct` (provisorio hasta la Fase 6); `EMB_MODEL=databricks-qwen3-embedding-0-6b` (medido). Cliente: `get_open_ai_client()`. |
 | 1 | PROBADO CON CAMBIOS | 2026-12-17 | 0 tokens LLM; 4 jobs serverless (33–72 s) | `01_setup_tables` `SUCCESS` (42 s), idempotente. 5 tablas `ops_*` + volumen `landing` verificados por SDK. `00_config`: esquema `andes_incident_test`, modelos de la Fase 0 e instalación **condicional** de `openai`+`httpx` con reinicio (ver detalle). |
-| 2 | PENDIENTE | | | |
+| 2 | PROBADO | 2026-12-17 | 0 tokens LLM; 2 corridas de 41–52 s + 2 verificaciones de 26 s | Sin cambios al notebook. 30 lotes (6 sanos + 4 por cada una de las 6 fallas), `ops_scenarios` con 30 filas. Fallas medidas = catálogo de la guía. Reproducible: 2ª corrida → mismos md5 en los 30 CSV y la tabla sigue en 30 filas. |
 | 3 | PENDIENTE | | | |
 | 4 | PENDIENTE | | | |
 | 5 | PENDIENTE | | | |
