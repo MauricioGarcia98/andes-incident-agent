@@ -1,0 +1,39 @@
+# job:214359569057384:run_pipeline_batches: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+--- celda 3 [finished]
+/home/spark-c81c6e22-a07c-432c-a4ab-16/.ipykernel/82/command-5459431876443124-1998131164:19: DeprecationWarning: get_open_ai_client() is deprecated. Please install the databricks-openai package and use 'from databricks_openai import DatabricksOpenAI' instead. See https://api-docs.databricks.com/python/databricks-ai-bridge/latest/databricks_openai.html for more information.
+  client = w.serving_endpoints.get_open_ai_client()
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+/home/spark-c81c6e22-a07c-432c-a4ab-16/.ipykernel/82/command-5459431876443124-1998131164:19: DeprecationWarning: get_open_ai_client() is deprecated. Please install the databricks-openai package and use 'from databricks_openai import DatabricksOpenAI' instead. See https://api-docs.databricks.com/python/databricks-ai-bridge/latest/databricks_openai.html for more information.
+  client = w.serving_endpoints.get_open_ai_client()
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+
+--- celda 9 [finished]
+
+--- celda 10 [finished]
+
+--- celda 11 [finished]
+/home/spark-c81c6e22-a07c-432c-a4ab-16/.ipykernel/82/command-5459431876443126-693270301:15: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  return dt.datetime.utcnow()
+/home/spark-c81c6e22-a07c-432c-a4ab-16/.ipykernel/82/command-5459431876443126-693270301:15: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  return dt.datetime.utcnow()
+SUCCESS: 6  |  FAILED: 28
+--- celda 12 [finished]
+
+--- celda 13 [finished]
+

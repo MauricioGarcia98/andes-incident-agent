@@ -2,6 +2,7 @@
 
 Uso: python3 tools/salidas_corrida.py 00a_modelos [archivo_destino.txt]
 Busca la corrida 'andes-<nombre>' más reciente (la crea tools/run_notebook.py).
+Para una tarea de un Job: python3 tools/salidas_corrida.py job:<run_id>:<task_key> [destino.txt]
 Enmascara el correo y los colores de terminal.
 """
 import base64, json, re, sys, urllib.parse
@@ -10,9 +11,16 @@ from databricks.sdk.service.jobs import ViewsToExport
 
 w = WorkspaceClient()
 nombre = sys.argv[1]
-r = next(x for x in w.jobs.list_runs(limit=25) if x.run_name == f"andes-{nombre}")
-run = w.jobs.get_run(r.run_id)
-html = w.jobs.export_run(run.tasks[0].run_id, views_to_export=ViewsToExport.CODE).views[0].content
+if nombre.startswith("job:"):
+    _, rid, key = nombre.split(":")
+    run = w.jobs.get_run(int(rid))
+    tarea = next(t for t in run.tasks if t.task_key == key)
+    run = w.jobs.get_run(tarea.run_id)
+else:
+    r = next(x for x in w.jobs.list_runs(limit=25) if x.run_name == f"andes-{nombre}")
+    run = w.jobs.get_run(r.run_id)
+    tarea = run.tasks[0]
+html = w.jobs.export_run(tarea.run_id, views_to_export=ViewsToExport.CODE).views[0].content
 modelo = re.search(r"__DATABRICKS_NOTEBOOK_MODEL = '([^']+)'", html).group(1)
 nb = json.loads(urllib.parse.unquote(base64.b64decode(modelo).decode()))
 limpiar = lambda s: re.sub(r"\x1b\[[0-9;]*m", "", re.sub(r"[\w.%+-]+@[\w.-]+", "<TU_CORREO>", s))

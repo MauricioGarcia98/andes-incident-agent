@@ -15,6 +15,18 @@
 
 # COMMAND ----------
 
+# Parámetros (widgets). Al correr a mano se usan los valores por defecto. En el Job (Fase 10) se pasan
+# como "Job parameters": así probás la compuerta con GATE=1.01 sin editar el notebook.
+dbutils.widgets.text("GATE", "0.80")              # umbral mínimo de aciertos
+dbutils.widgets.text("PASO", "1")                 # 1 = los 28 casos; 4 = uno de cada 4 (ahorra cuota)
+dbutils.widgets.text("COMPARAR_MODELOS", "si")    # "no" = termina después de la compuerta
+GATE = float(dbutils.widgets.get("GATE"))
+PASO = int(dbutils.widgets.get("PASO"))
+COMPARAR_MODELOS = dbutils.widgets.get("COMPARAR_MODELOS").strip().lower()
+print(f"GATE={GATE} | PASO={PASO} | COMPARAR_MODELOS={COMPARAR_MODELOS}")
+
+# COMMAND ----------
+
 import datetime as dt
 
 MIS = []
@@ -37,7 +49,7 @@ rows = spark.sql("""
 
 eval_data = [{"inputs": {"batch_id": r.batch_id},
               "expectations": {"root_cause": r.expected_root_cause, "action": r.expected_action}}
-             for r in rows]
+             for r in rows][::PASO]
 print(len(eval_data), "casos de evaluación")
 
 # COMMAND ----------
@@ -175,7 +187,6 @@ display(spark.createDataFrame(
 
 # COMMAND ----------
 
-GATE = 0.80
 rc = resumen_agente["root_cause_correct"]
 ac = resumen_agente["action_correct"]
 print(f"Causa correcta: {rc} | Acción correcta: {ac} | Umbral: {GATE}")
@@ -183,6 +194,11 @@ print(f"Causa correcta: {rc} | Acción correcta: {ac} | Umbral: {GATE}")
 assert rc is not None and rc >= GATE, f"GATE FALLÓ: causa correcta = {rc}"
 assert ac is not None and ac >= GATE, f"GATE FALLÓ: acción correcta = {ac}"
 print("GATE OK")
+
+# COMMAND ----------
+
+if COMPARAR_MODELOS == "no":
+    dbutils.notebook.exit(f"GATE OK (causa {rc:.3f}, acción {ac:.3f}); comparación de modelos omitida")
 
 # COMMAND ----------
 

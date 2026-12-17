@@ -266,3 +266,26 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 - **Resultado:** 0,00035 USD por incidente sin refuerzo (12 investigaciones reales). Con refuerzo, unos 0,00074 USD (el doble de tokens). Es decir, unos 7 centavos de dólar cada 100 incidentes. En Free Edition el costo real es 0; el teórico es el dato que importa en una empresa.
 - **Por qué gpt-oss y no Llama, en plata:** Llama 3.3 cobra ~7× más por token de entrada y usa ~2,5× más tokens. Acierta más sin refuerzo, pero con 5 líneas de código gpt-oss se le acerca a una fracción del costo.
 - **Ojo con el "tiempo hasta la revisión":** dio 5–8 minutos porque aprobé con un script. No es un MTTR real; lo será con personas aprobando.
+
+## Parte 8 — Automatizar: el Job y la compuerta
+
+### D25. Parámetros en vez de editar el notebook
+
+- **Contexto:** la guía dice "cambiá `GATE = 0.80` por `1.01`, corré y volvelo a 0.80".
+- **Problema:** si te olvidás de volverlo, la compuerta queda imposible y el Job falla siempre (o al revés, si probás con 0.0). Además, en cada corrida `08_eval` compara modelos y llama al juez: ~170 mil tokens que no hacen a la compuerta.
+- **Decisión:** widgets (`dbutils.widgets`) que el Job llena con "Job parameters": `GATE`, `PASO` y `COMPARAR_MODELOS`. A mano, los valores por defecto hacen lo mismo que antes. En el Job, `COMPARAR_MODELOS=no`.
+- **Alternativa:** dos notebooks (uno para la compuerta y otro de análisis). Es más limpio a largo plazo, pero duplica código para un principiante.
+
+### D26. La compuerta que se ejecutaba dos veces
+
+- **Qué pasó:** probé la compuerta con `GATE=1.01`. Falló como debía, pero en el resumen aparecían **dos** `eval_gate` fallidos.
+- **Cómo lo investigué:** (1) `attempt_number` de las tareas: 0 y 1, un reintento. (2) La configuración del Job: `max_retries` vacío, o sea, yo no pedí reintentos. (3) La documentación de Databricks: en serverless, los reintentos están "auto-optimizados" **por defecto**.
+- **Por qué es un problema:** reintentar tiene sentido ante fallas pasajeras (red, máquina). Una compuerta que no pasa va a fallar igual la segunda vez, y gasta el doble de tokens.
+- **Arreglo:** `disable_auto_optimization=True` en las tareas que usan el modelo. Verificado: con la compuerta imposible, falla **una** vez.
+- **Para contar:** "probar que la compuerta bloquea me reveló otra cosa: la plataforma reintentaba sola y duplicaba el costo de cada falla".
+
+### D27. Lo que no hice yo (y por qué)
+
+- **El Job con clics:** lo creé con el SDK (`tools/crear_job.py`) porque trabajo desde una sesión sin interfaz. El resultado es el mismo; Nahuel lo hace con clics para aprender dónde está cada cosa.
+- **Git folder con GitHub:** necesita un token personal de GitHub de Nahuel. Por regla, un token nunca pasa por el chat ni por mí: lo carga él en Databricks.
+- **El correo de aviso:** quedó configurado; confirmar que llegó solo puede hacerlo Nahuel mirando su casilla.

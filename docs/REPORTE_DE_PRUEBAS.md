@@ -245,3 +245,29 @@ Costo promedio por incidente (USD): 0.00035
 ```
 
 Consultas del dashboard: las 4 devuelven datos (ver `docs/evidencia/fase9_metricas.json`). El dashboard no se armó (REQUIERE UI).
+
+## Fase 10 — Job y compuerta — PROBADO CON CAMBIOS (10.3 REQUIERE UI, 10.4 NO PROBADO)
+
+**Corrida normal:**
+```
+JOB: TERMINATED/SUCCESS  1191s
+  run_pipeline_batches   SUCCESS       684s
+  investigate_failures   SUCCESS       177s
+  eval_gate              SUCCESS       321s
+     salida: GATE OK (causa 1.000, acción 1.000); comparación de modelos omitida
+```
+
+**Con `GATE=1.01` (antes del arreglo de reintentos):**
+```
+JOB: INTERNAL_ERROR/FAILED  1548s
+  run_pipeline_batches   SUCCESS       631s
+  investigate_failures   SUCCESS       390s
+  eval_gate              FAILED        279s   error: AssertionError: GATE FALLÓ: causa correcta = 1.0
+  eval_gate              FAILED        232s   error: AssertionError: GATE FALLÓ: causa correcta = 1.0   <- reintento automático
+```
+
+**Con `disable_auto_optimization` (solo `eval_gate`):**
+```
+JOB: INTERNAL_ERROR/FAILED  180s
+  eval_gate              FAILED        177s   error: AssertionError: GATE FALLÓ: causa correcta = 1.0
+```

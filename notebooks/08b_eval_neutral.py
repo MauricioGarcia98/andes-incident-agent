@@ -111,6 +111,14 @@ for b in combo:
 
 # COMMAND ----------
 
+# Celda 11: limpiar lo que los lotes R- escribieron (igual que 03c), para que 07a no los investigue en el Job.
+for t in ["bronze_orders", "silver_orders", "silver_quarantine", "gold_daily_sales",
+          "ops_pipeline_runs", "ops_dq_results"]:
+    spark.sql(f"DELETE FROM {t} WHERE batch_id LIKE 'R-%'")
+print("Limpieza hecha")
+
+# COMMAND ----------
+
 import json
 dbutils.notebook.exit(json.dumps({"sin_refuerzo": antes, "con_refuerzo": despues,
                                   "detalle": detalle, "combo": combo_out}, default=str))
