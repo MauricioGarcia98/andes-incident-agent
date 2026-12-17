@@ -23,7 +23,7 @@ print(run.state.result_state, w.jobs.get_run_output(run.tasks[0].run_id).noteboo
 |---|---|---|---|---|
 | A (acceso y humo) | PROBADO | 2026-12-17 | ~90 tokens LLM; 1 job serverless de 33 s | Token nuevo con `all-apis`: las 7 llamadas de humo OK. Esquema y carpeta creados. Notebook de humo en serverless: `SUCCESS`. Llama 3.3 70B responde; Llama 3.1 8B sigue deprecado. |
 | B (preparar material) | PROBADO | 2026-12-17 | — | `tools/extraer_notebooks.py` sacó del Anexo E **15 notebooks, 82 celdas** (coincide con la guía) a `notebooks/`. Ejecutor reutilizable: `tools/run_notebook.py <nb.py> [deps.py ...]`. |
-| 0 | EN PAUSA (cliente en serverless) | 2026-12-17 | ~16,7 mil tokens de chat + 3×14 textos de embeddings | Medición de 7 modelos de chat y 3 de embeddings **hecha** (sin 429 con pausas de 4 s). Elección de embeddings: `qwen3-embedding-0-6b`. Bloqueo: instalar el cliente `openai` en un job serverless (3 intentos fallidos, ver detalle). Esperando decisión de Nahuel. |
+| 0 | PROBADO CON CAMBIOS | 2026-12-17 | ~16,8 mil tokens de chat (medición) + ~0,3 mil (00a); 7 jobs serverless | `00a_modelos` final: `SUCCESS` en 103 s. Cambios: celdas `%pip install -q openai httpx` + `restartPython()`; `MODEL=databricks-meta-llama-3-3-70b-instruct` (provisorio hasta la Fase 6); `EMB_MODEL=databricks-qwen3-embedding-0-6b` (medido). Cliente: `get_open_ai_client()`. |
 | 1 | PENDIENTE | | | |
 | 2 | PENDIENTE | | | |
 | 3 | PENDIENTE | | | |
@@ -118,3 +118,13 @@ Referencias de la guía reproducidas: `order_id repetidos` → RB-02 y `archivo 
 | 1 | `%pip install -q openai databricks-openai` + `restartPython()` + medición | Corriendo 25 min sin terminar; cancelado. |
 | 2 | Igual, solo con las 2 llamadas de prueba de clientes (`notebooks/00b_clientes.py`) | Corriendo >10 min sin terminar; cancelado. → el cuelgue **no** es del modelo: está en instalar/reiniciar o en `DatabricksOpenAI()`. |
 | 3 | `%pip install -q openai` + `restartPython()` + `get_open_ai_client()` | `FAILED` en 72 s: `ModuleNotFoundError: No module named 'httpx'` (lo importa `databricks/sdk/mixins/open_ai_client.py`). |
+
+### Cierre de la Fase 0 (2026-12-17)
+
+- **Intento 4 (opción A, aprobada por Nahuel):** `%pip install -q openai httpx` + `restartPython()` + `get_open_ai_client()` → `SUCCESS` en 42 s.
+- Entorno base del job serverless (medido): Python 3.11.10, `openai` 3.72.0 y `httpx` 0.29.0 (recién instalados), **`databricks-sdk` 0.40.0**, **`mlflow` no instalado** (solo `mlflow-skinny` 2.11.4), `databricks-openai` no instalado.
+- **Diferencia con el notebook interactivo:** a Nahuel le alcanzó `%pip install openai` en interactivo; en job también hace falta `httpx`. El entorno base de un job no es el mismo que el del notebook interactivo.
+- **Decisión de cliente:** `w.serving_endpoints.get_open_ai_client()` con `openai` + `httpx`. `DatabricksOpenAI` (paquete `databricks-openai`) **no se adopta**: los dos jobs que lo instalaban quedaron colgados >10 min (sin poder ver dónde). Se eliminó `notebooks/00b_clientes.py`.
+- `00a_modelos` final en job serverless: `SUCCESS` en 103 s. Salida por celda en `docs/evidencia/fase0_00a_modelos_salida.txt`. Coincide con la prueba manual de Nahuel (`hola`, 47 tokens; `obtener_hora` con `'{}'`).
+- **Riesgo anotado para las fases 6–8:** `mlflow.genai.evaluate` y `Guidelines` necesitan MLflow 3; el job arranca con `mlflow-skinny` 2.11. Habrá que instalar `mlflow>=3` con `%pip` o fijar un entorno serverless más nuevo.
+- Herramienta nueva: `tools/salidas_corrida.py <nombre>` muestra la salida real de cada celda de la última corrida.

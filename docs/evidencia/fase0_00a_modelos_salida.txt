@@ -1,0 +1,24 @@
+# 00a_modelos: TERMINATED/SUCCESS
+--- celda 1 [finished]
+Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+--- celda 2 [finished]
+
+--- celda 3 [finished]
+databricks-bge-large-en                                 tarea: llm/v1/embeddings
+databricks-gemma-3-12b                                  tarea: llm/v1/chat
+databricks-gpt-oss-120b                                 tarea: llm/v1/chat
+databricks-gpt-oss-20b                                  tarea: llm/v1/chat
+databricks-gte-large-en                                 tarea: llm/v1/embeddings
+databricks-llama-4-maverick                             tarea: llm/v1/chat
+databricks-meta-llama-3-1-8b-instruct                   tarea: llm/v1/chat
+databricks-meta-llama-3-3-70b-instruct                  tarea: llm/v1/chat
+databricks-qwen3-embedding-0-6b                         tarea: llm/v1/embeddings
+databricks-qwen3-next-80b-a3b-instruct                  tarea: llm/v1/chat
+databricks-qwen35-122b-a10b                             tarea: llm/v1/chat
+--- celda 4 [finished]
+hola
+Tokens usados: CompletionUsage(completion_tokens=3, prompt_tokens=44, total_tokens=47, completion_tokens_details=None, prompt_tokens_details=PromptTokensDetails(audio_tokens=None, cache_write_tokens=None, cached_tokens=0, image_tokens=None, text_tokens=None), cache_read_input_tokens=0)
+--- celda 5 [finished]
+[ChatCompletionMessageFunctionToolCall(id='call_90be3b4d-4a53-47fe-91d5-d3253ff0524c', function=Function(arguments='{}', name='obtener_hora'), type='function')]
+--- celda 6 [finished]
+2 vectores de 1024 números cada uno

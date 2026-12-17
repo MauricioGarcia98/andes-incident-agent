@@ -1,4 +1,12 @@
 # Databricks notebook source
+# MAGIC %pip install -q openai httpx
+
+# COMMAND ----------
+
+dbutils.library.restartPython()
+
+# COMMAND ----------
+
 from databricks.sdk import WorkspaceClient
 
 w = WorkspaceClient()
@@ -9,7 +17,7 @@ for e in sorted(endpoints, key=lambda e: e.name):
 # COMMAND ----------
 
 client = w.serving_endpoints.get_open_ai_client()
-MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_CHAT"
+MODEL = "databricks-meta-llama-3-3-70b-instruct"
 
 r = client.chat.completions.create(
     model=MODEL,
@@ -39,7 +47,7 @@ print(r.choices[0].message.tool_calls)
 
 # COMMAND ----------
 
-EMB_MODEL = "PEGÁ_ACÁ_EL_NOMBRE_DEL_MODELO_DE_EMBEDDINGS"
+EMB_MODEL = "databricks-qwen3-embedding-0-6b"
 
 e = client.embeddings.create(model=EMB_MODEL, input=["hola mundo", "chau mundo"])
 print(len(e.data), "vectores de", len(e.data[0].embedding), "números cada uno")
