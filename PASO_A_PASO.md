@@ -192,8 +192,6 @@ En PySpark (la parte de datos) vas a ver:
 - **Medallion (Bronze/Silver/Gold):** capas. **Bronze** = crudo tal como llegó. **Silver** = limpio y validado. **Gold** = listo para negocio.
 - **Lakehouse / Delta Lake:** almacenamiento de archivos con capacidades de base de datos. Delta permite `UPDATE` y `DELETE`.
 - **Unity Catalog:** organiza todo como `catálogo.esquema.tabla` y controla permisos. **Volume:** carpeta gobernada para archivos (`/Volumes/...`).
-- **Serverless:** cómputo que Databricks maneja por vos.
-- **Job:** tarea programada o encadenada de Databricks.
 - **Calidad de datos (DQ):** controles automáticos (¿nulos? ¿duplicados? ¿llegaron suficientes filas?).
 - **Cuarentena:** tabla donde apartás las filas malas.
 - **Circuit breaker (cortacircuitos):** si un control crítico falla, el pipeline se detiene en vez de cargar datos malos.
