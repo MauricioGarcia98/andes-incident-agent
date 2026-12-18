@@ -1,0 +1,26 @@
+resources:
+  jobs:
+    andes_incidentes:
+      name: andes-incidentes-v3
+      description: Ingesta incremental desde la fuente (contrato + reconciliación) y agente que investiga lo que falló.
+      max_concurrent_runs: 1          # dos corridas a la vez moverían el mismo watermark
+      parameters:
+        - name: schema
+          default: ${var.schema}
+      tasks:
+        - task_key: ingesta
+          notebook_task:
+            notebook_path: ../notebooks/17_tarea_ingesta.py
+            base_parameters:
+              batch_id: "J-{{job.run_id}}"
+        - task_key: investigar
+          depends_on:
+            - task_key: ingesta
+          notebook_task:
+            notebook_path: ../notebooks/17_tarea_investigar.py
+            base_parameters:
+              limite: ${var.limite_investigaciones}
+      # Sin horario a propósito: cada corrida usa el modelo. Para programarlo, descomentá y elegí la hora.
+      # schedule:
+      #   quartz_cron_expression: "0 15 6 * * ?"
+      #   timezone_id: America/Argentina/Buenos_Aires

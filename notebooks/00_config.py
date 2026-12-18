@@ -25,6 +25,12 @@ from databricks.sdk import WorkspaceClient
 # 1) Dónde van a vivir tus datos
 CATALOG = "workspace"
 SCHEMA = "andes_incident_test"
+# v3: un Job desplegado con el bundle puede pasar otro esquema como parámetro "schema" (entorno dev/prod).
+# Sin ese parámetro (v1, v2, o corriendo a mano) queda el de siempre.
+try:
+    SCHEMA = dbutils.widgets.get("schema") or SCHEMA
+except Exception:
+    pass
 
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
 spark.sql(f"USE CATALOG {CATALOG}")

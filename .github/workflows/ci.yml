@@ -1,0 +1,45 @@
+# CI de la v3 (Fase 18b).
+#  - tests: en cada push y en cada PR. No necesita Databricks ni secretos.
+#  - bundle_dev: solo en PR hacia main, y solo si cargaste los secretos DATABRICKS_HOST y DATABRICKS_TOKEN
+#    en GitHub (Settings > Secrets and variables > Actions). Valida y despliega el bundle en dev.
+name: ci
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"          # la misma versión que serverless
+      - run: pip install -e ".[test]"
+      - run: pytest -v
+
+  bundle_dev:
+    if: github.event_name == 'pull_request'
+    needs: tests
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: ¿Hay credenciales?
+        id: cred
+        run: |
+          if [ -n "$DATABRICKS_TOKEN" ]; then echo "hay=si" >> "$GITHUB_OUTPUT"; else echo "hay=no" >> "$GITHUB_OUTPUT"; echo "Sin secretos: se saltea el despliegue."; fi
+      - uses: databricks/setup-cli@main
+        if: steps.cred.outputs.hay == 'si'
+      - name: Validar y desplegar en dev
+        if: steps.cred.outputs.hay == 'si'
+        run: |
+          databricks bundle validate --strict -t dev
+          databricks bundle deploy -t dev

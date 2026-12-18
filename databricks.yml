@@ -1,0 +1,43 @@
+# Bundle de la v3 (Fase 17): todo lo que se despliega en Databricks, descrito como código.
+# Comandos (ver PASO_A_PASO_v3.md):  databricks bundle validate --strict  |  deploy  |  run  |  destroy
+bundle:
+  name: andes-incident-agent
+
+include:
+  - resources/*.yml
+
+# Solo subimos lo que Databricks necesita para correr (no la documentación ni los tests).
+sync:
+  exclude:
+    - docs/**
+    - tests/**
+    - tools/**
+    - "*.md"
+    - .github/**
+
+variables:
+  catalog:
+    description: Catálogo de Unity Catalog
+    default: workspace
+  schema:
+    description: Esquema donde viven las tablas del proyecto
+    default: andes_incident_test
+  limite_investigaciones:
+    description: Cuántos lotes investiga el agente por corrida (cada uno cuesta ~13 mil tokens)
+    default: "2"
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      # Por defecto un bundle va a ~/.bundle. Lo ponemos DENTRO de la carpeta permitida del proyecto.
+      root_path: /Workspace/Users/${workspace.current_user.userName}/andes-incident-agent-test/bundle/${bundle.target}
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/andes-incident-agent-test/bundle/${bundle.target}
+    variables:
+      schema: andes_incident_prod
+      limite_investigaciones: "6"
