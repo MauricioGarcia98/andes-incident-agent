@@ -296,7 +296,9 @@ def cargar_runbooks_fuentes():
     v1 = [tuple(r) for r in spark.table("ops_runbooks").where("runbook_id < 'RB-10'")
           .select("runbook_id", "title", "symptoms", "steps", "safe_action").collect()]
     schema = "runbook_id string, title string, symptoms string, steps string, safe_action string"
-    spark.createDataFrame(v1 + RUNBOOKS_SRC, schema).write.mode("overwrite").saveAsTable("ops_runbooks")
+    # v3 (Fase 22a): INSERT OVERWRITE en vez de reemplazar la tabla. Reemplazarla exige ser DUEÑO;
+    # sobrescribir el contenido alcanza con permiso de escritura (MODIFY), que es lo que tiene el job.
+    spark.createDataFrame(v1 + RUNBOOKS_SRC, schema).write.insertInto("ops_runbooks", overwrite=True)
     _RB_CACHE.clear()
     return spark.table("ops_runbooks").count()
 

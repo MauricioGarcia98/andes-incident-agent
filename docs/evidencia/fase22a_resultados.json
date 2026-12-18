@@ -1,0 +1,92 @@
+{
+ "fase": "v3 22a — identidad técnica con permisos mínimos y prod",
+ "fecha": "2026-12-18",
+ "identidad": {
+  "nombre": "andes-job-runner",
+  "entitlements": [
+   "workspace-access",
+   "databricks-sql-access"
+  ],
+  "grupos": 0,
+  "ordenes_permisos": {
+   "andes_incident_test": 24,
+   "andes_incident_prod": 13
+  },
+  "deploy_1": "403 run_as requiere servicePrincipal.user -> rol otorgado al usuario que despliega; deploy_2 OK"
+ },
+ "prueba_permisos_final": {
+  "total": 9,
+  "como_se_esperaba": 9,
+  "detalle": {
+   "leer ops_incident_proposals": "pasa",
+   "leer ops_runbooks": "pasa",
+   "leer ops_prompt_publicado": "pasa",
+   "leer ops_scenarios": "falla INSUFFICIENT_PERMISSIONS",
+   "leer ops_eval_results": "falla INSUFFICIENT_PERMISSIONS",
+   "leer ldp_silver_orders": "falla INSUFFICIENT_PERMISSIONS",
+   "UPDATE ops_prompt_publicado WHERE 1=0": "falla UnauthorizedAccessException",
+   "GRANT a sí misma": "falla (no tiene MANAGE)",
+   "load_prompt del registro": "falla Permission denied to create prompt"
+  },
+  "hallazgo": "SET TBLPROPERTIES pasó con MODIFY (expectativa mía equivocada); revertido con UNSET"
+ },
+ "registro_de_prompts": {
+  "sin_privilegios": "Permission denied to create prompt",
+  "con_CREATE_FUNCTION": "Permission denied to update prompt",
+  "documentacion": "CREATE FUNCTION + EXECUTE + MANAGE sobre el esquema para ver o crear",
+  "decision": "copia publicada ops_prompt_publicado (SELECT + sha256)",
+  "CREATE_FUNCTION_revocado": true
+ },
+ "job_dev_como_identidad": {
+  "estado": "SUCCESS",
+  "duracion_aprox_s": 238,
+  "prompt_version": 2,
+  "investigados": [
+   {
+    "batch_id": "INC-004",
+    "root_cause": "source_down",
+    "action": "RETRY_INGESTION",
+    "tokens": 12159
+   },
+   {
+    "batch_id": "INC-007",
+    "root_cause": "source_schema_change",
+    "action": "REQUEST_SOURCE_RESEND",
+    "tokens": 14019
+   }
+  ],
+  "tokens_total": 26178,
+  "reconciliacion": "EXTRA_EN_LAGO +3 (fuente 1389, lago 1392)"
+ },
+ "job_aplicar_como_identidad": {
+  "corrida_1": "disparó el job de prod por búsqueda por nombre (aplicadas: [])",
+  "corrida_2": {
+   "estado": "SUCCESS",
+   "segundos": 61,
+   "TEST-23C": "ACKNOWLEDGED",
+   "limpieza_ok": true
+  }
+ },
+ "prod": {
+  "preparar_17b_s": 112,
+  "tablas_iniciales": 9,
+  "runbooks": 15,
+  "prompts_publicados": [
+   1,
+   2
+  ],
+  "deploy": "14 recursos creados",
+  "job": {
+   "estado": "SUCCESS",
+   "segundos": 145,
+   "filas_traidas": 1409,
+   "insertadas": 1409,
+   "reconciliacion": "OK 1389=1389",
+   "investigados": 0,
+   "tokens": 0
+  },
+  "pipeline": "COMPLETED",
+  "app": "RUNNING (deployment SUCCEEDED)",
+  "dashboard": "ACTIVE"
+ }
+}

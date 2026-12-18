@@ -3,6 +3,7 @@
 # NO es dry_run: deja la propuesta PENDING_APPROVAL para que un humano la decida en la App.
 dbutils.widgets.text("batch_id", "")
 dbutils.widgets.text("schema", "andes_incident_test")
+dbutils.widgets.text("prompt_version", "2")
 
 # COMMAND ----------
 
@@ -14,7 +15,7 @@ import json
 
 LOTE = dbutils.widgets.get("batch_id").strip()
 assert LOTE, "Completá el widget batch_id"
-version = registrar_prompts()["v2"]
+version = int(dbutils.widgets.get("prompt_version"))     # solo cargar: registrar lo hace 22b
 usar_prompt(version)
 usar_runbooks("v2")
 o = investigate(LOTE)

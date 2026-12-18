@@ -32,10 +32,14 @@ try:
 except Exception:
     pass
 
-spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
+# v3 (Fase 22a): crear SOLO si falta. "CREATE ... IF NOT EXISTS" pide permiso de crear aunque ya exista,
+# y la identidad del job (permisos mínimos) no lo tiene: no lo necesita, porque el esquema ya existe.
+if not spark.catalog.databaseExists(f"{CATALOG}.{SCHEMA}"):
+    spark.sql(f"CREATE SCHEMA {CATALOG}.{SCHEMA}")
 spark.sql(f"USE CATALOG {CATALOG}")
 spark.sql(f"USE SCHEMA {SCHEMA}")
-spark.sql(f"CREATE VOLUME IF NOT EXISTS {CATALOG}.{SCHEMA}.landing")
+if "landing" not in [r[1] for r in spark.sql(f"SHOW VOLUMES IN {CATALOG}.{SCHEMA}").collect()]:
+    spark.sql(f"CREATE VOLUME {CATALOG}.{SCHEMA}.landing")
 LANDING = f"/Volumes/{CATALOG}/{SCHEMA}/landing"
 
 # 2) Qué modelos de IA vas a usar (los elegiste en la Fase 0)

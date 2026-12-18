@@ -32,9 +32,23 @@ variables:
   limite_investigaciones:
     description: Cuántos lotes investiga el agente por corrida (cada uno cuesta ~13 mil tokens)
     default: "2"
+  prompt_version:
+    description: Versión del prompt del agente en el registro de MLflow que usa el job (2 = adoptada en la Fase 22b)
+    default: "2"
+  job_runner:
+    description: Identidad técnica (service principal) con permisos mínimos con la que corren los jobs (Fase 22a)
+    lookup:
+      service_principal: andes-job-runner
   app_name:
     description: Nombre de la App (único en el workspace, máx. 30 caracteres, minúsculas y guiones)
     default: andes-aprob-${workspace.current_user.domain_friendly_name}
+
+# La identidad de los jobs necesita LEER los notebooks que el bundle sube (nada más: CAN_VIEW).
+permissions:
+  - level: CAN_MANAGE
+    user_name: ${workspace.current_user.userName}
+  - level: CAN_VIEW
+    service_principal_name: ${var.job_runner}
 
 targets:
   dev:

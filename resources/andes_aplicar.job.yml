@@ -5,6 +5,13 @@ resources:
       name: andes-aplicar-aprobadas
       description: Ejecuta las propuestas con status APPROVED (decididas por un humano en la App).
       max_concurrent_runs: 1
+      # Fase 22a: corre como la identidad técnica con permisos mínimos, no como vos.
+      run_as:
+        service_principal_name: ${var.job_runner}
+      # La identidad de la App solo puede CORRER este job (el botón "Aplicar aprobadas").
+      permissions:
+        - level: CAN_MANAGE_RUN
+          service_principal_name: ${resources.apps.andes_aprobaciones.service_principal_client_id}
       parameters:
         - name: schema
           default: ${var.schema}

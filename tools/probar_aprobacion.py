@@ -50,7 +50,10 @@ with sql.connect(server_hostname=w.config.host.replace("https://", ""), http_pat
                                     {"p": PID, "yo": yo})[0]
 
 # 4) El job de aplicar (el que dispara el botón de la App).
-job = next(j for j in w.jobs.list() if j.settings.name.endswith("andes-aplicar-aprobadas"))
+# Ojo: desde que existe prod hay DOS jobs con ese nombre. El de dev lleva el prefijo "[dev ...]"
+# (modo development del bundle); sin filtrar por él, la primera versión de esta prueba disparó el de prod.
+job = next(j for j in w.jobs.list() if j.settings.name.endswith("andes-aplicar-aprobadas")
+           and j.settings.name.startswith("[dev "))
 t0 = time.time()
 run = w.jobs.run_now_and_wait(job.job_id)
 res["job_estado"] = str(run.state.result_state)

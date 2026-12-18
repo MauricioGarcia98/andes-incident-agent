@@ -419,3 +419,16 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 
 ### D55. Una propuesta real para que decida Nahuel (Fase 23)
 - S-03 (borrado físico, EXTRA +3 desde la Fase 16) se investigó sin `dry_run`: `RECONCILE_DELETES` (f0c8d7b6). No la aprobé yo: la aprobación humana es el punto del proyecto.
+
+### D56. La identidad técnica se crea (Fase 22a, aprobado por Nahuel)
+- `andes-job-runner`, sin grupos ni rol de admin. Permisos tabla por tabla (lo nuevo empieza cerrado), `REVOKE ALL` sobre las respuestas de la evaluación. Los endpoints fundacionales no admiten permisos en Free Edition.
+- Para usar `run_as`, quien despliega necesita `servicePrincipal.user` sobre la identidad (403 en el primer deploy).
+- La prueba de permisos no es destructiva (sin `DROP`). Se corrigió una expectativa mía: `MODIFY` permite `SET TBLPROPERTIES`.
+
+### D57. El job no lee el registro de prompts: lee una copia publicada (Fase 22a)
+- Leer el registro exige `MANAGE` sobre el esquema (medido: sin permisos, "create prompt"; con CREATE FUNCTION, "update prompt"). `MANAGE` permitiría que la identidad se dé permisos.
+- Una persona publica la versión adoptada en `ops_prompt_publicado` (hash SHA-256); el job solo tiene SELECT y verifica el hash. Fueron 3 intentos: sacar el registro del job, dar CREATE FUNCTION (revertido) y el rediseño.
+
+### D58. Prod desplegado (Fase 22a, aprobado por Nahuel)
+- El esquema lo prepara una persona (`17b_preparar_entorno`, con freno si no se pasa el esquema); el job corre como la identidad. El job sigue sin horario; la alerta sí es diaria.
+- Primera corrida: reconciliación OK (dev da EXTRA +3 por su historia de pruebas).

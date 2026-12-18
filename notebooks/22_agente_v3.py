@@ -52,12 +52,41 @@ def registrar_prompts():
     return versiones
 
 
-def usar_prompt(version_mlflow):
-    """Carga una versión del registro y la deja como SYSTEM del agente (investigate lee SYSTEM al empezar)."""
+def usar_prompt(version_mlflow, fuente="registro"):
+    """Carga una versión del prompt y la deja como SYSTEM del agente (investigate lee SYSTEM al empezar).
+    fuente="registro": del registro de MLflow (lo usa quien evalúa, 22b; necesita permisos de dueño).
+    fuente="publicado": de la copia publicada en ops_prompt_publicado (lo usa el job con permisos mínimos)."""
     global SYSTEM
-    import mlflow
-    SYSTEM = mlflow.genai.load_prompt(f"prompts:/{PROMPT_NOMBRE}/{version_mlflow}").template
+    if fuente == "registro":
+        import mlflow
+        SYSTEM = mlflow.genai.load_prompt(f"prompts:/{PROMPT_NOMBRE}/{version_mlflow}").template
+        return SYSTEM
+    import hashlib
+    fila = spark.sql("SELECT template, sha256 FROM ops_prompt_publicado WHERE prompt_name = :n AND version = :v",
+                     {"n": PROMPT_NOMBRE, "v": int(version_mlflow)}).first()
+    assert fila is not None, (f"La versión {version_mlflow} del prompt no está publicada en ops_prompt_publicado: "
+                              "que una persona corra 22e_publicar_prompt")
+    assert hashlib.sha256(fila.template.encode()).hexdigest() == fila.sha256, "La copia publicada no coincide con su hash"
+    SYSTEM = fila.template
     return SYSTEM
+
+
+def publicar_prompt(version_mlflow):
+    """Fase 22a. Lo corre una PERSONA (dueña del esquema): copia una versión del registro a ops_prompt_publicado.
+    Por qué: leer del registro de prompts pide CREATE FUNCTION + EXECUTE + MANAGE sobre el esquema (medido), y
+    MANAGE le permitiría a la identidad técnica darse permisos a sí misma. Con la copia, al job le alcanza SELECT."""
+    import hashlib, mlflow
+    texto = mlflow.genai.load_prompt(f"prompts:/{PROMPT_NOMBRE}/{version_mlflow}").template
+    spark.sql("""CREATE TABLE IF NOT EXISTS ops_prompt_publicado (prompt_name STRING, version INT, template STRING,
+                 sha256 STRING, publicado_por STRING, publicado_en TIMESTAMP)""")
+    spark.sql("""MERGE INTO ops_prompt_publicado d USING (SELECT :n AS prompt_name, :v AS version, :t AS template,
+                 :h AS sha256) o ON d.prompt_name = o.prompt_name AND d.version = o.version
+                 WHEN MATCHED THEN UPDATE SET template = o.template, sha256 = o.sha256,
+                      publicado_por = current_user(), publicado_en = current_timestamp()
+                 WHEN NOT MATCHED THEN INSERT (prompt_name, version, template, sha256, publicado_por, publicado_en)
+                      VALUES (o.prompt_name, o.version, o.template, o.sha256, current_user(), current_timestamp())""",
+              {"n": PROMPT_NOMBRE, "v": int(version_mlflow), "t": texto, "h": hashlib.sha256(texto.encode()).hexdigest()})
+    return {"version": int(version_mlflow), "caracteres": len(texto)}
 
 
 def usar_runbooks(version):

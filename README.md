@@ -103,6 +103,15 @@ databricks bundle validate --strict && databricks bundle deploy
 databricks bundle run andes_incidentes
 ```
 
+Producción, con la identidad técnica de permisos mínimos (detalle en la guía v3, 22.1 y 22.7):
+
+```bash
+PARAMS='{"schema":"andes_incident_prod"}' python3 tools/run_bundle_notebook.py 17b_preparar_entorno
+python3 tools/permisos_minimos.py andes_incident_prod
+databricks bundle deploy -t prod
+databricks bundle run -t prod andes_incidentes
+```
+
 Todo lo demás (pipeline, alerta, dashboard, App, Genie) está en [`PASO_A_PASO_v3.md`](PASO_A_PASO_v3.md).
 
 ## Limitaciones conocidas
@@ -110,7 +119,9 @@ Todo lo demás (pipeline, alerta, dashboard, App, Genie) está en [`PASO_A_PASO_
 - v1: dos de los 28 casos siguen con la acción equivocada (proponen QUARANTINE).
 - v3: el agente acierta 25/27 en la evaluación con repeticiones; los 2 errores (y su causa) están en la guía v3, 22.4.
 - El dashboard, Genie y la App se crean por código y están probados por API, pero **mirarlos** y el correo de la alerta son pasos de interfaz (`REQUIERE UI`).
-- Prod y la identidad técnica del job están diseñados, no desplegados: esperan aprobación.
+- El job lee el prompt de una copia publicada (`ops_prompt_publicado`) y no del registro de MLflow: leer el registro exige `MANAGE`, que la identidad técnica no debe tener. Al adoptar una versión nueva, una persona corre `22e_publicar_prompt`.
+- En Free Edition los endpoints de modelos fundacionales no tienen permisos configurables: cualquier identidad del workspace puede usarlos.
+- Prod (`andes_incident_prod`) está desplegado, pero el job no tiene horario: se corre a mano o se le activa el `schedule`.
 - Los tiempos de revisión humana medidos son artificiales, porque las aprobaciones se hicieron por script.
 
 Más detalle en [`docs/REPORTE_DE_PRUEBAS.md`](docs/REPORTE_DE_PRUEBAS.md), [`docs/DIARIO_DE_DECISIONES.md`](docs/DIARIO_DE_DECISIONES.md) y [`docs/CAMBIOS_RESPECTO_A_V2.md`](docs/CAMBIOS_RESPECTO_A_V2.md).

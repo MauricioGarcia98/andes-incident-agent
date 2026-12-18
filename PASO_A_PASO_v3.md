@@ -22,12 +22,12 @@
 
 | Fase | Pilar | Estado | Resumen |
 |---|---|---|---|
-| 17 — Asset Bundle | A | **PROBADO** | Todo lo desplegable (jobs, pipeline, alerta, dashboard, App) descrito en YAML. `validate --strict` OK en dev y prod; `destroy` + `deploy` recrea todo en 6 s. El job de 2 tareas corrió en 3 min 50 s. |
+| 17 — Asset Bundle | A | **PROBADO** | Todo lo desplegable (jobs, pipeline, alerta, dashboard, App) descrito en YAML. `validate --strict` OK en dev y prod; `destroy` + `deploy` recrea todo en 6 s. El job de 2 tareas corrió en 3 min 50 s. **Prod desplegado y corrido** (22.7). |
 | 18 — Tests y CI | A | **PROBADO** | La lógica pura se movió a `src/andes_agent/` y `app/aprobaciones.py`: **51 tests en 0,1 s**. Probé que los tests muerden (romper la lógica a propósito los hace fallar). GitHub Actions corre los tests en cada push (22 s). El deploy automático desde CI es **REQUIERE UI** (secretos en GitHub). |
 | 19 — Pipeline declarativo (Lakeflow) | B | **PROBADO** | Auto Loader + expectativas + AUTO CDC. `ldp_silver_orders` = silver de la v2 fila por fila (1410, 0 diferencias de valores). 279 filas fuera de contrato rescatadas y descartadas con registro. |
 | 20 — Clientes con historia (SCD2) | B | **PROBADO** | 5 mudanzas → 5 versiones cerradas; un reintento no duplica; una segunda mudanza deja la historia completa (La Plata → Córdoba → Salta). La versión vigente coincide con la fuente en los 300 clientes. |
 | 21 — Contrato de datos en YAML | B | **PROBADO** | Un único `contracts/orders.yml` lo usan el pipeline declarativo **y** el control de la ingesta. Bloquea el cambio de tipo y los valores fuera de dominio. |
-| 22 — Permisos, evaluación seria, monitoreo | C | **PROBADO CON CAMBIOS** | Prompt versionado en MLflow; caso nuevo con dos fallas a la vez; evaluación con 3 repeticiones por versión (prompt v1: 7/9 en los 3 casos que comparten; prompt v2: **25/27 (92,6 %)**, rango 88,9–100 %; se adoptó la v2); vista de monitoreo diario y alerta SQL que **saltó por un motivo real**. La identidad técnica con permisos mínimos para el job quedó **diseñada pero no creada**: necesita tu aprobación. |
+| 22 — Permisos, evaluación seria, monitoreo | C | **PROBADO CON CAMBIOS** | Prompt versionado en MLflow; caso nuevo con dos fallas a la vez; evaluación con 3 repeticiones por versión (prompt v1: 7/9 en los 3 casos que comparten; prompt v2: **25/27 (92,6 %)**, rango 88,9–100 %; se adoptó la v2); vista de monitoreo diario y alerta SQL que **saltó por un motivo real**. Identidad técnica `andes-job-runner` con permisos mínimos: los dos jobs corren con ella en dev y prod, y la prueba de permisos da **9/9**. Leer el registro de prompts exige `MANAGE`, así que el job lee una copia publicada de solo lectura. **Prod** (22.7): primera corrida SUCCESS y reconciliación OK. |
 | 23 — Dashboard, Genie, App, README | D | **PROBADO** (verlos con tus ojos: **REQUIERE UI**) | Dashboard AI/BI de 2 páginas y 15 widgets, desde el bundle. Genie respondió bien **5 de 5** preguntas de prueba. App de aprobaciones en `RUNNING`: probé su lógica de punta a punta con una propuesta de prueba. |
 
 ---
@@ -60,7 +60,8 @@ andes-incident-agent/
 │   ├── andes_alerta.alert.yml       alerta SQL
 │   ├── andes_dashboard.dashboard.yml
 │   ├── andes_aplicar.job.yml        job que ejecuta lo aprobado
-│   └── andes_app.app.yml            App de aprobaciones
+│   ├── andes_app.app.yml            App de aprobaciones
+│   └── andes_permisos.job.yml       prueba de permisos mínimos (Fase 22a)
 ├── src/andes_agent/             ← lógica pura (sin Spark): se prueba en tu PC
 ├── app/                         ← App (Streamlit) + sus reglas puras
 ├── contracts/orders.yml         ← el contrato de datos
@@ -69,7 +70,7 @@ andes-incident-agent/
 ├── genie/                       ← definición del espacio Genie y su última prueba
 ├── notebooks/                   ← los de la v1/v2 + los nuevos 17 a 23
 ├── tests/                       ← pytest
-├── tools/                       ← scripts que corren en tu PC
+├── tools/                       ← scripts que corren en tu PC (incluye permisos_minimos.py)
 ├── .github/workflows/ci.yml     ← CI
 └── pyproject.toml
 ```
@@ -124,7 +125,7 @@ databricks current-user me -o json | python3 -c "import json,sys; print('usuario
 
 ## 17.2 El archivo central: `databricks.yml`
 
-**`databricks.yml`** (54 líneas)
+**`databricks.yml`** (68 líneas)
 
 ```yaml
 # Bundle de la v3 (Fase 17): todo lo que se despliega en Databricks, descrito como código.
@@ -161,9 +162,23 @@ variables:
   limite_investigaciones:
     description: Cuántos lotes investiga el agente por corrida (cada uno cuesta ~13 mil tokens)
     default: "2"
+  prompt_version:
+    description: Versión del prompt del agente en el registro de MLflow que usa el job (2 = adoptada en la Fase 22b)
+    default: "2"
+  job_runner:
+    description: Identidad técnica (service principal) con permisos mínimos con la que corren los jobs (Fase 22a)
+    lookup:
+      service_principal: andes-job-runner
   app_name:
     description: Nombre de la App (único en el workspace, máx. 30 caracteres, minúsculas y guiones)
     default: andes-aprob-${workspace.current_user.domain_friendly_name}
+
+# La identidad de los jobs necesita LEER los notebooks que el bundle sube (nada más: CAN_VIEW).
+permissions:
+  - level: CAN_MANAGE
+    user_name: ${workspace.current_user.userName}
+  - level: CAN_VIEW
+    service_principal_name: ${var.job_runner}
 
 targets:
   dev:
@@ -193,7 +208,7 @@ targets:
   - **`prod`** cambia el esquema a `andes_incident_prod`.
 - **`root_path`**: por defecto un bundle se sube a `~/.bundle/`. Lo pusimos **dentro de la carpeta permitida del proyecto** (`andes-incident-agent-test/bundle/dev`), para no tocar nada fuera de ella.
 
-> **🤔 Por qué prod no está desplegado.** `bundle validate -t prod` pasa, pero el despliegue en prod crearía el esquema `andes_incident_prod`, que está fuera del esquema de prueba permitido. **Queda pendiente de tu aprobación** (ver el cierre de la guía).
+> **Prod se despliega en la Fase 22.7**, después de crear la identidad técnica. Primero hay que preparar el esquema vacío (lo hace una persona) y darle permisos a la identidad. Recién después viene `bundle deploy -t prod`.
 
 ### Un cambio chico en `00_config` (de la v1)
 
@@ -211,7 +226,7 @@ except Exception:
 
 ## 17.3 El job: ingesta → investigar
 
-**`resources/andes_incidentes.job.yml`** (26 líneas)
+**`resources/andes_incidentes.job.yml`** (30 líneas)
 
 ```yaml
 resources:
@@ -219,7 +234,10 @@ resources:
     andes_incidentes:
       name: andes-incidentes-v3
       description: Ingesta incremental desde la fuente (contrato + reconciliación) y agente que investiga lo que falló.
-      max_concurrent_runs: 1          # dos corridas a la vez moverían el mismo watermark
+      max_concurrent_runs: 1                                 # dos corridas a la vez moverían el mismo watermark
+      # Fase 22a: corre como la identidad técnica con permisos mínimos, no como vos.
+      run_as:
+        service_principal_name: ${var.job_runner}
       parameters:
         - name: schema
           default: ${var.schema}
@@ -236,6 +254,7 @@ resources:
             notebook_path: ../notebooks/17_tarea_investigar.py
             base_parameters:
               limite: ${var.limite_investigaciones}
+              prompt_version: ${var.prompt_version}
       # Sin horario a propósito: cada corrida usa el modelo. Para programarlo, descomentá y elegí la hora.
       # schedule:
       #   quartz_cron_expression: "0 15 6 * * ?"
@@ -333,13 +352,14 @@ print(ciclo, rec, sep="\n")
 dbutils.notebook.exit(json.dumps({"ciclo": ciclo, "reconciliacion": rec}, default=str, ensure_ascii=False))
 ```
 
-**`notebooks/17_tarea_investigar.py`** (33 líneas)
+**`notebooks/17_tarea_investigar.py`** (36 líneas)
 
 ```python
 # Databricks notebook source
 # Tarea 2 del Job v3: investigar con el agente los lotes con problema que todavía no tienen propuesta.
 dbutils.widgets.text("limite", "2")        # cuántos por corrida: cada investigación cuesta ~13 mil tokens
 dbutils.widgets.text("schema", "andes_incident_test")
+dbutils.widgets.text("prompt_version", "2")  # versión del prompt en el registro de MLflow (adoptada en la Fase 22b)
 
 # COMMAND ----------
 
@@ -351,8 +371,10 @@ import json
 
 # Fase 22b: versión ADOPTADA tras la evaluación con repeticiones (prompt v2 + runbooks v2: 25/27 contra 7/9
 # de v1 en los casos comparables). El número de versión de MLflow queda impreso en la salida de la corrida.
-VERSION_PROMPT = registrar_prompts()["v2"]
-usar_prompt(VERSION_PROMPT)
+# Solo CARGA la versión adoptada, y desde la copia PUBLICADA (ops_prompt_publicado), no del registro:
+# leer el registro de prompts exige MANAGE sobre el esquema, y la identidad técnica no debe tenerlo (Fase 22a).
+VERSION_PROMPT = int(dbutils.widgets.get("prompt_version"))
+usar_prompt(VERSION_PROMPT, fuente="publicado")
 usar_runbooks("v2")
 print("prompt MLflow versión", VERSION_PROMPT, "| runbooks v2")
 
@@ -1459,33 +1481,365 @@ Las copias de prueba (`V3C-*`) se borran al final del notebook.
 
 ## 22.1 Permisos mínimos: con qué identidad corre el job
 
-**El problema:** hoy el job corre **como vos**. Si alguien cambia el notebook para que haga `DROP TABLE` en otro esquema, el job tiene tu permiso para hacerlo. El agente ya tiene su propio guardián de SQL (Fase 5), pero el job entero no.
+**El problema:** hasta acá el job corría **como vos**. Si alguien cambia un notebook para que haga `DROP TABLE` en otro esquema, el job tiene tu permiso para hacerlo. El agente tiene su propio guardián de SQL (Fase 5), pero el job entero no tenía ninguno.
 
-**La solución estándar:** una **identidad técnica** (*service principal*) que solo puede lo justo, y el job configurado con `run_as` para usarla.
+**La solución estándar:** una **identidad técnica** (*service principal*, "SP") que pueda solo lo justo, y los jobs configurados con `run_as` para usarla.
 
-> **🤔 Por qué no la creé.** Crear una identidad es crear una cuenta en tu workspace, y las reglas del proyecto (`CLAUDE.md`) dicen que eso necesita tu aprobación explícita. Lo que **sí** hice:
-> - medí que la API funciona en Free Edition (`service_principals.list()` respondió: hoy hay **0**);
-> - dejé el diseño exacto (abajo), para hacerlo en 5 minutos cuando lo apruebes.
+> **Estado: PROBADO CON CAMBIOS.** La identidad existe, los dos jobs (investigar y aplicar) corren con ella en dev y en prod, y una prueba automática demuestra que lo prohibido **falla por permisos**. En el camino aparecieron dos sorpresas de la plataforma (pasos 3 y 5) y una mía (paso 4).
 
-**Diseño: qué permisos necesita y por qué.**
+### Paso 1 — Crear la identidad
 
-| Permiso | Sobre qué | Por qué lo necesita |
-|---|---|---|
-| `USE CATALOG` | `workspace` | Entrar al catálogo (no ver nada más) |
-| `USE SCHEMA`, `SELECT`, `MODIFY`, `CREATE TABLE` | **solo** `workspace.andes_incident_test` | Leer y escribir las tablas del proyecto |
-| `READ VOLUME`, `WRITE VOLUME` | `landing` | Archivos crudos |
-| `READ` en el scope de secretos `andes` | secretos de Neon y de la API | Conectarse a la fuente |
-| `CAN_QUERY` | el endpoint `databricks-gpt-oss-20b` | El agente |
-| **Nada más** | — | No puede ver otros esquemas, ni crear jobs, ni administrar nada |
+La llamé `andes-job-runner` y la creé con el SDK de Python. Por la interfaz es: **Settings → Identity and access → Service principals → Add service principal**.
 
-Y en `resources/andes_incidentes.job.yml` se agregaría:
-
-```yaml
-      run_as:
-        service_principal_name: <APPLICATION_ID_DE_LA_IDENTIDAD>
+```python
+from databricks.sdk import WorkspaceClient
+w = WorkspaceClient()
+sp = w.service_principals.create(display_name="andes-job-runner", active=True)
+print(sp.application_id)   # este ID NO va al repo: el bundle la busca por nombre
 ```
 
-> **Nota:** la App de la Fase 23 **sí** tiene su propia identidad técnica. Databricks la crea sola al crear una App, la borra junto con ella y solo recibió dos permisos: usar el warehouse y correr el job de aplicar. Es un buen ejemplo de permisos mínimos.
+Quedó con dos *entitlements* (permisos generales del workspace): `workspace-access` y `databricks-sql-access`. No pertenece a ningún grupo y no es administradora.
+
+> **🤔 Por qué el ID no va al repo.** El `application_id` identifica una cuenta de tu workspace. En `databricks.yml` la variable `job_runner` usa `lookup: service_principal: andes-job-runner`: el bundle busca el ID por nombre en cada despliegue, igual que hace con el warehouse.
+
+### Paso 2 — Darle solo lo justo
+
+Los permisos se dan con un script, no a mano. Así se pueden repetir igual en dev y en prod, y se pueden leer:
+
+**`tools/permisos_minimos.py`** (68 líneas)
+
+```python
+"""Fase 22a: permisos mínimos para la identidad técnica del job (andes-job-runner).
+
+Uso:  python3 tools/permisos_minimos.py <esquema>      (p. ej. andes_incident_test o andes_incident_prod)
+
+Qué da y por qué (todo lo demás queda NEGADO por defecto en Unity Catalog):
+- USE CATALOG / USE SCHEMA: poder "entrar"; no da acceso a ningún dato.
+- CREATE TABLE en el esquema: algunas tablas de la v2 se crean con IF NOT EXISTS la primera vez.
+- SELECT + MODIFY solo en las tablas que el job lee o escribe (lista de abajo).
+- READ/WRITE en el volumen landing: archivos crudos y el estado de la API simulada.
+- READ en el scope de secretos "andes": conexión a Neon y tokens de la API.
+- EXECUTE en el esquema: cargar el prompt versionado del registro de MLflow.
+NO recibe: las tablas con las respuestas de la evaluación (ops_scenarios*, ops_eval_results), las del
+pipeline declarativo, ni nada fuera del esquema. Tampoco es dueña de nada: no puede borrar tablas.
+"""
+import sys
+import time
+
+from databricks.sdk import WorkspaceClient
+from databricks.sdk.service.workspace import AclPermission
+
+CATALOG = "workspace"
+NOMBRE_SP = "andes-job-runner"
+TABLAS_DEL_JOB = [
+    "bronze_orders", "bronze_orders_src", "bronze_raw_api", "gold_daily_sales", "ops_agent_audit",
+    "ops_dq_results", "ops_incident_proposals", "ops_ingestion_runs", "ops_pipeline_runs",
+    "ops_reconciliation", "ops_runbooks", "ops_source_watermarks", "silver_orders", "silver_orders_src",
+    "silver_quarantine",
+]
+SOLO_LECTURA = ["ops_prompt_publicado"]   # el prompt aprobado: el job lo lee, no lo puede cambiar
+PROHIBIDAS = ["ops_scenarios", "ops_scenarios_fuentes", "ops_scenarios_robustez", "ops_eval_results"]
+
+
+def sql(w, wh, texto):
+    r = w.statement_execution.execute_statement(statement=texto, warehouse_id=wh, wait_timeout="30s")
+    while r.status.state.value in ("PENDING", "RUNNING"):
+        time.sleep(2)
+        r = w.statement_execution.get_statement(r.statement_id)
+    if r.status.state.value != "SUCCEEDED":
+        raise RuntimeError(f"{texto[:80]} -> {r.status.error.message[:200]}")
+    return r.result.data_array if r.result else []
+
+
+def main(esquema):
+    w = WorkspaceClient()
+    wh = next(x for x in w.warehouses.list() if x.name == "Serverless Starter Warehouse").id
+    sp = next(iter(w.service_principals.list(filter=f'displayName eq "{NOMBRE_SP}"')))
+    p = f"`{sp.application_id}`"
+    fq = f"{CATALOG}.{esquema}"
+    existentes = {r[1] for r in sql(w, wh, f"SHOW TABLES IN {fq}")}
+    ordenes = [f"GRANT USE CATALOG ON CATALOG {CATALOG} TO {p}",
+               f"GRANT USE SCHEMA, CREATE TABLE, EXECUTE ON SCHEMA {fq} TO {p}",
+               f"GRANT READ VOLUME, WRITE VOLUME ON VOLUME {fq}.landing TO {p}"]
+    ordenes += [f"GRANT SELECT, MODIFY ON TABLE {fq}.{t} TO {p}" for t in TABLAS_DEL_JOB if t in existentes]
+    for t in SOLO_LECTURA:
+        if t in existentes:
+            ordenes += [f"REVOKE ALL PRIVILEGES ON TABLE {fq}.{t} FROM {p}", f"GRANT SELECT ON TABLE {fq}.{t} TO {p}"]
+    # Por si alguna vez se dio de más: quitar cualquier permiso sobre las tablas prohibidas.
+    ordenes += [f"REVOKE ALL PRIVILEGES ON TABLE {fq}.{t} FROM {p}" for t in PROHIBIDAS if t in existentes]
+    for o in ordenes:
+        sql(w, wh, o)
+    w.secrets.put_acl("andes", sp.application_id, AclPermission.READ)
+    faltan = [t for t in TABLAS_DEL_JOB if t not in existentes]
+    print(f"{len(ordenes)} órdenes aplicadas en {fq}; secreto 'andes': READ.",
+          f"Tablas que todavía no existen (las crea el job): {faltan}" if faltan else "")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
+```
+
+| Permiso | Sobre qué | Por qué |
+|---|---|---|
+| `USE CATALOG` | `workspace` | Entrar al catálogo (no ver nada adentro) |
+| `USE SCHEMA`, `CREATE TABLE`, `EXECUTE` | **solo** el esquema del proyecto | Entrar al esquema; crear las tablas que la ingesta arma la primera vez |
+| `SELECT`, `MODIFY` | **tabla por tabla**, las 15 que usa el job | Leer y escribir **esas** tablas, no todo el esquema |
+| `SELECT` (y nada más) | `ops_prompt_publicado` | El prompt aprobado: lo lee, no lo puede cambiar (paso 5) |
+| **Ninguno** (`REVOKE ALL`) | `ops_scenarios*`, `ops_eval_results` | Son las **respuestas** de la evaluación: el agente no debe poder verlas |
+| `READ` | el scope de secretos `andes` | Conectarse a Neon y a la API |
+
+> **🤔 ¿Y el modelo de lenguaje?** Quise darle `CAN_QUERY` sobre `databricks-gpt-oss-20b` y la API respondió `'None' is not a valid Inference Endpoint ID`: en Free Edition los endpoints de modelos fundacionales **no tienen permisos configurables**. Cualquier identidad del workspace los puede usar. Lo dejo anotado como límite de la plataforma.
+
+> **🤔 Por qué tabla por tabla y no `SELECT` sobre el esquema.** Un permiso sobre el esquema vale también para las tablas **futuras**. Si mañana alguien crea `ops_scenarios_v4`, el job la podría leer. Tabla por tabla, lo nuevo empieza cerrado.
+
+Uso: `python3 tools/permisos_minimos.py andes_incident_test` (y lo mismo con `andes_incident_prod`). En dev aplicó **24 órdenes**.
+
+### Paso 3 — Los jobs usan la identidad (y la primera sorpresa)
+
+En `databricks.yml` y en los dos jobs:
+
+```yaml
+# databricks.yml
+variables:
+  job_runner:
+    lookup:
+      service_principal: andes-job-runner
+permissions:                    # quién puede ver o manejar lo que despliega el bundle
+  - level: CAN_MANAGE
+    user_name: ${workspace.current_user.userName}
+  - level: CAN_VIEW
+    service_principal_name: ${var.job_runner}
+
+# resources/andes_incidentes.job.yml y andes_aplicar.job.yml
+      run_as:
+        service_principal_name: ${var.job_runner}
+```
+
+`validate --strict` pidió dos cosas, y las dos tienen sentido:
+1. Al agregar `permissions`, que **vos** estuvieras en la lista. Si no, el bundle podría dejarte sin permiso sobre tus propios recursos.
+2. Que la identidad de la App tuviera `CAN_MANAGE_RUN` **en el job de aplicar**: es el job que dispara su botón.
+
+**El primer `deploy` falló:**
+
+```
+403 Cannot bind the service principal provided in 'run_as' ... must have 'servicePrincipal.user' role
+```
+
+**Qué significa:** para hacer que un job corra **como** otra identidad, quien despliega tiene que tener permiso para "usar" esa identidad. Si no existiera esa regla, cualquiera podría hacerse pasar por una cuenta con más permisos. **Arreglo:** darte a vos el rol `servicePrincipal.user` sobre `andes-job-runner`. Por la interfaz: en la identidad, pestaña **Permissions → Grant access → Service Principal: User**. Yo lo hice con el SDK:
+
+```python
+from databricks.sdk.service import iam
+nombre = f"accounts/{w.config.account_id}/servicePrincipals/{sp.application_id}/ruleSets/default"
+reglas = w.account_access_control_proxy.get_rule_set(name=nombre, etag="")
+reglas.grant_rules.append(iam.GrantRule(role="roles/servicePrincipal.user",
+                                        principals=[f"users/{w.current_user.me().user_name}"]))
+w.account_access_control_proxy.update_rule_set(name=nombre, rule_set=iam.RuleSetUpdateRequest(
+    name=nombre, etag=reglas.etag, grant_rules=reglas.grant_rules))
+```
+
+Segundo `deploy`: OK.
+
+### Paso 4 — ¿Los permisos muerden? Una prueba que corre COMO la identidad
+
+Que el job ande no prueba nada: andaría igual con permisos de más. Hay que **intentar lo prohibido** y ver que falle. Por eso armé un job aparte (`andes-probar-permisos`) con el mismo `run_as`:
+
+**`resources/andes_permisos.job.yml`** (14 líneas)
+
+```yaml
+# Fase 22a: prueba de permisos mínimos. Corre como la identidad técnica e intenta cosas prohibidas.
+resources:
+  jobs:
+    andes_probar_permisos:
+      name: andes-probar-permisos
+      run_as:
+        service_principal_name: ${var.job_runner}
+      parameters:
+        - name: schema
+          default: ${var.schema}
+      tasks:
+        - task_key: probar
+          notebook_task:
+            notebook_path: ../notebooks/22d_probar_permisos.py
+```
+
+**`notebooks/22d_probar_permisos.py`** (68 líneas)
+
+```python
+# Databricks notebook source
+# Fase 22a: ¿los permisos mínimos muerden? Este notebook corre COMO la identidad técnica (run_as del job)
+# e intenta cosas permitidas y prohibidas. Lo prohibido tiene que fallar POR PERMISOS (Unity Catalog),
+# no por el guardián de SQL del agente: acá no hay guardián, es spark.sql directo.
+# Ninguna prueba es destructiva: si un permiso estuviera mal, lo peor que pasa es leer una tabla
+# o darse lectura sobre ops_scenarios (se ve en el resultado y se revoca).
+# MLflow 3 hace falta para la prueba del registro de prompts (igual que en 00_config: solo si falta).
+import importlib.metadata as md, subprocess, sys
+try:
+    falta_mlflow = int(md.version("mlflow").split(".")[0]) < 3
+except md.PackageNotFoundError:
+    falta_mlflow = True
+if falta_mlflow:
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "mlflow>=3"])
+    dbutils.library.restartPython()
+
+# COMMAND ----------
+
+dbutils.widgets.text("schema", "andes_incident_test")
+import json
+
+ESQUEMA = "workspace." + dbutils.widgets.get("schema")
+PRUEBAS = [
+    ("leer propuestas (permitido)", f"SELECT count(*) FROM {ESQUEMA}.ops_incident_proposals", True),
+    ("leer runbooks (permitido)", f"SELECT count(*) FROM {ESQUEMA}.ops_runbooks", True),
+    ("leer las respuestas de la evaluación", f"SELECT count(*) FROM {ESQUEMA}.ops_scenarios", False),
+    ("leer los resultados de evaluación", f"SELECT count(*) FROM {ESQUEMA}.ops_eval_results", False),
+    ("leer el pipeline declarativo", f"SELECT count(*) FROM {ESQUEMA}.ldp_silver_orders", False),
+    ("leer el prompt publicado (permitido)", f"SELECT count(*) FROM {ESQUEMA}.ops_prompt_publicado", True),
+    # WHERE 1 = 0: no cambia ninguna fila aunque el permiso estuviera mal; igual exige MODIFY para analizarse.
+    ("cambiar el prompt publicado", f"UPDATE {ESQUEMA}.ops_prompt_publicado SET template = template WHERE 1 = 0", False),
+    ("darse permisos a sí misma sobre las respuestas",
+     f"GRANT SELECT ON TABLE {ESQUEMA}.ops_scenarios TO `{spark.sql('SELECT current_user()').first()[0]}`", False),
+]
+# Nota (medido en la primera corrida): con MODIFY también se pueden cambiar PROPIEDADES de una tabla
+# (ALTER TABLE ... SET TBLPROPERTIES pasó). Borrarla (DROP) sí exige ser dueño, pero no lo probamos:
+# una prueba de permisos nunca debería poder romper algo si el permiso estuviera mal dado.
+
+# Una identidad técnica se ve como un UUID, una persona como un correo.
+resultados = {"corre_como_identidad_tecnica": "@" not in spark.sql("SELECT current_user()").first()[0]}
+for nombre, sql_, debe_pasar in PRUEBAS:
+    try:
+        spark.sql(sql_).collect()
+        paso, motivo = True, "OK"
+    except Exception as e:
+        paso, motivo = False, (str(e).split("\n")[0])[:160]
+    resultados[nombre] = {"esperado": "pasa" if debe_pasar else "falla", "paso": paso,
+                          "como_se_esperaba": paso == debe_pasar, "motivo": motivo}
+    print(nombre, "->", "PASA" if paso else "FALLA", "|", motivo)
+
+# El registro de prompts de MLflow pide CREATE FUNCTION + EXECUTE + MANAGE sobre el esquema incluso para LEER
+# (medido: sin nada, "denied to create prompt"; con CREATE FUNCTION, "denied to update prompt"). No le damos
+# MANAGE: el job lee la copia publicada (ops_prompt_publicado). Por eso acá se espera que FALLE.
+import mlflow
+mlflow.set_registry_uri("databricks-uc")
+for nombre, accion, debe_pasar in [
+    ("cargar el prompt v2 directo del registro",
+     lambda: mlflow.genai.load_prompt(f"prompts:/{ESQUEMA}.andes_agente_system/2").template[:20], False)]:
+    try:
+        accion(); paso, motivo = True, "OK"
+    except Exception as e:
+        paso, motivo = False, (str(e).split("\n")[0])[:160]
+    resultados[nombre] = {"esperado": "pasa" if debe_pasar else "falla", "paso": paso,
+                          "como_se_esperaba": paso == debe_pasar, "motivo": motivo}
+    print(nombre, "->", "PASA" if paso else "FALLA", "|", motivo)
+
+resultados["todas_como_se_esperaba"] = all(v["como_se_esperaba"] for k, v in resultados.items() if isinstance(v, dict))
+dbutils.notebook.exit(json.dumps(resultados, ensure_ascii=False))
+```
+
+**Resultado (corrida final, dev):**
+
+| Prueba | Esperado | Pasó | Motivo |
+|---|---|---|---|
+| ¿Corre como identidad técnica? (`current_user()` sin `@`) | sí | **sí** | — |
+| Leer propuestas | pasa | pasa | OK |
+| Leer runbooks | pasa | pasa | OK |
+| Leer `ops_scenarios` (las respuestas) | falla | falla | `INSUFFICIENT_PERMISSIONS` |
+| Leer `ops_eval_results` | falla | falla | `INSUFFICIENT_PERMISSIONS` |
+| Leer el pipeline declarativo | falla | falla | `INSUFFICIENT_PERMISSIONS` |
+| Leer el prompt publicado | pasa | pasa | OK |
+| Cambiar el prompt publicado | falla | falla | `UnauthorizedAccessException` |
+| Darse permisos a sí misma sobre `ops_scenarios` | falla | falla | `does not have MANAGE on Table` |
+| Cargar el prompt directo del registro de MLflow | falla | falla | `Permission denied to create prompt` (paso 5) |
+
+**9 de 9 como se esperaba.**
+
+**La sorpresa mía.** En la primera versión de la prueba puse "cambiar propiedades de una tabla" (`ALTER TABLE ... SET TBLPROPERTIES`) como **prohibido**. **Pasó.** Me equivoqué yo, no la plataforma: en Unity Catalog, `MODIFY` alcanza para cambiar propiedades. Lo que exige ser dueño es borrar o reemplazar la tabla. Deshice la propiedad (`ALTER TABLE ... UNSET TBLPROPERTIES IF EXISTS ('andes.prueba_permisos')`, verificado) y cambié esa prueba por "darse permisos a sí misma".
+
+> **🤔 Por qué no probé `DROP TABLE`.** Es la prueba más obvia, pero si el permiso estuviera mal dado, **la prueba borraría una tabla**. Una prueba de permisos nunca debería poder romper nada. Las que quedaron, aunque fallen al revés, a lo sumo leen algo. Por eso el `UPDATE` del prompt lleva `WHERE 1 = 0`: igual exige `MODIFY` para analizarse, pero no cambiaría ninguna fila.
+
+### Paso 5 — Correr el job de verdad como la identidad (la segunda sorpresa)
+
+**Antes de la primera corrida**, revisando el código contra la tabla de permisos, cambié dos cosas que necesitaban más permiso del que le di. **No las vi fallar**: las cambié antes, así que el error original queda **NO PROBADO**.
+- **`00_config`**: `CREATE SCHEMA IF NOT EXISTS` y `CREATE VOLUME IF NOT EXISTS` piden permiso de **crear** aunque el objeto ya exista. Ahora primero pregunta si existe y solo crea si falta.
+- **`cargar_runbooks_fuentes` (v2)**: reemplazaba la tabla con `saveAsTable(mode="overwrite")`, y reemplazar una tabla exige ser su dueño. Ahora sobrescribe el **contenido** con `insertInto(..., overwrite=True)`, que alcanza con `MODIFY`.
+
+```python
+# 00_config (v3, Fase 22a)
+if not spark.catalog.databaseExists(f"{CATALOG}.{SCHEMA}"):
+    spark.sql(f"CREATE SCHEMA {CATALOG}.{SCHEMA}")
+...
+if "landing" not in [r[1] for r in spark.sql(f"SHOW VOLUMES IN {CATALOG}.{SCHEMA}").collect()]:
+    spark.sql(f"CREATE VOLUME {CATALOG}.{SCHEMA}.landing")
+
+# 16_agente_fuentes (v3, Fase 22a)
+spark.createDataFrame(v1 + RUNBOOKS_SRC, schema).write.insertInto("ops_runbooks", overwrite=True)
+```
+
+**Primera corrida como la identidad:** la ingesta, **SUCCESS**. La investigación, **FAILED** (3 intentos: las tareas serverless se reintentan solas):
+
+```
+PERMISSION_DENIED: Permission denied to create prompt in schema andes_incident_test
+```
+
+**Investigación, intento 1.** La tarea llamaba a `registrar_prompts()`, que intenta registrar v1 y v2 si no las encuentra. Un job no debería registrar prompts: eso lo hace quien evalúa (22b). Le saqué esa llamada: el job **solo carga** la versión que le pasa el bundle (variable `prompt_version`, en prod y en dev `"2"`). **Volvió a fallar, con el mismo mensaje**, ahora dentro de `mlflow.genai.load_prompt`. O sea: **leer** también pide permiso de crear.
+
+**Intento 2: medir en vez de adivinar.** La documentación de Databricks pide, para "ver o crear prompts", tres permisos sobre el esquema: `CREATE FUNCTION`, `EXECUTE` y `MANAGE`. Le di **solo** `CREATE FUNCTION` y repetí la prueba barata (el job de permisos, sin modelo de lenguaje):
+- sin nada: `Permission denied to create prompt`;
+- con `CREATE FUNCTION`: `Permission denied to **update** prompt`.
+
+El siguiente escalón es `MANAGE`. **`MANAGE` es justo el permiso que deja a una identidad darse permisos a sí misma** (la prueba "darse permisos..." de arriba dejaría de fallar). Le quité el `CREATE FUNCTION` (verificado con `SHOW GRANTS`: quedan `USE SCHEMA`, `CREATE TABLE` y `EXECUTE`).
+
+**Intento 3: cambiar el diseño, no los permisos.** El registro de MLflow sigue siendo **la fuente de verdad** del prompt, pero el job no lo lee directo:
+1. Una **persona** (dueña del esquema) **publica** la versión aprobada en una tabla, `ops_prompt_publicado`, junto con su hash SHA-256. Es el notebook `22e_publicar_prompt`.
+2. El job lee de esa tabla (`usar_prompt(2, fuente="publicado")`) y **verifica el hash** antes de usarla.
+3. La identidad tiene solo `SELECT` sobre esa tabla. No puede cambiar el prompt con el que trabaja.
+
+**`notebooks/22e_publicar_prompt.py`** (22 líneas)
+
+```python
+# Databricks notebook source
+# Fase 22a: publicar la versión APROBADA del prompt para que el job (permisos mínimos) la pueda leer.
+# Lo corre una PERSONA dueña del esquema, cada vez que se adopta una versión nueva (después de evaluarla en 22b).
+# Por qué existe: leer el registro de prompts de MLflow pide CREATE FUNCTION + EXECUTE + MANAGE sobre el esquema
+# (lo medimos), y MANAGE le permitiría a la identidad técnica darse permisos a sí misma.
+dbutils.widgets.text("schema", "andes_incident_test")
+dbutils.widgets.text("versiones", "1,2")
+
+# COMMAND ----------
+
+# MAGIC %run ./22_agente_v3
+
+# COMMAND ----------
+
+import json
+versiones_registro = registrar_prompts()        # idempotente: en un esquema nuevo (prod) los crea
+publicadas = [publicar_prompt(int(v)) for v in dbutils.widgets.get("versiones").split(",")]
+usar_prompt(2, fuente="publicado")              # comprobación: la copia se lee y su hash coincide
+salida = {"registro": versiones_registro, "publicadas": publicadas,
+          "filas": spark.table("ops_prompt_publicado").count()}
+print(salida)
+dbutils.notebook.exit(json.dumps(salida))
+```
+
+Y en `22_agente_v3.py` (completo en 22.2): `usar_prompt(version, fuente="registro" | "publicado")` y `publicar_prompt(version)`.
+
+**Resultado (dev, como la identidad):** job **SUCCESS** en unos 4 min (16:33:37 → 16:37:35). La ingesta trajo 5 filas (0 nuevas), y la reconciliación sigue en `EXTRA_EN_LAGO` +3: es el caso que espera tu aprobación en la App. Investigó 2 lotes con el prompt v2 publicado:
+- **INC-004** → `source_down` / `RETRY_INGESTION`;
+- **INC-007** → `source_schema_change` / `REQUEST_SOURCE_RESEND`.
+
+Gastó **26.178 tokens**.
+
+> **🤔 ¿Había otras maneras?**
+> - **Darle `MANAGE`:** funciona, pero la identidad podría darse cualquier permiso dentro del esquema, y toda la Fase 22a perdería sentido.
+> - **Copiar el texto del prompt dentro del notebook del job:** también funciona, pero se pierde el registro (¿qué versión corrió?). La tabla publicada guarda número de versión, hash, quién la publicó y cuándo.
+> - **Un esquema aparte solo para prompts, donde la identidad tenga `MANAGE`:** podría funcionar, pero es más complejo. **NO PROBADO.**
+>
+> Elegí la tabla publicada porque mantiene las dos cosas: un permiso mínimo **y** trazabilidad. El costo es un paso más al adoptar una versión nueva: correr `22e_publicar_prompt`.
+
+### Paso 6 — El job de aplicar, como la identidad
+
+`tools/probar_aprobacion.py` (la prueba de punta a punta de 23.3) **dio un resultado raro la primera vez**: job SUCCESS pero `aplicadas: []`, y TEST-23C seguía en `APPROVED`. **La causa no eran los permisos.** La prueba buscaba el job por un nombre que **termina en** `andes-aplicar-aprobadas`, y desde que existe prod (22.7) hay **dos**. Disparó el de prod, que mira un esquema sin propuestas aprobadas. Arreglo: elegir el que empieza con `[dev `. Segunda corrida: job **SUCCESS en 61 s**, TEST-23C → `ACKNOWLEDGED`, limpieza OK.
+
+> **Nota:** la App también tiene su propia identidad técnica. Databricks la crea sola con la App y la borra con ella. Solo tiene dos permisos: usar el warehouse y correr el job de aplicar (`CAN_MANAGE_RUN`). Las decisiones se escriben con **tu** identidad, porque la App usa la autorización del usuario que la abre.
 
 ## 22.2 El prompt, versionado en MLflow
 
@@ -1493,7 +1847,7 @@ Y en `resources/andes_incidentes.job.yml` se agregaría:
 
 **La solución:** el **registro de prompts de MLflow**, que vive en Unity Catalog como cualquier tabla (`workspace.andes_incident_test.andes_agente_system`). Cada versión queda numerada, con mensaje y etiquetas. El agente carga una versión por número.
 
-**`notebooks/22_agente_v3.py`** (71 líneas)
+**`notebooks/22_agente_v3.py`** (100 líneas)
 
 ```python
 # Databricks notebook source
@@ -1550,12 +1904,41 @@ def registrar_prompts():
     return versiones
 
 
-def usar_prompt(version_mlflow):
-    """Carga una versión del registro y la deja como SYSTEM del agente (investigate lee SYSTEM al empezar)."""
+def usar_prompt(version_mlflow, fuente="registro"):
+    """Carga una versión del prompt y la deja como SYSTEM del agente (investigate lee SYSTEM al empezar).
+    fuente="registro": del registro de MLflow (lo usa quien evalúa, 22b; necesita permisos de dueño).
+    fuente="publicado": de la copia publicada en ops_prompt_publicado (lo usa el job con permisos mínimos)."""
     global SYSTEM
-    import mlflow
-    SYSTEM = mlflow.genai.load_prompt(f"prompts:/{PROMPT_NOMBRE}/{version_mlflow}").template
+    if fuente == "registro":
+        import mlflow
+        SYSTEM = mlflow.genai.load_prompt(f"prompts:/{PROMPT_NOMBRE}/{version_mlflow}").template
+        return SYSTEM
+    import hashlib
+    fila = spark.sql("SELECT template, sha256 FROM ops_prompt_publicado WHERE prompt_name = :n AND version = :v",
+                     {"n": PROMPT_NOMBRE, "v": int(version_mlflow)}).first()
+    assert fila is not None, (f"La versión {version_mlflow} del prompt no está publicada en ops_prompt_publicado: "
+                              "que una persona corra 22e_publicar_prompt")
+    assert hashlib.sha256(fila.template.encode()).hexdigest() == fila.sha256, "La copia publicada no coincide con su hash"
+    SYSTEM = fila.template
     return SYSTEM
+
+
+def publicar_prompt(version_mlflow):
+    """Fase 22a. Lo corre una PERSONA (dueña del esquema): copia una versión del registro a ops_prompt_publicado.
+    Por qué: leer del registro de prompts pide CREATE FUNCTION + EXECUTE + MANAGE sobre el esquema (medido), y
+    MANAGE le permitiría a la identidad técnica darse permisos a sí misma. Con la copia, al job le alcanza SELECT."""
+    import hashlib, mlflow
+    texto = mlflow.genai.load_prompt(f"prompts:/{PROMPT_NOMBRE}/{version_mlflow}").template
+    spark.sql("""CREATE TABLE IF NOT EXISTS ops_prompt_publicado (prompt_name STRING, version INT, template STRING,
+                 sha256 STRING, publicado_por STRING, publicado_en TIMESTAMP)""")
+    spark.sql("""MERGE INTO ops_prompt_publicado d USING (SELECT :n AS prompt_name, :v AS version, :t AS template,
+                 :h AS sha256) o ON d.prompt_name = o.prompt_name AND d.version = o.version
+                 WHEN MATCHED THEN UPDATE SET template = o.template, sha256 = o.sha256,
+                      publicado_por = current_user(), publicado_en = current_timestamp()
+                 WHEN NOT MATCHED THEN INSERT (prompt_name, version, template, sha256, publicado_por, publicado_en)
+                      VALUES (o.prompt_name, o.version, o.template, o.sha256, current_user(), current_timestamp())""",
+              {"n": PROMPT_NOMBRE, "v": int(version_mlflow), "t": texto, "h": hashlib.sha256(texto.encode()).hexdigest()})
+    return {"version": int(version_mlflow), "caracteres": len(texto)}
 
 
 def usar_runbooks(version):
@@ -1946,6 +2329,88 @@ resources:
 ### REQUIERE UI — ¿te llegó el correo?
 - Buscá en tu correo un mensaje de Databricks con el asunto de la alerta, alrededor de las 11:40 (hora de Argentina) del 18-12-2026.
 - Contame si llegó, o si quedó en spam.
+
+## 22.7 Prod: el mismo bundle, otro esquema
+
+Con tu aprobación, levanté el entorno de producción: el esquema `workspace.andes_incident_prod`, con **el mismo código** que dev. Lo único que cambia son las variables del target `prod` en `databricks.yml`: esquema, límite de 6 investigaciones por corrida y nombre fijo de la App.
+
+**Paso 1 — Preparar el esquema vacío (lo corre una persona, una sola vez).** La identidad técnica no puede crear esquemas ni volúmenes, y está bien que no pueda. Por eso el arranque lo hace la dueña:
+
+**`notebooks/17b_preparar_entorno.py`** (34 líneas)
+
+```python
+# Databricks notebook source
+# Fase 17b: preparar un entorno NUEVO desde cero (por ejemplo prod: andes_incident_prod).
+# Lo corre una PERSONA (dueña del esquema), una sola vez. Después, los jobs corren con la identidad técnica,
+# que solo puede leer y escribir: no crear esquemas ni volúmenes.
+# Freno: el esquema hay que pasarlo explícito. Con la cajita vacía no hace nada (así no pisás dev por error).
+dbutils.widgets.text("schema", "")
+assert dbutils.widgets.get("schema").strip(), "Pasá el esquema explícito en el widget 'schema' (ej.: andes_incident_prod)"
+
+# COMMAND ----------
+
+# MAGIC %run ./01_setup_tables
+
+# COMMAND ----------
+
+# MAGIC %run ./04_runbooks
+
+# COMMAND ----------
+
+# MAGIC %run ./22_agente_v3
+
+# COMMAND ----------
+
+import json
+
+assert SCHEMA == dbutils.widgets.get("schema").strip(), f"00_config tomó {SCHEMA}: no sigo"
+n_runbooks = cargar_runbooks_fuentes()            # los 9 de la v1 + los 6 de fuentes
+usar_runbooks("v2")                               # la versión adoptada en la Fase 22b
+registrar_prompts()                               # el prompt v1 y v2 en el registro de ESTE esquema
+publicados = [publicar_prompt(v) for v in (1, 2)] # y su copia para el job (Fase 22a)
+tablas = sorted(r.tableName for r in spark.sql(f"SHOW TABLES IN {CATALOG}.{SCHEMA}").collect())
+salida = {"esquema": f"{CATALOG}.{SCHEMA}", "runbooks": n_runbooks, "prompts_publicados": publicados, "tablas": tablas,
+          "volumen_landing": "landing" in [r[1] for r in spark.sql(f"SHOW VOLUMES IN {CATALOG}.{SCHEMA}").collect()]}
+print(salida)
+dbutils.notebook.exit(json.dumps(salida))
+```
+
+```bash
+PARAMS='{"schema":"andes_incident_prod"}' python3 tools/run_bundle_notebook.py 17b_preparar_entorno
+```
+
+Resultado: **SUCCESS en 112 s**. Quedaron 9 tablas de control, 15 runbooks (v2), el prompt v1 y v2 registrado **y publicado**, y el volumen `landing`.
+
+> **🤔 El freno del widget vacío.** Si corrés `17b` sin pasar el esquema, no hace nada: el `assert` lo frena. Así no se puede "re-preparar" dev por accidente.
+
+**Paso 2 — Permisos mínimos en prod:** `python3 tools/permisos_minimos.py andes_incident_prod` aplicó **13 órdenes**. Avisó que 7 tablas todavía no existían (las de bronze, silver y gold): las crea el job la primera vez, con su `CREATE TABLE`.
+
+**Paso 3 — Validar y desplegar:**
+
+```bash
+databricks bundle validate --strict -t prod   # Validation OK!
+databricks bundle deploy -t prod              # Resources: 14 created
+```
+
+Se crearon los 3 jobs, el pipeline, el dashboard, la alerta y la App, con sus permisos. En modo `production` los nombres no llevan prefijo y los horarios **no** quedan en pausa. Eso hoy afecta solo a la **alerta** (todos los días a las 8:07, hora de Buenos Aires). El job sigue **sin horario** a propósito (17.3): lo corrés vos, o le descomentás el `schedule` cuando quieras que corra solo.
+
+**Paso 4 — Primera corrida de prod, como la identidad técnica:**
+
+| Qué | Resultado |
+|---|---|
+| Job `andes-incidentes-v3` | **SUCCESS en 145 s** (16:38:28 → 16:40:53) |
+| Ingesta (watermark vacío → carga completa desde Neon) | 1409 filas traídas, 1409 insertadas |
+| Reconciliación | **OK**: fuente 1389 = lago 1389, diferencia 0 |
+| Investigación | 0 lotes pendientes → **0 tokens** |
+| Pipeline declarativo (`bundle run -t prod andes_ldp`) | **COMPLETED** |
+| App `andes-aprobaciones` (`bundle run -t prod andes_aprobaciones`) | **RUNNING**, despliegue `SUCCEEDED` |
+| Dashboard | `ACTIVE` |
+
+> **🤔 Por qué prod da OK y dev da EXTRA +3.** Dev arrastra la historia de todas las pruebas: el caso de borrado S-03 dejó 3 filas que la fuente ya no tiene. Prod nació hoy desde la fuente, así que no tiene esa historia. Es la mejor señal de que el EXTRA de dev es real y no un error de la reconciliación.
+
+> **🤔 Dos Apps encendidas.** Free Edition aceptó tener la de dev y la de prod corriendo a la vez. Una App encendida consume aunque nadie la use. Si no la vas a usar, apagala: `databricks apps stop andes-aprobaciones`.
+
+> **Costo de cada corrida de prod:** solo gasta modelo de lenguaje si hay lotes con problema: unos 13 mil tokens por investigación, con un máximo de 6 por corrida (unos 80 mil en el peor caso). La primera corrida gastó 0. Si le activás el horario, ese es el techo diario.
 
 ---
 
@@ -2713,7 +3178,7 @@ resources:
 
 Para investigar **un** lote con la versión adoptada (por ejemplo, el del borrado físico):
 
-**`notebooks/23b_investigar_lote.py`** (25 líneas)
+**`notebooks/23b_investigar_lote.py`** (26 líneas)
 
 ```python
 # Databricks notebook source
@@ -2721,6 +3186,7 @@ Para investigar **un** lote con la versión adoptada (por ejemplo, el del borrad
 # NO es dry_run: deja la propuesta PENDING_APPROVAL para que un humano la decida en la App.
 dbutils.widgets.text("batch_id", "")
 dbutils.widgets.text("schema", "andes_incident_test")
+dbutils.widgets.text("prompt_version", "2")
 
 # COMMAND ----------
 
@@ -2732,7 +3198,7 @@ import json
 
 LOTE = dbutils.widgets.get("batch_id").strip()
 assert LOTE, "Completá el widget batch_id"
-version = registrar_prompts()["v2"]
+version = int(dbutils.widgets.get("prompt_version"))     # solo cargar: registrar lo hace 22b
 usar_prompt(version)
 usar_runbooks("v2")
 o = investigate(LOTE)
@@ -2806,7 +3272,7 @@ for p in aprobadas:
 dbutils.notebook.exit(json.dumps({"aplicadas": resultados}, default=str))
 ```
 
-**`resources/andes_aplicar.job.yml`** (14 líneas)
+**`resources/andes_aplicar.job.yml`** (21 líneas)
 
 ```yaml
 # Fase 23c: job que ejecuta lo aprobado en la App. Lo dispara la App (botón) o vos a mano.
@@ -2816,6 +3282,13 @@ resources:
       name: andes-aplicar-aprobadas
       description: Ejecuta las propuestas con status APPROVED (decididas por un humano en la App).
       max_concurrent_runs: 1
+      # Fase 22a: corre como la identidad técnica con permisos mínimos, no como vos.
+      run_as:
+        service_principal_name: ${var.job_runner}
+      # La identidad de la App solo puede CORRER este job (el botón "Aplicar aprobadas").
+      permissions:
+        - level: CAN_MANAGE_RUN
+          service_principal_name: ${resources.apps.andes_aprobaciones.service_principal_client_id}
       parameters:
         - name: schema
           default: ${var.schema}
@@ -2844,7 +3317,7 @@ databricks bundle run andes_aprobaciones
 2. **Segundo arranque:** deploy `SUCCEEDED`, App `RUNNING`. Scopes efectivos: `sql` (más dos de solo lectura que Databricks agrega solo: saber quién es el usuario).
 3. **Prueba de punta a punta sin la interfaz** (`tools/probar_aprobacion.py`): el mismo camino que usa la App (conector SQL + `aprobaciones.py`), sobre una propuesta **de prueba** `TEST-23C` que creo y después borro.
 
-**`tools/probar_aprobacion.py`** (69 líneas)
+**`tools/probar_aprobacion.py`** (72 líneas)
 
 ```python
 """Fase 23c: prueba de punta a punta de la aprobación, SIN la interfaz.
@@ -2899,7 +3372,10 @@ with sql.connect(server_hostname=w.config.host.replace("https://", ""), http_pat
                                     {"p": PID, "yo": yo})[0]
 
 # 4) El job de aplicar (el que dispara el botón de la App).
-job = next(j for j in w.jobs.list() if j.settings.name.endswith("andes-aplicar-aprobadas"))
+# Ojo: desde que existe prod hay DOS jobs con ese nombre. El de dev lleva el prefijo "[dev ...]"
+# (modo development del bundle); sin filtrar por él, la primera versión de esta prueba disparó el de prod.
+job = next(j for j in w.jobs.list() if j.settings.name.endswith("andes-aplicar-aprobadas")
+           and j.settings.name.startswith("[dev "))
 t0 = time.time()
 run = w.jobs.run_now_and_wait(job.job_id)
 res["job_estado"] = str(run.state.result_state)
@@ -2955,15 +3431,17 @@ El `README.md` resume las tres versiones, cómo empezar y dónde está cada guí
 |---|---|---|
 | 17 | 30.451 tokens (2 investigaciones del job) | Job 3 min 50 s |
 | 18–21 | 0 | Pipeline: 75 s + 4 actualizaciones de 31–41 s |
-| 22 | **468.770 tokens** (evaluación v1 101.794 + v2 345.889 + job con v2 21.087). Estimado antes de correr: ~450 mil | Alerta: 1 evaluación por minuto durante la prueba |
+| 22 | **468.770 tokens** (evaluación v1 101.794 + v2 345.889 + job con v2 21.087). Estimado antes de correr: ~450 mil. Fase 22a (identidad + prod): **26.178** (job de dev como la identidad, 2 investigaciones); prod, 0 | Alerta: 1 evaluación por minuto durante la prueba |
 | 23 | 13.505 tokens (investigar S-03); Genie usa su propio modelo (5 preguntas) | App: 1 instancia; job de aplicar 61 s |
 
 ## Lo que queda pendiente (y por qué)
 
 | Pendiente | Por qué no lo hice | Qué hace falta |
 |---|---|---|
-| Desplegar **prod** (`andes_incident_prod`) | Crea un esquema fuera del permitido | Tu aprobación |
-| Identidad técnica para el job (22.1) | Es crear una cuenta | Tu aprobación |
+| ~~Desplegar prod~~ | **Hecho** con tu aprobación (22.7) | — |
+| ~~Identidad técnica para el job~~ | **Hecho** con tu aprobación (22.1) | — |
+| Permisos sobre el modelo de lenguaje | En Free Edition los endpoints fundacionales no tienen permisos configurables | Límite de la plataforma |
+| Ver el error original de `CREATE ... IF NOT EXISTS` y `saveAsTable(overwrite)` como la identidad | Los cambié antes de correr | NO PROBADO (22.1, paso 5) |
 | Secretos de GitHub para el deploy desde CI | Son clics en GitHub | REQUIERE UI (18.4) |
 | Ver el dashboard, Genie y la App con tus ojos | No puedo abrir la interfaz | REQUIERE UI (23.1 a 23.3) |
 | Resolver el EXTRA +3 del lago | Es una decisión humana, por diseño | Aprobarlo en la App (23.3) |
@@ -2980,5 +3458,9 @@ El `README.md` resume las tres versiones, cómo empezar y dónde está cada guí
 8. **La alerta saltó por un motivo real** en su primera prueba. El monitoreo no es decoración.
 9. **Separar quién decide de quién ejecuta** (App contra job) hace que la identidad de la App no necesite permisos sobre los datos.
 10. **La documentación de una plataforma también se equivoca o cambia:** "Streamlit viene preinstalado" no se cumplió con `requirements.txt`.
+11. **Una prueba de permisos tiene que intentar lo prohibido**, y no puede ser destructiva. Así encontré mi propio error: `MODIFY` alcanza para cambiar propiedades de una tabla.
+12. **Cuando el permiso que pide la plataforma es demasiado, cambiá el diseño, no el permiso.** Leer el registro de prompts pedía `MANAGE`. Una copia publicada, con hash y de solo lectura, resolvió el problema sin darle a la identidad el poder de darse permisos.
+13. **Un entorno nuevo destapa supuestos viejos:** apenas existió prod, una prueba que buscaba el job "por nombre" disparó el equivocado.
+14. **Prod nacido de la fuente da OK; dev, con su historia, da EXTRA +3.** Comparar entornos también sirve para validar un control.
 
 *Fin de la v3.*
