@@ -4,8 +4,18 @@ Un agente de IA que **investiga fallas de un pipeline de datos y propone el arre
 
 Corre en **Databricks Free Edition (serverless)**. Todos los datos son **sintéticos**.
 
-> 📘 **El tutorial completo, probado celda por celda, está en [`PASO_A_PASO.md`](PASO_A_PASO.md).**
+> 📘 **El tutorial completo, probado celda por celda, está en [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md).**
 > Incluye cada resultado real, cada error que apareció y cómo lo resolví.
+
+## Versiones
+
+| Versión | Fuente de datos | Guía | Estado |
+|---|---|---|---|
+| 1.0 | CSV sintéticos | [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md) | Probada |
+| 2.0 | Postgres real (Neon) + API simulada con fallas | `PASO_A_PASO_v2.md` | En preparación |
+| 3.0 | Ídem, con bundles, CI, pipelines declarativos, evaluación seria y App de aprobación | `PASO_A_PASO_v3.md` | Planificada |
+
+Plan completo: [`docs/ROADMAP_VERSIONES.md`](docs/ROADMAP_VERSIONES.md).
 
 ## El problema
 
@@ -54,7 +64,7 @@ Este proyecto automatiza la investigación y deja la decisión en manos de una p
 
 ## Cómo ejecutarlo
 
-Seguí [`PASO_A_PASO.md`](PASO_A_PASO.md). Los notebooks probados están en [`notebooks/`](notebooks/) y el script que crea el Job está en [`tools/crear_job.py`](tools/crear_job.py).
+Seguí [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md). Los notebooks probados están en [`notebooks/`](notebooks/) y el script que crea el Job está en [`tools/crear_job.py`](tools/crear_job.py).
 
 ## Limitaciones conocidas
 

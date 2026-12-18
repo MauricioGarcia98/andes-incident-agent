@@ -1,6 +1,6 @@
 # Diario de decisiones — cómo se probó (y se arregló) el agente de incidentes
 
-Este documento cuenta **la historia real** de llevar una guía escrita sin acceso a Databricks a algo que funciona en Databricks Free Edition. No es el tutorial (eso es `PASO_A_PASO.md`); es el **por qué** detrás de cada cambio.
+Este documento cuenta **la historia real** de llevar una guía escrita sin acceso a Databricks a algo que funciona en Databricks Free Edition. No es el tutorial (eso es `PASO_A_PASO_v1.md`); es el **por qué** detrás de cada cambio.
 
 Cada entrada sigue el mismo formato:
 

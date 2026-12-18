@@ -1,11 +1,11 @@
-# Comparación: guía probada (`PASO_A_PASO.md`) vs. extensión "Fuentes reales" (Fases 11–16)
+# Comparación: guía probada (`PASO_A_PASO_v1.md`) vs. extensión "Fuentes reales" (Fases 11–16)
 
 **Fecha:** 2026-12-17
 **Documentos comparados:**
 
 | Documento | Qué cubre | Estado |
 |---|---|---|
-| `PASO_A_PASO.md` | Fases 0 a 10 (la v2, probada celda por celda en Free Edition) | **Probado** |
+| `PASO_A_PASO_v1.md` | Fases 0 a 10 (la v2, probada celda por celda en Free Edition) | **Probado** |
 | `docs/original/Proyecto_DE3_Fuentes_Reales.md` | Fases 11 a 16: pasar de CSV a una base Postgres (Neon) y una API propia | **No probado en Databricks**. Su autor dice que probó la base, la API y el recolector fuera de Databricks |
 
 La extensión dice: *"Hacé primero las fases 0 a 10 de la guía v2"*. Pero esas fases **cambiaron** al probarlas, así que esta comparación responde dos preguntas:
