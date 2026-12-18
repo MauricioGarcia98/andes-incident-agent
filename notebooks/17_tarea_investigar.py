@@ -5,11 +5,18 @@ dbutils.widgets.text("schema", "andes_incident_test")
 
 # COMMAND ----------
 
-# MAGIC %run ./17_v3_base
+# MAGIC %run ./22_agente_v3
 
 # COMMAND ----------
 
 import json
+
+# Fase 22b: versión ADOPTADA tras la evaluación con repeticiones (prompt v2 + runbooks v2: 25/27 contra 7/9
+# de v1 en los casos comparables). El número de versión de MLflow queda impreso en la salida de la corrida.
+VERSION_PROMPT = registrar_prompts()["v2"]
+usar_prompt(VERSION_PROMPT)
+usar_runbooks("v2")
+print("prompt MLflow versión", VERSION_PROMPT, "| runbooks v2")
 
 LIMITE = int(dbutils.widgets.get("limite"))
 pendientes = lotes_pendientes()
@@ -22,4 +29,5 @@ for b in pendientes[:LIMITE]:
                                          "prompt_tokens", "completion_tokens", "nombres_rotos")})
     print(resultados[-1])
 
-dbutils.notebook.exit(json.dumps({"pendientes": len(pendientes), "investigados": resultados}, default=str))
+dbutils.notebook.exit(json.dumps({"prompt_version": VERSION_PROMPT, "pendientes": len(pendientes),
+                                  "investigados": resultados}, default=str))
