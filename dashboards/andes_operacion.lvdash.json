@@ -1,0 +1,1165 @@
+{
+  "datasets": [
+    {
+      "name": "ds_propuestas",
+      "displayName": "Propuestas del agente",
+      "queryLines": [
+        "SELECT proposal_id, batch_id, root_cause AS causa, action AS accion,\n",
+        "  risk AS riesgo, status AS estado, confidence AS confianza, created_at, to_date(created_at) AS dia,\n",
+        "  CASE WHEN status = 'PENDING_APPROVAL' THEN 1 ELSE 0 END AS pendiente, reviewed_by, review_comment\n",
+        "FROM ops_incident_proposals\n",
+        "ORDER BY created_at DESC\n"
+      ]
+    },
+    {
+      "name": "ds_agente",
+      "displayName": "Auditoría del agente",
+      "queryLines": [
+        "SELECT audit_id, batch_id, started_at, to_date(started_at) AS dia,\n",
+        "  steps AS pasos, duration_s AS segundos, prompt_tokens + completion_tokens AS tokens, outcome AS resultado\n",
+        "FROM ops_agent_audit\n"
+      ]
+    },
+    {
+      "name": "ds_eval",
+      "displayName": "Evaluaciones (acierto principal)",
+      "queryLines": [
+        "WITH principal AS (\n",
+        "  SELECT system, ts, value FROM ops_eval_results\n",
+        "  WHERE metric IN ('acierto', 'ambas', 'action_correct')\n",
+        ")\n",
+        "SELECT system AS sistema, count(*) AS corridas, round(avg(value), 3) AS acierto_promedio,\n",
+        "  round(min(value), 3) AS acierto_minimo, round(max(value), 3) AS acierto_maximo, min(ts) AS primera_corrida\n",
+        "FROM principal GROUP BY system\n",
+        "ORDER BY primera_corrida\n"
+      ]
+    },
+    {
+      "name": "ds_ingesta",
+      "displayName": "Ingestas desde fuentes",
+      "queryLines": [
+        "SELECT batch_id, fuente, estado, filas, reintentos, codigos_http, registrado_en,\n",
+        "  to_date(registrado_en) AS dia\n",
+        "FROM ops_ingestion_runs\n",
+        "ORDER BY registrado_en DESC\n"
+      ]
+    },
+    {
+      "name": "ds_reconciliacion",
+      "displayName": "Reconciliación fuente vs lago",
+      "queryLines": [
+        "SELECT batch_id, fuente, total_fuente, total_lago, diferencia, estado, detalle, verificado_en,\n",
+        "  CASE WHEN estado <> 'OK' THEN 1 ELSE 0 END AS no_ok\n",
+        "FROM ops_reconciliation\n",
+        "ORDER BY verificado_en DESC\n"
+      ]
+    },
+    {
+      "name": "ds_ventas",
+      "displayName": "Ventas diarias (pipeline declarativo)",
+      "queryLines": [
+        "SELECT fecha, store_id, pedidos, CAST(ventas AS DOUBLE) AS ventas\n",
+        "FROM ldp_gold_ventas_diarias\n",
+        "ORDER BY fecha\n"
+      ]
+    },
+    {
+      "name": "ds_pipeline",
+      "displayName": "Corridas del pipeline CSV",
+      "queryLines": [
+        "SELECT batch_id, task AS tarea, status AS estado, started_at, to_date(started_at) AS dia, error_type\n",
+        "FROM ops_pipeline_runs\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "agente",
+      "displayName": "Agente",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Andes · Agente de incidentes\n",
+                "\n",
+                "Qué investigó el agente, qué propuso, cuánto acierta en las evaluaciones y qué espera **tu aprobación**. Ninguna acción se aplica sin un humano."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_pendientes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_propuestas",
+                  "fields": [
+                    {
+                      "name": "sum(pendiente)",
+                      "expression": "SUM(`pendiente`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(pendiente)",
+                  "displayName": "Propuestas esperando aprobación"
+                }
+              },
+              "frame": {
+                "title": "Propuestas esperando aprobación",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_investigaciones",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_agente",
+                  "fields": [
+                    {
+                      "name": "daily(started_at)",
+                      "expression": "DATE_TRUNC(\"DAY\", `started_at`)"
+                    },
+                    {
+                      "name": "count(audit_id)",
+                      "expression": "COUNT(`audit_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(audit_id)",
+                  "displayName": "Investigaciones"
+                },
+                "period": {
+                  "fieldName": "daily(started_at)"
+                }
+              },
+              "frame": {
+                "title": "Investigaciones",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tokens",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_agente",
+                  "fields": [
+                    {
+                      "name": "avg(tokens)",
+                      "expression": "AVG(`tokens`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(tokens)",
+                  "displayName": "Tokens promedio por investigación",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Tokens promedio por investigación",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_reconciliacion",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_reconciliacion",
+                  "fields": [
+                    {
+                      "name": "sum(no_ok)",
+                      "expression": "SUM(`no_ok`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(no_ok)",
+                  "displayName": "Reconciliaciones con diferencia"
+                }
+              },
+              "frame": {
+                "title": "Reconciliaciones con diferencia",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "eval_por_sistema",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_eval",
+                  "fields": [
+                    {
+                      "name": "sistema",
+                      "expression": "`sistema`"
+                    },
+                    {
+                      "name": "avg(acierto_promedio)",
+                      "expression": "AVG(`acierto_promedio`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "avg(acierto_promedio)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "avg(acierto_promedio)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sistema",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "sistema"
+                }
+              },
+              "frame": {
+                "title": "Acierto promedio por versión del agente (evaluaciones)",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "propuestas_por_causa",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_propuestas",
+                  "fields": [
+                    {
+                      "name": "causa",
+                      "expression": "`causa`"
+                    },
+                    {
+                      "name": "count(proposal_id)",
+                      "expression": "COUNT(`proposal_id`)"
+                    },
+                    {
+                      "name": "estado",
+                      "expression": "`estado`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "count(proposal_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "count(proposal_id)"
+                },
+                "y": {
+                  "fieldName": "causa",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "causa"
+                },
+                "color": {
+                  "fieldName": "estado",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "SUCCESS",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "OK",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "APPLIED",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "FAILED",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "DQ_FAILED",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "SOURCE_DOWN",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "INCOMPLETE",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "EXTRA_EN_LAGO",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "PENDING_APPROVAL",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "REJECTED",
+                        "color": "#999999"
+                      },
+                      {
+                        "value": "SKIPPED",
+                        "color": "#BBBBBB"
+                      },
+                      {
+                        "value": "ACKNOWLEDGED",
+                        "color": "#56B4E9"
+                      }
+                    ]
+                  },
+                  "displayName": "estado"
+                }
+              },
+              "frame": {
+                "title": "Propuestas por causa y estado",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tabla_propuestas",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_propuestas",
+                  "fields": [
+                    {
+                      "name": "created_at",
+                      "expression": "`created_at`"
+                    },
+                    {
+                      "name": "batch_id",
+                      "expression": "`batch_id`"
+                    },
+                    {
+                      "name": "causa",
+                      "expression": "`causa`"
+                    },
+                    {
+                      "name": "accion",
+                      "expression": "`accion`"
+                    },
+                    {
+                      "name": "riesgo",
+                      "expression": "`riesgo`"
+                    },
+                    {
+                      "name": "confianza",
+                      "expression": "`confianza`"
+                    },
+                    {
+                      "name": "estado",
+                      "expression": "`estado`"
+                    },
+                    {
+                      "name": "reviewed_by",
+                      "expression": "`reviewed_by`"
+                    },
+                    {
+                      "name": "review_comment",
+                      "expression": "`review_comment`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "created_at",
+                    "displayName": "Creada"
+                  },
+                  {
+                    "fieldName": "batch_id",
+                    "displayName": "Lote"
+                  },
+                  {
+                    "fieldName": "causa",
+                    "displayName": "Causa"
+                  },
+                  {
+                    "fieldName": "accion",
+                    "displayName": "Acción"
+                  },
+                  {
+                    "fieldName": "riesgo",
+                    "displayName": "Riesgo"
+                  },
+                  {
+                    "fieldName": "confianza",
+                    "displayName": "Confianza"
+                  },
+                  {
+                    "fieldName": "estado",
+                    "displayName": "Estado"
+                  },
+                  {
+                    "fieldName": "reviewed_by",
+                    "displayName": "Revisó"
+                  },
+                  {
+                    "fieldName": "review_comment",
+                    "displayName": "Comentario"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Propuestas (las pendientes se aprueban en la App)",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "tabla_eval",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_eval",
+                  "fields": [
+                    {
+                      "name": "sistema",
+                      "expression": "`sistema`"
+                    },
+                    {
+                      "name": "corridas",
+                      "expression": "`corridas`"
+                    },
+                    {
+                      "name": "acierto_promedio",
+                      "expression": "`acierto_promedio`"
+                    },
+                    {
+                      "name": "acierto_minimo",
+                      "expression": "`acierto_minimo`"
+                    },
+                    {
+                      "name": "acierto_maximo",
+                      "expression": "`acierto_maximo`"
+                    },
+                    {
+                      "name": "primera_corrida",
+                      "expression": "`primera_corrida`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "sistema",
+                    "displayName": "Versión"
+                  },
+                  {
+                    "fieldName": "corridas",
+                    "displayName": "Corridas"
+                  },
+                  {
+                    "fieldName": "acierto_promedio",
+                    "displayName": "Promedio"
+                  },
+                  {
+                    "fieldName": "acierto_minimo",
+                    "displayName": "Mínimo"
+                  },
+                  {
+                    "fieldName": "acierto_maximo",
+                    "displayName": "Máximo"
+                  },
+                  {
+                    "fieldName": "primera_corrida",
+                    "displayName": "Primera corrida"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Evaluaciones: rango medido por versión",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "datos",
+      "displayName": "Datos",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo_datos",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Andes · Salud de los datos\n",
+                "\n",
+                "Ingestas desde la base y la API, reconciliación fuente-lago, corridas del pipeline CSV y las ventas que salen del pipeline declarativo."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ventas_diarias",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_ventas",
+                  "fields": [
+                    {
+                      "name": "fecha",
+                      "expression": "`fecha`"
+                    },
+                    {
+                      "name": "sum(ventas)",
+                      "expression": "SUM(`ventas`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "fecha",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Fecha"
+                },
+                "y": {
+                  "fieldName": "sum(ventas)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Ventas",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "title": "Ventas diarias (ldp_gold_ventas_diarias)",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ingestas_por_fuente",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_ingesta",
+                  "fields": [
+                    {
+                      "name": "fuente",
+                      "expression": "`fuente`"
+                    },
+                    {
+                      "name": "count(batch_id)",
+                      "expression": "COUNT(`batch_id`)"
+                    },
+                    {
+                      "name": "estado",
+                      "expression": "`estado`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "fuente",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "fuente"
+                },
+                "y": {
+                  "fieldName": "count(batch_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "count(batch_id)"
+                },
+                "color": {
+                  "fieldName": "estado",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "SUCCESS",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "OK",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "APPLIED",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "FAILED",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "DQ_FAILED",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "SOURCE_DOWN",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "INCOMPLETE",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "EXTRA_EN_LAGO",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "PENDING_APPROVAL",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "REJECTED",
+                        "color": "#999999"
+                      },
+                      {
+                        "value": "SKIPPED",
+                        "color": "#BBBBBB"
+                      },
+                      {
+                        "value": "ACKNOWLEDGED",
+                        "color": "#56B4E9"
+                      }
+                    ]
+                  },
+                  "displayName": "estado"
+                }
+              },
+              "frame": {
+                "title": "Ingestas por fuente y estado",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "pipeline_por_tarea",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_pipeline",
+                  "fields": [
+                    {
+                      "name": "tarea",
+                      "expression": "`tarea`"
+                    },
+                    {
+                      "name": "count(batch_id)",
+                      "expression": "COUNT(`batch_id`)"
+                    },
+                    {
+                      "name": "estado",
+                      "expression": "`estado`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "tarea",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "tarea"
+                },
+                "y": {
+                  "fieldName": "count(batch_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "count(batch_id)"
+                },
+                "color": {
+                  "fieldName": "estado",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "SUCCESS",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "OK",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "APPLIED",
+                        "color": "#009E73"
+                      },
+                      {
+                        "value": "FAILED",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "DQ_FAILED",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "SOURCE_DOWN",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "INCOMPLETE",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "EXTRA_EN_LAGO",
+                        "color": "#D55E00"
+                      },
+                      {
+                        "value": "PENDING_APPROVAL",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "REJECTED",
+                        "color": "#999999"
+                      },
+                      {
+                        "value": "SKIPPED",
+                        "color": "#BBBBBB"
+                      },
+                      {
+                        "value": "ACKNOWLEDGED",
+                        "color": "#56B4E9"
+                      }
+                    ]
+                  },
+                  "displayName": "estado"
+                }
+              },
+              "frame": {
+                "title": "Pipeline CSV: corridas por tarea y estado",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tabla_reconciliacion",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_reconciliacion",
+                  "fields": [
+                    {
+                      "name": "verificado_en",
+                      "expression": "`verificado_en`"
+                    },
+                    {
+                      "name": "batch_id",
+                      "expression": "`batch_id`"
+                    },
+                    {
+                      "name": "total_fuente",
+                      "expression": "`total_fuente`"
+                    },
+                    {
+                      "name": "total_lago",
+                      "expression": "`total_lago`"
+                    },
+                    {
+                      "name": "diferencia",
+                      "expression": "`diferencia`"
+                    },
+                    {
+                      "name": "estado",
+                      "expression": "`estado`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "verificado_en",
+                    "displayName": "Verificado"
+                  },
+                  {
+                    "fieldName": "batch_id",
+                    "displayName": "Lote"
+                  },
+                  {
+                    "fieldName": "total_fuente",
+                    "displayName": "Fuente"
+                  },
+                  {
+                    "fieldName": "total_lago",
+                    "displayName": "Lago"
+                  },
+                  {
+                    "fieldName": "diferencia",
+                    "displayName": "Diferencia"
+                  },
+                  {
+                    "fieldName": "estado",
+                    "displayName": "Estado"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Reconciliación fuente vs lago",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tabla_ingestas",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_ingesta",
+                  "fields": [
+                    {
+                      "name": "registrado_en",
+                      "expression": "`registrado_en`"
+                    },
+                    {
+                      "name": "batch_id",
+                      "expression": "`batch_id`"
+                    },
+                    {
+                      "name": "fuente",
+                      "expression": "`fuente`"
+                    },
+                    {
+                      "name": "estado",
+                      "expression": "`estado`"
+                    },
+                    {
+                      "name": "filas",
+                      "expression": "`filas`"
+                    },
+                    {
+                      "name": "reintentos",
+                      "expression": "`reintentos`"
+                    },
+                    {
+                      "name": "codigos_http",
+                      "expression": "`codigos_http`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "registrado_en",
+                    "displayName": "Registrada"
+                  },
+                  {
+                    "fieldName": "batch_id",
+                    "displayName": "Lote"
+                  },
+                  {
+                    "fieldName": "fuente",
+                    "displayName": "Fuente"
+                  },
+                  {
+                    "fieldName": "estado",
+                    "displayName": "Estado"
+                  },
+                  {
+                    "fieldName": "filas",
+                    "displayName": "Filas"
+                  },
+                  {
+                    "fieldName": "reintentos",
+                    "displayName": "Reintentos"
+                  },
+                  {
+                    "fieldName": "codigos_http",
+                    "displayName": "Códigos HTTP"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Ingestas (más recientes primero)",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FCFCFC",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#0072B2",
+        "#E69F00",
+        "#009E73",
+        "#CC79A7",
+        "#56B4E9",
+        "#D55E00",
+        "#F0E442"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}

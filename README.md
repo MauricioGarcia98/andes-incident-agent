@@ -4,8 +4,8 @@ Un agente de IA que **investiga fallas de un pipeline de datos y propone el arre
 
 Corre en **Databricks Free Edition (serverless)**. Todos los datos son **sintéticos**.
 
-> 📘 **El tutorial completo, probado celda por celda, está en [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md).**
-> Incluye cada resultado real, cada error que apareció y cómo lo resolví.
+> 📘 **Tres guías, probadas paso a paso en Databricks Free Edition:** [`v1`](PASO_A_PASO_v1.md) (CSV) → [`v2`](PASO_A_PASO_v2.md) (fuentes reales) → [`v3`](PASO_A_PASO_v3.md) (proyecto definitivo).
+> Cada una incluye los resultados reales, cada error que apareció y cómo lo resolví.
 
 ## Versiones
 
@@ -13,7 +13,7 @@ Corre en **Databricks Free Edition (serverless)**. Todos los datos son **sintét
 |---|---|---|---|
 | 1.0 | CSV sintéticos | [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md) | Probada |
 | 2.0 | Postgres real (Neon) + API simulada con fallas | [`PASO_A_PASO_v2.md`](PASO_A_PASO_v2.md) | **Probada** (Fases 11 a 16) |
-| 3.0 | Ídem, con bundles, CI, pipelines declarativos, evaluación seria y App de aprobación | `PASO_A_PASO_v3.md` | Planificada |
+| 3.0 | Ídem, con bundles, CI, pipelines declarativos, evaluación seria y App de aprobación | [`PASO_A_PASO_v3.md`](PASO_A_PASO_v3.md) | **Probada** (Fases 17 a 23; quedan pasos de interfaz y 2 aprobaciones tuyas) |
 
 Plan completo: [`docs/ROADMAP_VERSIONES.md`](docs/ROADMAP_VERSIONES.md). Contrato de datos con la fuente (v2): [`docs/contrato_datos.md`](docs/contrato_datos.md).
 
@@ -27,7 +27,25 @@ Un lote de ventas llega mal: falta un archivo, vienen filas duplicadas, una colu
 
 Este proyecto automatiza la investigación y deja la decisión en manos de una persona.
 
-## Arquitectura
+## Arquitectura (v3)
+
+```
+            Neon (Postgres) ─┐                                   ┌─► Dashboard AI/BI
+   API simulada con fallas ──┼─► ingesta incremental ─► contrato ─┤
+          archivos CSV (v1) ─┘   (watermark, reintentos)  (YAML)  ├─► pipeline declarativo: bronze → silver (CDC) → gold
+                                        │                         │                         clientes con historia (SCD2)
+                                        ▼ falla / no reconcilia    └─► Genie (preguntas en castellano)
+                     agente (gpt-oss-20b, prompt versionado en MLflow)
+                                        │ propone
+                                        ▼
+            App de aprobaciones (decide un humano, con su identidad) ─► job "aplicar" (ejecuta lo aprobado)
+                                        │
+            evaluación con repeticiones ─► vista de monitoreo diario ─► alerta SQL por correo
+
+  Todo se despliega con un Asset Bundle (databricks.yml) · lógica pura con 51 tests · CI en GitHub Actions
+```
+
+<details><summary>Arquitectura de la v1</summary>
 
 ```
  generador sintético ─► Bronze ─► controles de calidad ─► Silver / Cuarentena ─► Gold
@@ -40,6 +58,7 @@ Este proyecto automatiza la investigación y deja la decisión en manos de una p
                                         │
                      MLflow: trazas + evaluación con compuerta (falla el Job si baja la calidad)
 ```
+</details>
 
 ## Resultados medidos (no estimados)
 
@@ -53,6 +72,11 @@ Este proyecto automatiza la investigación y deja la decisión en manos de una p
 | Costo por incidente (auditado, gpt-oss-20b) | ≈ 0,00035 USD (≈ 0,00074 con el refuerzo) |
 | Duración mediana de una investigación | 6,7 s |
 | Job encadenado pipeline → investigación → compuerta | probado; con `GATE=1.01` falla una sola vez, como debe |
+| v2 · agente con fuentes reales (6 fallas de base/API, ids neutros) | 17/18 en 3 corridas sin refuerzo |
+| v3 · evaluación con repeticiones (9 casos × 3), prompt v2 | **25/27 (92,6 %)**, rango 88,9–100 %; caso de dos fallas 1/3 → 3/3 |
+| v3 · pipeline declarativo contra el pipeline a mano | 1410 = 1410 filas, 0 valores distintos |
+| v3 · Genie (5 preguntas con respuesta conocida) | 5/5 |
+| v3 · tests de la lógica pura | 51 en 0,09 s |
 
 ## Problemas reales que encontré (y cómo los resolví)
 
@@ -64,12 +88,29 @@ Este proyecto automatiza la investigación y deja la decisión en manos de una p
 
 ## Cómo ejecutarlo
 
-Seguí [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md). Los notebooks probados están en [`notebooks/`](notebooks/) y el script que crea el Job está en [`tools/crear_job.py`](tools/crear_job.py).
+1. Seguí [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md) y después [`PASO_A_PASO_v2.md`](PASO_A_PASO_v2.md): crean las tablas, la fuente en Neon y el agente.
+2. Para la v3, con el CLI de Databricks instalado y `DATABRICKS_HOST` / `DATABRICKS_TOKEN` en el entorno:
+
+```bash
+pip install -e ".[test]" && pytest
+```
+
+```bash
+databricks bundle validate --strict && databricks bundle deploy
+```
+
+```bash
+databricks bundle run andes_incidentes
+```
+
+Todo lo demás (pipeline, alerta, dashboard, App, Genie) está en [`PASO_A_PASO_v3.md`](PASO_A_PASO_v3.md).
 
 ## Limitaciones conocidas
 
-- Dos de los 28 casos siguen con la acción equivocada (proponen QUARANTINE). Un lote con dos fallas a la vez se diagnostica a medias.
-- El dashboard, Genie y el correo de alerta requieren pasos en la interfaz que no se automatizaron (están marcados `REQUIERE UI` en la guía).
+- v1: dos de los 28 casos siguen con la acción equivocada (proponen QUARANTINE).
+- v3: el agente acierta 25/27 en la evaluación con repeticiones; los 2 errores (y su causa) están en la guía v3, 22.4.
+- El dashboard, Genie y la App se crean por código y están probados por API, pero **mirarlos** y el correo de la alerta son pasos de interfaz (`REQUIERE UI`).
+- Prod y la identidad técnica del job están diseñados, no desplegados: esperan aprobación.
 - Los tiempos de revisión humana medidos son artificiales, porque las aprobaciones se hicieron por script.
 
 Más detalle en [`docs/REPORTE_DE_PRUEBAS.md`](docs/REPORTE_DE_PRUEBAS.md), [`docs/DIARIO_DE_DECISIONES.md`](docs/DIARIO_DE_DECISIONES.md) y [`docs/CAMBIOS_RESPECTO_A_V2.md`](docs/CAMBIOS_RESPECTO_A_V2.md).

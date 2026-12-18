@@ -397,3 +397,25 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 ### D49. Errores que quedan para la v3 (Fase 16 → 22b)
 - RB-06 (tipos inválidos, v1) y RB-15 (cambio de esquema, v2) son tan parecidos que la búsqueda a veces trae el equivocado.
 - Las tablas del camino CSV (`bronze_orders`, `ops_pipeline_runs`) distraen al agente cuando investiga un lote de fuente.
+
+### D50. Bundle con `root_path` dentro de la carpeta permitida (Fase 17)
+- Por defecto un bundle se sube a `~/.bundle`, fuera de `andes-incident-agent-test/`. Lo fijé en `.../andes-incident-agent-test/bundle/${bundle.target}`.
+- Prod se valida pero no se despliega: crearía `andes_incident_prod`, fuera del esquema permitido.
+
+### D51. Pipeline declarativo en paralelo, no en reemplazo (Fase 19)
+- Las herramientas del agente leen las tablas de la v2. El pipeline nuevo escribe `ldp_*` y se verifica contra la v2. Reemplazar sería el paso siguiente, una vez aceptada la verificación.
+
+### D52. La identidad técnica del job no se crea sin aprobación (Fase 22a)
+- La API responde en Free Edition (0 service principals). Crearla es crear una cuenta: queda diseñada (permisos en la guía, 22.1) hasta que Nahuel lo apruebe.
+
+### D53. Se adopta prompt v2 + runbooks v2 (Fase 22b)
+- v1 7/9 (S-07 1/3) contra v2 25/27, con S-07 3/3 y sin regresión en B-bad. Errores restantes: S-01 (RESEND en vez de RETRY, causa correcta) y S-03 rep 3 (comparó bronze contra silver de un lote incremental).
+- Los 9 casos con v1 no se corrieron, para ahorrar cuota (referencia: Fase 16, 11/12).
+
+### D54. La App decide como el usuario; un job ejecuta (Fase 23c)
+- `user_api_scopes: [sql]`: `reviewed_by` es el correo real y la App no ve más que el usuario. La identidad propia de la App solo tiene CAN_USE en el warehouse y CAN_MANAGE_RUN en el job de aplicar.
+- Reglas en `app/aprobaciones.py`, compartidas por la App y el job, con tests.
+- Streamlit no venía instalado con `requirements.txt` presente: se agregó (1 intento).
+
+### D55. Una propuesta real para que decida Nahuel (Fase 23)
+- S-03 (borrado físico, EXTRA +3 desde la Fase 16) se investigó sin `dry_run`: `RECONCILE_DELETES` (f0c8d7b6). No la aprobé yo: la aprobación humana es el punto del proyecto.

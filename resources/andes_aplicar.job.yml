@@ -1,0 +1,14 @@
+# Fase 23c: job que ejecuta lo aprobado en la App. Lo dispara la App (botón) o vos a mano.
+resources:
+  jobs:
+    andes_aplicar:
+      name: andes-aplicar-aprobadas
+      description: Ejecuta las propuestas con status APPROVED (decididas por un humano en la App).
+      max_concurrent_runs: 1
+      parameters:
+        - name: schema
+          default: ${var.schema}
+      tasks:
+        - task_key: aplicar
+          notebook_task:
+            notebook_path: ../notebooks/23_tarea_aplicar.py

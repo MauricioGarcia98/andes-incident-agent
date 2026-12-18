@@ -22,9 +22,19 @@ variables:
   schema:
     description: Esquema donde viven las tablas del proyecto
     default: andes_incident_test
+  warehouse_id:
+    description: SQL warehouse que evalúa la alerta (el serverless que trae Free Edition)
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  alerta_cron:
+    description: Cuándo se evalúa la alerta (formato Quartz). Una vez por día alcanza.
+    default: "0 7 8 * * ?"
   limite_investigaciones:
     description: Cuántos lotes investiga el agente por corrida (cada uno cuesta ~13 mil tokens)
     default: "2"
+  app_name:
+    description: Nombre de la App (único en el workspace, máx. 30 caracteres, minúsculas y guiones)
+    default: andes-aprob-${workspace.current_user.domain_friendly_name}
 
 targets:
   dev:
@@ -41,3 +51,4 @@ targets:
     variables:
       schema: andes_incident_prod
       limite_investigaciones: "6"
+      app_name: andes-aprobaciones

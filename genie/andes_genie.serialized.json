@@ -1,0 +1,249 @@
+{
+  "version": 2,
+  "config": {
+    "sample_questions": [
+      {
+        "id": "2d6192f992784d1ec11d667bf571b6f5",
+        "question": [
+          "¿Qué tienda vendió más?"
+        ]
+      },
+      {
+        "id": "4f0ca7499661159527afa943d1799945",
+        "question": [
+          "¿Cuántas propuestas esperan aprobación?"
+        ]
+      },
+      {
+        "id": "9ead86adaf0d4a41c9a82d837dc5167a",
+        "question": [
+          "¿Qué lotes tienen diferencia en la reconciliación?"
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {
+        "identifier": "workspace.andes_incident_test.ldp_dim_customers",
+        "column_configs": [
+          {
+            "column_name": "__END_AT",
+            "description": [
+              "Hasta cuándo valió; NULL = versión vigente."
+            ],
+            "synonyms": [
+              "hasta",
+              "vigente"
+            ]
+          },
+          {
+            "column_name": "__START_AT",
+            "description": [
+              "Desde cuándo vale esta versión del cliente (SCD2)."
+            ],
+            "synonyms": [
+              "desde"
+            ]
+          },
+          {
+            "column_name": "city",
+            "description": [
+              "Ciudad del cliente en esa versión."
+            ],
+            "synonyms": [
+              "ciudad"
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "workspace.andes_incident_test.ldp_gold_ventas_diarias",
+        "column_configs": [
+          {
+            "column_name": "store_id",
+            "description": [
+              "Tienda (S01..S08)."
+            ],
+            "synonyms": [
+              "tienda",
+              "local",
+              "sucursal"
+            ]
+          },
+          {
+            "column_name": "ventas",
+            "description": [
+              "Importe vendido en el día (pedidos no borrados)."
+            ],
+            "synonyms": [
+              "ventas",
+              "facturación",
+              "importe"
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "workspace.andes_incident_test.ops_agent_audit",
+        "column_configs": [
+          {
+            "column_name": "completion_tokens",
+            "description": [
+              "Tokens de salida del modelo en esa investigación."
+            ]
+          },
+          {
+            "column_name": "prompt_tokens",
+            "description": [
+              "Tokens de entrada del modelo en esa investigación."
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "workspace.andes_incident_test.ops_eval_results",
+        "column_configs": [
+          {
+            "column_name": "metric",
+            "description": [
+              "Métrica de evaluación. El acierto principal es 'acierto' (v3), 'ambas' (v2) o 'action_correct' (v1)."
+            ],
+            "synonyms": [
+              "métrica"
+            ]
+          },
+          {
+            "column_name": "system",
+            "description": [
+              "Versión del agente evaluada."
+            ],
+            "synonyms": [
+              "versión",
+              "sistema"
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "workspace.andes_incident_test.ops_incident_proposals",
+        "column_configs": [
+          {
+            "column_name": "action",
+            "description": [
+              "Acción que propuso el agente."
+            ],
+            "synonyms": [
+              "acción",
+              "remedio"
+            ]
+          },
+          {
+            "column_name": "root_cause",
+            "description": [
+              "Causa raíz que diagnosticó el agente."
+            ],
+            "synonyms": [
+              "causa",
+              "diagnóstico"
+            ]
+          },
+          {
+            "column_name": "status",
+            "description": [
+              "Estado de la propuesta: PENDING_APPROVAL (espera humano), APPLIED, REJECTED, ACKNOWLEDGED."
+            ],
+            "synonyms": [
+              "estado",
+              "pendiente",
+              "aprobada"
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "workspace.andes_incident_test.ops_ingestion_runs",
+        "column_configs": [
+          {
+            "column_name": "estado",
+            "description": [
+              "Resultado de la ingesta: SUCCESS, SOURCE_DOWN, INCOMPLETE."
+            ],
+            "synonyms": [
+              "estado"
+            ]
+          },
+          {
+            "column_name": "fuente",
+            "description": [
+              "Origen: orders (Postgres/API) o customers."
+            ],
+            "synonyms": [
+              "fuente",
+              "origen"
+            ]
+          }
+        ]
+      },
+      {
+        "identifier": "workspace.andes_incident_test.ops_reconciliation",
+        "column_configs": [
+          {
+            "column_name": "diferencia",
+            "description": [
+              "total_lago - total_fuente."
+            ],
+            "synonyms": [
+              "diferencia"
+            ]
+          },
+          {
+            "column_name": "estado",
+            "description": [
+              "OK si fuente y lago coinciden; EXTRA_EN_LAGO o FALTA_EN_LAGO si no."
+            ],
+            "synonyms": [
+              "estado"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "instructions": {
+    "text_instructions": [
+      {
+        "id": "e1403d6e7f5e9a4b9090db9056e5b08a",
+        "content": [
+          "Datos sintéticos de Andes Retail. Respondé en español.\n",
+          "Propuestas del agente: ops_incident_proposals. 'Pendiente' = status = 'PENDING_APPROVAL'.\n",
+          "Consumo del agente: ops_agent_audit; tokens totales = prompt_tokens + completion_tokens.\n",
+          "Acierto de evaluaciones: ops_eval_results con metric IN ('acierto','ambas','action_correct'); value va de 0 a 1.\n",
+          "Reconciliación: ops_reconciliation; un lote 'con diferencia' es estado <> 'OK'.\n",
+          "Ventas: ldp_gold_ventas_diarias (una fila por fecha y tienda).\n",
+          "Historia de clientes: ldp_dim_customers es SCD2; la versión vigente tiene __END_AT IS NULL; para la historia ordená por __START_AT.\n"
+        ]
+      }
+    ],
+    "example_question_sqls": [
+      {
+        "id": "81c88642b2004adc86e266643a50d912",
+        "question": [
+          "¿Cuántas propuestas esperan aprobación?"
+        ],
+        "sql": [
+          "SELECT count(*) AS pendientes FROM workspace.andes_incident_test.ops_incident_proposals WHERE status = 'PENDING_APPROVAL'"
+        ]
+      },
+      {
+        "id": "d3857a0eeac2d0bf4dbeabeef841755c",
+        "question": [
+          "¿Cuál es la ciudad actual de cada cliente?"
+        ],
+        "sql": [
+          "SELECT customer_id, city FROM workspace.andes_incident_test.ldp_dim_customers WHERE __END_AT IS NULL"
+        ]
+      }
+    ]
+  }
+}

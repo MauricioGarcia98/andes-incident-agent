@@ -1,0 +1,136 @@
+{
+  "fase": "v3 · 23",
+  "fecha": "2026-12-18",
+  "23a_dashboard": {
+    "consultas_probadas": 7,
+    "filas": {
+      "ds_propuestas": 26,
+      "ds_agente": 26,
+      "ds_eval": 9,
+      "ds_ingesta": 20,
+      "ds_reconciliacion": 7,
+      "ds_ventas": 120,
+      "ds_pipeline": 102
+    },
+    "deploy": "Created dashboards.andes_operacion",
+    "lakeview_get": "ACTIVE, 7 datasets con catalog/schema, páginas 9 y 6 widgets, publicado"
+  },
+  "23b_genie": {
+    "aciertos": "5/5 (1 corrida por pregunta; la 1 coincide con un ejemplo)",
+    "preguntas": [
+      {
+        "pregunta": "¿Cuántas propuestas están pendientes de aprobación?",
+        "esperado": "21",
+        "estado": "MessageStatus.COMPLETED",
+        "segundos": 14.0,
+        "filas": [
+          [
+            "21"
+          ]
+        ]
+      },
+      {
+        "pregunta": "¿Qué tienda vendió más en total y cuánto?",
+        "esperado": "S03 39180.91",
+        "estado": "MessageStatus.COMPLETED",
+        "segundos": 18.9,
+        "filas": [
+          [
+            "S03",
+            "39180.91"
+          ]
+        ]
+      },
+      {
+        "pregunta": "¿Cuántos tokens consumió el agente en total?",
+        "esperado": "156267",
+        "estado": "MessageStatus.COMPLETED",
+        "segundos": 13.2,
+        "filas": [
+          [
+            "156267"
+          ]
+        ]
+      },
+      {
+        "pregunta": "¿Qué lotes tienen diferencia en la reconciliación?",
+        "esperado": "J-930124569252776, S-20261218-03, INC-006",
+        "estado": "MessageStatus.COMPLETED",
+        "segundos": 12.5,
+        "filas": [
+          [
+            "J-930124569252776",
+            "orders",
+            "1384",
+            "1387",
+            "3",
+            "EXTRA_EN_LAGO",
+            "2026-12-18T14:19:25.784Z"
+          ],
+          [
+            "S-20261218-03",
+            "orders",
+            "1384",
+            "1387",
+            "3",
+            "EXTRA_EN_LAGO",
+            "2026-12-18T13:11:29.019Z"
+          ],
+          [
+            "INC-006",
+            "orders",
+            "1302",
+            "1305",
+            "3",
+            "EXTRA_EN_LAGO",
+            "2026-12-18T12:43:14.108Z"
+          ]
+        ]
+      },
+      {
+        "pregunta": "¿En qué ciudades vivió el cliente C00078, en orden?",
+        "esperado": "La Plata → Córdoba → Salta",
+        "estado": "MessageStatus.COMPLETED",
+        "segundos": 13.6,
+        "filas": [
+          [
+            "La Plata"
+          ],
+          [
+            "Córdoba"
+          ],
+          [
+            "Salta"
+          ]
+        ]
+      }
+    ]
+  },
+  "23c_app": {
+    "primer_deploy": "FAILED: command \"streamlit\" not found",
+    "arreglo": "streamlit en requirements.txt",
+    "segundo_deploy": "SUCCEEDED, RUNNING",
+    "scopes_efectivos": [
+      "iam.access-control:read",
+      "iam.current-user:read",
+      "sql"
+    ],
+    "prueba_punta_a_punta": {
+      "sin_motivo": "rechazado",
+      "sin_identidad": "rechazado",
+      "aprobacion_valida_filas": 1,
+      "segundo_revisor_filas": 0,
+      "job_aplicar": "SUCCESS 61 s",
+      "estado_final": "ACKNOWLEDGED",
+      "limpieza": "TEST-23C borrada"
+    },
+    "pytest": "51 passed in 0.09s"
+  },
+  "23_investigar_S03": {
+    "segundos": 93,
+    "resultado": "hard_delete/RECONCILE_DELETES",
+    "proposal_id": "f0c8d7b6",
+    "tokens": 13505,
+    "estado": "PENDING_APPROVAL (la decide Nahuel en la App)"
+  }
+}
