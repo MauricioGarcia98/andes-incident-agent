@@ -26,7 +26,7 @@
 | 13 — Ingesta robusta | **PROBADO CON CAMBIOS** | Recolector con reintentos, backoff, `Retry-After` y verificación del total, contra los 5 modos de falla (7 escenarios). Bronze cuadra con la fuente (1240 filas, suma de importes idéntica) y es idempotente. Guarda todos los códigos HTTP (la extensión guardaba solo el último). |
 | 14 — Incremental con watermark | **PROBADO CON CAMBIOS** | Watermark con margen de 10 min + `MERGE` con deduplicación y condición de fecha. Silver idéntico a la fuente (cantidad, suma, borrados, estados) en carga inicial, reintento, día de cambios y recuperación tras una caída (el watermark no se movió). Cambio clave: sesión en UTC. |
 | 15 — Reconciliación y contrato de datos | **PROBADO CON CAMBIOS** | Reconciliación contra `/counts` (vigentes contra vigentes) en vez del total del lote: la de la extensión daba +1165 falso. Borrado físico detectado (+3), frenos ante listas parciales, resuelto marcando. Contrato en código antes de Bronze: el cambio de tipo de `amount` quedó bloqueado. Sin contrato, Spark y Delta lo absorbían en silencio. |
-| 16 — Agente ampliado y evaluación | Pendiente | |
+| 16 — Agente ampliado y evaluación | **EN CURSO** | Escenarios y línea base probados (la línea base sin IA acierta 6/6). Agente sin refuerzo: 6/6; con refuerzo en código: 7/12. El refuerzo agota los pasos, y `gpt-oss` rompe nombres de herramientas en 5 de 23 investigaciones. Corrección propuesta, NO PROBADA (espera aprobación de consumo). |
 
 ---
 
@@ -2447,4 +2447,800 @@ Las dos quedan como NO PROBADO en `docs/contrato_datos.md`.
 
 ---
 
-*Continúa en la Fase 16 (en preparación).*
+# Fase 16 — El agente ampliado: seis fallas de integración
+
+**Objetivo:** provocar las seis fallas que solo existen con fuentes reales, enseñarle al agente a diagnosticarlas y **medir** si lo hace bien.
+
+**Por qué:** en la v1, cada falla tenía un control de calidad que la delataba. Con fuentes reales la causa queda repartida entre varias tablas (la extracción, la reconciliación, el contrato) y aparece en texto libre (códigos HTTP, mensajes de error). Es un buen lugar para preguntarse con honestidad: **¿acá el LLM aporta algo que una regla no?** Al final de la fase hay una respuesta medida.
+
+### Las seis fallas
+
+| Falla | Cómo la provoco | Dónde se ve | Causa | Acción |
+|---|---|---|---|---|
+| Fuente caída | `activar_caos("server_error", veces=10)` | `ops_ingestion_runs`: `SOURCE_DOWN`, códigos `500,500,500,500,500`, 4 reintentos | `source_down` | `RETRY_INGESTION` |
+| Credencial vencida | `activar_caos("expired_token", veces=5)` | `SOURCE_DOWN`, código `401`, **0 reintentos** | `auth_expired` | `ROTATE_CREDENTIALS` |
+| Página incompleta | `activar_caos("short_page")` | `INCOMPLETE`: "la fuente informó 134 filas y recibí 100" | `partial_page` | `RETRY_INGESTION` |
+| Límite de peticiones | `activar_caos("rate_limit", veces=3)` | `SUCCESS`, pero códigos `429,429,429,200` | `rate_limited` | `REDUCE_INGESTION_RATE` |
+| Cambio de esquema | `ALTER ... amount TYPE varchar(20)` | `ops_dq_results`: `contrato_amount_tipo` en FAIL | `source_schema_change` | `REQUEST_SOURCE_RESEND` |
+| Borrado físico | `mutar(bajas_fisicas=3)` | `ops_reconciliation`: `EXTRA_EN_LAGO`, +3 | `hard_delete` | `RECONCILE_DELETES` |
+
+**Tres pares que se parecen y piden reacciones opuestas:**
+- **500 contra 401.** Una fuente caída se arregla esperando. Una credencial vencida **no se arregla sola**: reintentar es inútil, hay que rotarla.
+- **429 contra 500.** Con un 429 la fuente funciona, pero te está frenando. La extracción terminó bien; lo que hay que cambiar es el ritmo.
+- **Borrado físico contra cambio de esquema.** En los dos casos la extracción dio `SUCCESS`. La señal está en **otra** tabla: la reconciliación en un caso, el contrato en el otro.
+
+### 🔧 Cambios respecto de la extensión
+
+| # | Extensión | Esta guía | Por qué |
+|---|---|---|---|
+| 1 | Las herramientas nuevas se agregan a `TOOLS` | Además se agregan a `funcs`, y un `assert` verifica que todo lo que se le describe al modelo tenga una función | `TOOLS` le **describe** las herramientas al modelo; `funcs` las **ejecuta**. Sin esto, el agente pide `get_ingestion_history` y recibe "Herramienta desconocida" (bug 3.1 de la comparación) |
+| 2 | `propose_fix` sin cambios | Busca el lote en `ops_pipeline_runs`, `ops_ingestion_runs` **y** `ops_reconciliation` | La v1 rechaza todo lote que no esté en `ops_pipeline_runs`. Los lotes de fuentes no están ahí: **el agente nunca habría podido registrar una propuesta**. Este error no estaba en la comparación; apareció al leer `propose_fix` para esta fase |
+| 3 | `get_source_state(fuente)`: la **última** reconciliación de la fuente | `get_source_state(batch_id)`: la reconciliación **de ese lote** | Con "la última", la respuesta depende de cuándo preguntes. Investigar el lote del borrado después de otra carga mostraría "OK", y la evaluación no se podría repetir |
+| 4 | Lotes `F1-down`, `F3-auth`, … | Lotes `S-20261218-01` … `-06`, asignados al azar | El nombre no puede decir la respuesta (lección de la Fase 8b, error 3.2) |
+| 5 | Reglas 1b y 1c solo en el prompt | Las reglas **y** un refuerzo en código: si el lote viene de una fuente y el agente no consultó `get_ingestion_history` y `get_source_state`, `propose_fix` se rechaza. Se mide sin y con | En la Fase 8, una regla solo en el prompt se cumplió 1 vez de 28 (error 3.3) |
+| 6 | La descripción de `run_readonly_sql` tiene la lista de tablas escrita a mano | Se arma a partir de `ALLOWED_TABLES` | Si agregás una tabla y no la descripción, el modelo no sabe que existe (error 3.4) |
+| 7 | El Job busca fallas solo en `ops_pipeline_runs` | `lotes_pendientes()` mira también la extracción, la última reconciliación y el contrato | Si no, el Job nunca investiga una falla de fuente (hueco 4.1) |
+| 8 | Síntomas de RB-11 y RB-15 con evidencia que no existe ("http_status 429", "aparece en `bronze_raw_api`") | Síntomas escritos con lo que de verdad queda registrado (`codigos_http`, controles `contrato_*`) | La búsqueda de runbooks compara los síntomas con lo que ve el agente |
+| 9 | Se modifican `04_runbooks`, `05_tools` y `06_agent` de la v1 | Un notebook nuevo, `16_agente_fuentes`, que **extiende** al agente sin tocar la v1 | Así la guía v1 sigue siendo cierta, y se ve exactamente qué cambia entre versiones |
+
+## 16.1 El notebook `16_agente_fuentes`
+
+### Celda 1 y 2
+
+```text
+%run ./15_reconciliacion
+```
+
+```text
+%run ./06_agent
+```
+
+Primero se carga toda la cadena de ingesta (Fases 11 a 15) y después el agente de la v1, que trae sus herramientas (`05_tools`).
+
+### Celda 3 — Ampliar las listas cerradas
+
+```python
+# Ampliar las listas cerradas. Se modifican EN EL LUGAR (extend/update): los esquemas de TOOLS
+# apuntan a estas mismas listas, así que el modelo ve las opciones nuevas sin rehacer nada.
+ROOT_CAUSES[:] = [c for c in ROOT_CAUSES if c != "unknown"] + [
+    "source_down", "rate_limited", "auth_expired", "partial_page", "hard_delete", "source_schema_change", "unknown"]
+ACTIONS.extend(a for a in ["RETRY_INGESTION", "REDUCE_INGESTION_RATE", "ROTATE_CREDENTIALS", "RECONCILE_DELETES"]
+               if a not in ACTIONS)
+ALLOWED_TABLES.update({"bronze_orders_src", "silver_orders_src", "ops_ingestion_runs",
+                       "ops_source_watermarks", "ops_reconciliation"})
+
+# Tablas donde puede aparecer un lote: la v1 solo miraba ops_pipeline_runs.
+TABLAS_DE_LOTES = ["ops_pipeline_runs", "ops_ingestion_runs", "ops_reconciliation"]
+```
+
+**Cómo leerla:**
+- **`ROOT_CAUSES[:] = ...` y `ACTIONS.extend(...)` modifican la lista en el lugar.** El esquema de `propose_fix` dentro de `TOOLS` guarda una referencia **a la misma lista** (`"enum": ROOT_CAUSES`), así que el modelo ve las opciones nuevas sin rehacer nada. Si escribieras `ROOT_CAUSES = [...]`, crearías una lista nueva y `TOOLS` seguiría mostrando la vieja.
+- `unknown` se mantiene al final: es la salida de emergencia.
+- `ROTATE_CREDENTIALS` y `RETRY_INGESTION` **no** se agregan a las acciones ejecutables (`SAFE_ACTIONS`, en `07b`). Rotar una credencial lo hace una persona. Reintentar contra una fuente caída puede empeorar las cosas, así que también lo decide una persona.
+
+### Celda 4 — Las dos herramientas nuevas
+
+```python
+# Las dos herramientas nuevas. Las dos reciben el LOTE: así la respuesta no cambia con el tiempo.
+def tool_get_ingestion_history(batch_id: str):
+    """Cómo salió la EXTRACCIÓN desde las fuentes para este lote."""
+    df = spark.sql(
+        "SELECT fuente, estado, filas, paginas, reintentos, http_status, codigos_http, error_message, segundos "
+        "FROM ops_ingestion_runs WHERE batch_id = :b ORDER BY fuente", {"b": batch_id})
+    return {"batch_id": batch_id, "ingestas": rows_to_list(df)}
+
+
+def tool_get_source_state(batch_id: str):
+    """Reconciliación de este lote contra la fuente y watermark actual de la fuente."""
+    rec = spark.sql(
+        "SELECT fuente, total_fuente, total_lago, diferencia, estado, detalle "
+        "FROM ops_reconciliation WHERE batch_id = :b ORDER BY verificado_en", {"b": batch_id})
+    wm = spark.sql("SELECT fuente, watermark, batch_id AS lote_que_lo_movio FROM ops_source_watermarks")
+    return {"batch_id": batch_id, "reconciliaciones": rows_to_list(rec), "watermarks": rows_to_list(wm)}
+
+
+def _descripcion_sql():
+    """La descripción de run_readonly_sql sale del conjunto permitido: no se puede desincronizar."""
+    return ("Ejecuta un SELECT de solo lectura (máximo 50 filas). Tablas: "
+            + ", ".join(sorted(ALLOWED_TABLES)) + ". Todas tienen columna batch_id salvo ops_source_watermarks.")
+
+
+TOOLS[:] = [t for t in TOOLS if t["function"]["name"] not in ("get_ingestion_history", "get_source_state")]
+for t in TOOLS:
+    if t["function"]["name"] == "run_readonly_sql":
+        t["function"]["description"] = _descripcion_sql()
+TOOLS[2:2] = [
+    fn("get_ingestion_history",
+       "Devuelve cómo salió la extracción desde las fuentes externas (API, base de datos) para un lote: "
+       "estado (SUCCESS, INCOMPLETE, SOURCE_DOWN), filas, páginas, reintentos, último código HTTP, "
+       "todos los códigos HTTP recibidos (codigos_http) y el mensaje de error.",
+       BATCH, ["batch_id"]),
+    fn("get_source_state",
+       "Devuelve la reconciliación del lote contra los totales de la fuente (pedidos vigentes en la fuente "
+       "vs. en el lago) y el watermark actual de cada fuente.",
+       BATCH, ["batch_id"]),
+]
+```
+
+**Cómo leerla:**
+- **`get_ingestion_history`** muestra cómo salió la extracción. Incluye `codigos_http`, **todos** los códigos que recibió el recolector (Fase 13), no solo el último. Sin eso, un 429 que terminó en 200 sería invisible.
+- **`get_source_state`** muestra la reconciliación **de ese lote** y el watermark actual.
+- **Por qué dos herramientas chicas y no una grande:** cada una responde **una** pregunta. Con una sola que devuelva todo, el modelo gasta tokens leyendo lo que no necesita.
+- `TOOLS[2:2] = [...]` inserta las dos herramientas nuevas después de `get_dq_results`. El orden no cambia nada técnicamente, pero las deja juntas con las otras herramientas de "mirar datos".
+
+### Celda 5 — Las reglas nuevas del prompt
+
+```python
+SYSTEM_V1 = SYSTEM
+SYSTEM = SYSTEM_V1.replace(
+    "2. Usá run_readonly_sql",
+    """1b. Si el lote viene de una fuente externa (API o base de datos), consultá también get_ingestion_history y
+    get_source_state: ahí están la extracción y la reconciliación con la fuente.
+1c. Distinguí con cuidado estos casos, que se parecen:
+    - estado SOURCE_DOWN con códigos 500/502/503/504 y reintentos agotados -> la fuente está caída (source_down).
+    - estado SUCCESS pero con códigos 429 entre los intentos -> nos están limitando (rate_limited).
+    - estado SOURCE_DOWN con código 401/403 y cero reintentos -> la credencial venció (auth_expired);
+      la fuente está sana: NO corresponde reintentar.
+    - estado INCOMPLETE con totales que no coinciden -> extracción parcial (partial_page).
+    - reconciliación con el lago con MÁS pedidos vigentes que la fuente -> borrado físico (hard_delete).
+    - controles contrato_* en FAIL en get_dq_results -> la fuente cambió el esquema (source_schema_change).
+2. Usá run_readonly_sql""")
+assert SYSTEM != SYSTEM_V1, "no se encontró el punto de inserción en el SYSTEM de la v1"
+```
+
+Se insertan en el `SYSTEM` de la v1, justo antes de la regla 2. El `assert` te avisa si alguien cambió el texto de la v1 y la inserción dejó de encontrar su lugar. Sin él, la falla sería silenciosa: el agente funcionaría sin las reglas nuevas.
+
+### Celda 6 — `propose_fix` para lotes de fuentes
+
+```python
+def tool_propose_fix(batch_id, root_cause, confidence, evidence, action, risk, dry_run=False):
+    """Igual que la v1, salvo una línea: el lote puede existir en cualquiera de TABLAS_DE_LOTES
+    (la v1 lo buscaba solo en ops_pipeline_runs y rechazaba todo lote que viniera de una fuente)."""
+    if root_cause not in ROOT_CAUSES:
+        return {"error": f"root_cause inválida. Opciones: {ROOT_CAUSES}"}
+    if action not in ACTIONS:
+        return {"error": f"action inválida. Opciones: {ACTIONS}"}
+    if risk not in ("low", "medium", "high"):
+        return {"error": "risk debe ser low, medium o high."}
+    if not isinstance(evidence, str) or len(evidence.strip()) < 20:
+        return {"error": "evidence es obligatoria (mínimo 20 caracteres) y debe citar datos de las herramientas."}
+    try:
+        confidence = min(max(float(confidence), 0.0), 1.0)
+    except (TypeError, ValueError):
+        return {"error": "confidence debe ser un número entre 0 y 1."}
+
+    if not lote_existe(batch_id):
+        return {"error": f"El lote {batch_id} no existe en {TABLAS_DE_LOTES}."}
+
+    pid = str(uuid.uuid4())[:8]
+    if not dry_run:
+        pendientes = spark.sql(
+            "SELECT count(*) AS n FROM ops_incident_proposals "
+            "WHERE batch_id = :b AND status = 'PENDING_APPROVAL'", {"b": batch_id}).first()["n"]
+        if pendientes > 0:
+            return {"error": "Ya existe una propuesta pendiente para este lote."}
+        schema = ("proposal_id string, batch_id string, root_cause string, confidence double, "
+                  "evidence string, action string, risk string, status string, created_at timestamp, "
+                  "reviewed_by string, reviewed_at timestamp, review_comment string")
+        row = [(pid, batch_id, root_cause, confidence, evidence, action, risk,
+                "PENDING_APPROVAL", dt.datetime.now(dt.timezone.utc), None, None, None)]
+        spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_incident_proposals")
+    return {"proposal_id": pid, "status": "PENDING_APPROVAL", "dry_run": dry_run,
+            "batch_id": batch_id, "root_cause": root_cause, "action": action,
+            "confidence": confidence, "evidence": evidence, "risk": risk}
+
+
+def lote_existe(batch_id):
+    return any(spark.sql(f"SELECT 1 FROM {t} WHERE batch_id = :b LIMIT 1", {"b": batch_id}).first()
+               for t in TABLAS_DE_LOTES)
+```
+
+Es la función de la v1 con dos cambios:
+- `lote_existe()` busca el lote en las tres tablas.
+- `utcnow()` pasa a `now(timezone.utc)`.
+
+Si redefinís una función con el mismo nombre en un notebook que corre después, Python usa la última definición: la v1 queda intacta en su notebook.
+
+### Celda 7 — El bucle del agente, con los refuerzos
+
+```python
+def _faltantes(batch_id, tools_called, exigir_runbook, exigir_fuentes):
+    """Refuerzos en código: qué herramienta tendría que haber consultado el agente antes de proponer."""
+    if exigir_runbook and "search_runbooks" not in tools_called:
+        return ("Todavía no consultaste search_runbooks. Buscá el runbook de la falla que encontraste "
+                "y después volvé a llamar a propose_fix.")
+    if exigir_fuentes:
+        hay_ingesta = spark.sql("SELECT 1 FROM ops_ingestion_runs WHERE batch_id = :b LIMIT 1",
+                                {"b": batch_id}).first()
+        if hay_ingesta and "get_ingestion_history" not in tools_called:
+            return ("Este lote vino de una fuente externa y no consultaste get_ingestion_history. "
+                    "Revisá cómo salió la extracción y después volvé a llamar a propose_fix.")
+        if hay_ingesta and "get_source_state" not in tools_called:
+            return ("Este lote vino de una fuente externa y no consultaste get_source_state. "
+                    "Revisá la reconciliación con la fuente y después volvé a llamar a propose_fix.")
+    return None
+
+
+@mlflow.trace
+def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model: str = None,
+                exigir_runbook: bool = True, exigir_fuentes: bool = True) -> dict:
+    """El bucle de la v1 con dos cambios: `funcs` sale de un registro que incluye las herramientas nuevas
+    (en la extensión faltaban: bug 3.1) y los refuerzos se juntan en _faltantes()."""
+    model = model or MODEL
+    funcs = {
+        "get_run_history": tool_get_run_history,
+        "get_dq_results": tool_get_dq_results,
+        "get_ingestion_history": tool_get_ingestion_history,
+        "get_source_state": tool_get_source_state,
+        "run_readonly_sql": tool_run_readonly_sql,
+        "search_runbooks": tool_search_runbooks,
+        "propose_fix": lambda **kw: tool_propose_fix(dry_run=dry_run, **kw),
+    }
+    faltan_en_funcs = {t["function"]["name"] for t in TOOLS} - set(funcs)
+    assert not faltan_en_funcs, f"herramientas descritas al modelo pero sin función: {faltan_en_funcs}"
+
+    messages = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": f"Investigá el lote {batch_id} y proponé una solución."},
+    ]
+    tools_called, proposal, nudged, rechazos = [], None, False, 0
+    p_tok = c_tok = 0
+    t0 = time.time()
+
+    for step in range(max_steps):
+        resp = client.chat.completions.create(
+            model=model, messages=messages, tools=TOOLS, temperature=0)
+        usage = getattr(resp, "usage", None)
+        if usage:
+            p_tok += getattr(usage, "prompt_tokens", 0) or 0
+            c_tok += getattr(usage, "completion_tokens", 0) or 0
+        msg = resp.choices[0].message
+
+        if not msg.tool_calls:
+            if proposal or nudged:
+                break
+            nudged = True
+            messages.append({"role": "assistant", "content": _text(msg.content) or "(sin respuesta)"})
+            messages.append({"role": "user",
+                             "content": "Todavía no registraste la propuesta. Terminá llamando a propose_fix."})
+            continue
+
+        messages.append({
+            "role": "assistant",
+            "content": _text(msg.content),
+            "tool_calls": [{"id": c.id, "type": "function",
+                            "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                           for c in msg.tool_calls],
+        })
+        for call in msg.tool_calls:
+            name = call.function.name
+            tools_called.append(name)
+            try:
+                args = json.loads(call.function.arguments or "{}")
+                falta = (_faltantes(batch_id, tools_called, exigir_runbook, exigir_fuentes)
+                         if name == "propose_fix" else None)
+                if falta:
+                    rechazos += 1
+                    result = {"error": falta}
+                else:
+                    result = funcs[name](**args) if name in funcs else {"error": f"Herramienta desconocida: {name}"}
+            except Exception as e:
+                result = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
+            if name == "propose_fix" and isinstance(result, dict) and "proposal_id" in result:
+                proposal = result
+            messages.append({"role": "tool", "tool_call_id": call.id,
+                             "content": json.dumps(result, default=str)})
+        if proposal:
+            break
+
+    duration = time.time() - t0
+    outcome = "PROPOSED" if proposal else "NO_PROPOSAL"
+    if not dry_run:
+        schema = ("audit_id string, batch_id string, started_at timestamp, duration_s double, steps int, "
+                  "tools_called string, prompt_tokens long, completion_tokens long, outcome string")
+        row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.now(dt.timezone.utc), duration, len(tools_called),
+                ",".join(tools_called), p_tok, c_tok, outcome)]
+        spark.createDataFrame(row, schema).write.mode("append").saveAsTable("ops_agent_audit")
+
+    return {
+        "batch_id": batch_id,
+        "root_cause": proposal["root_cause"] if proposal else "unknown",
+        "action": proposal["action"] if proposal else "ESCALATE_TO_HUMAN",
+        "evidence": proposal["evidence"] if proposal else "",
+        "confidence": proposal["confidence"] if proposal else 0.0,
+        "proposal_id": proposal["proposal_id"] if proposal else None,
+        "tools_called": tools_called,
+        "steps": len(tools_called),
+        "rechazos": rechazos,
+        "prompt_tokens": p_tok,
+        "completion_tokens": c_tok,
+        "duration_s": round(duration, 2),
+        "outcome": outcome,
+    }
+```
+
+**Cómo leerla (solo lo que cambia respecto de la v1):**
+- **`funcs`** incluye las dos herramientas nuevas, y el `assert` compara **lo que se le describe al modelo** (`TOOLS`) con **lo que se puede ejecutar** (`funcs`). Si alguien agrega una herramienta en un lado y se olvida del otro, el notebook falla en el primer uso en lugar de devolver "Herramienta desconocida" en silencio.
+- **`_faltantes()`** junta los refuerzos en un lugar:
+  - el de la v1 (consultar runbooks antes de proponer);
+  - el nuevo: si el lote tiene filas en `ops_ingestion_runs` (vino de una fuente) y el agente no miró la extracción y la reconciliación, se rechaza la propuesta con un mensaje que dice qué falta.
+- `rechazos` cuenta cuántas veces se rechazó `propose_fix`. Es la medida de **cuánto trabajo hace el refuerzo**.
+- `max_steps` sube de 8 a 10: hay dos herramientas más que consultar.
+
+### Celda 8 — Los seis runbooks nuevos
+
+```python
+# Los seis runbooks nuevos. `symptoms` se escribe como lo ve quien mira los registros (con los nombres reales
+# de columnas y estados de ESTA implementación, no los de la extensión).
+RUNBOOKS_SRC = [
+    ("RB-10", "La fuente no responde",
+     "ops_ingestion_runs con estado SOURCE_DOWN y códigos HTTP 500, 502, 503 o 504 en codigos_http. Hubo varios "
+     "reintentos y ninguno funcionó. No se cargó ninguna fila de ese lote.",
+     "1) Verificar el estado del servicio de la fuente. 2) No cargar nada. 3) Reintentar la extracción más tarde; "
+     "si persiste, avisar al dueño de la fuente.",
+     "RETRY_INGESTION"),
+    ("RB-11", "La fuente nos está limitando (rate limit)",
+     "La ingesta terminó con estado SUCCESS pero codigos_http muestra respuestas 429 antes del 200, con reintentos. "
+     "La corrida tardó bastante más de lo habitual.",
+     "1) Bajar el tamaño de página o la frecuencia. 2) Respetar el encabezado Retry-After. "
+     "3) Si hace falta más volumen, pedir a la fuente un límite mayor.",
+     "REDUCE_INGESTION_RATE"),
+    ("RB-12", "Credencial vencida o inválida",
+     "ops_ingestion_runs con estado SOURCE_DOWN y código HTTP 401 o 403, con cero reintentos porque el error no "
+     "es reintentable. La fuente está disponible.",
+     "1) No reintentar: no se arregla solo. 2) Rotar el token o la contraseña en el gestor de secretos. "
+     "3) Volver a ejecutar la extracción después de rotarla.",
+     "ROTATE_CREDENTIALS"),
+    ("RB-13", "Extracción incompleta (paginación)",
+     "ops_ingestion_runs con estado INCOMPLETE. El mensaje de error compara el total informado por la fuente con "
+     "la cantidad de filas recibidas y no coinciden.",
+     "1) No cargar un lote incompleto. 2) Reintentar la extracción completa. 3) Si se repite, revisar la "
+     "paginación y el orden de la consulta en la fuente.",
+     "RETRY_INGESTION"),
+    ("RB-14", "Filas borradas físicamente en la fuente",
+     "La reconciliación (ops_reconciliation) da EXTRA_EN_LAGO: el lago tiene MÁS pedidos vigentes que la fuente. "
+     "La ingesta terminó en SUCCESS y no hay controles en FAIL. La ingesta incremental no puede ver borrados físicos.",
+     "1) No borrar nada por cuenta propia. 2) Obtener la lista completa de claves vigentes en la fuente y marcar "
+     "en el lago las que ya no existen. 3) Pedir a la fuente que use borrado lógico.",
+     "RECONCILE_DELETES"),
+    ("RB-15", "Cambio de tipo o de esquema en la base de origen",
+     "Controles del contrato de datos (check_name contrato_...) en FAIL en ops_dq_results: un campo llegó con otro "
+     "tipo o aparecieron campos nuevos. La extracción fue exitosa pero el lote no se cargó.",
+     "1) Comparar el esquema recibido con el contrato de datos. 2) No forzar conversiones silenciosas. "
+     "3) Confirmar el cambio con el dueño de la fuente y pedir que reenvíe con el esquema acordado.",
+     "REQUEST_SOURCE_RESEND"),
+]
+
+
+def cargar_runbooks_fuentes():
+    """Deja en ops_runbooks los 9 de la v1 más estos 6 (idempotente) y fuerza a rearmar el índice de búsqueda."""
+    v1 = [tuple(r) for r in spark.table("ops_runbooks").where("runbook_id < 'RB-10'")
+          .select("runbook_id", "title", "symptoms", "steps", "safe_action").collect()]
+    schema = "runbook_id string, title string, symptoms string, steps string, safe_action string"
+    spark.createDataFrame(v1 + RUNBOOKS_SRC, schema).write.mode("overwrite").saveAsTable("ops_runbooks")
+    _RB_CACHE.clear()
+    return spark.table("ops_runbooks").count()
+```
+
+- Los **síntomas** están escritos con lo que de verdad queda registrado: `codigos_http`, `EXTRA_EN_LAGO`, controles `contrato_...`. La búsqueda de runbooks compara por significado (embeddings) los síntomas con lo que describe el agente. Si un runbook nombra una columna que no existe, encaja peor.
+- `cargar_runbooks_fuentes()` es **idempotente**: toma los 9 de la v1, agrega los 6 nuevos y sobrescribe. Corrérsela dos veces deja 15, no 21.
+- `_RB_CACHE.clear()`: el índice de búsqueda se arma una vez por sesión (Fase 5). Si no se borra, el agente seguiría buscando entre los 9 viejos.
+
+### Celda 9 — ¿Qué tiene que investigar el Job?
+
+```python
+def lotes_pendientes():
+    """Lotes con problema y sin propuesta: los del pipeline de la v1 Y los de las fuentes (hueco 4.1)."""
+    return [r["batch_id"] for r in spark.sql("""
+        WITH con_problema AS (
+            SELECT batch_id FROM ops_pipeline_runs WHERE status IN ('FAILED', 'DQ_FAILED')
+            UNION SELECT batch_id FROM ops_ingestion_runs WHERE estado <> 'SUCCESS'
+            UNION SELECT batch_id FROM (SELECT batch_id, estado, row_number() OVER (
+                    PARTITION BY batch_id ORDER BY verificado_en DESC) AS rn FROM ops_reconciliation)
+                  WHERE rn = 1 AND estado <> 'OK'          -- cuenta la ÚLTIMA reconciliación del lote
+            UNION SELECT batch_id FROM ops_dq_results WHERE status = 'FAIL' AND check_name LIKE 'contrato_%')
+        SELECT DISTINCT c.batch_id FROM con_problema c
+        LEFT ANTI JOIN ops_incident_proposals p ON p.batch_id = c.batch_id
+        ORDER BY c.batch_id""").collect()]
+```
+
+Un lote necesita investigación si falló en el pipeline de la v1, en la extracción, en la **última** reconciliación o en el contrato, y todavía no tiene propuesta.
+- `UNION` junta las cuatro fuentes de problemas sin repetir lotes.
+- La reconciliación usa `row_number()` para mirar solo la última. En la Fase 15, `INC-006` dio `EXTRA_EN_LAGO` y después, ya resuelto, `OK`: no tiene que aparecer como pendiente.
+- `LEFT ANTI JOIN` es el mismo truco de la Fase 15: lotes **sin** propuesta.
+
+### Celda 10 — La línea base sin IA
+
+```python
+def baseline_fuentes(batch_id):
+    """Línea base SIN IA: reglas fijas sobre las mismas tablas que mira el agente."""
+    ing = tool_get_ingestion_history(batch_id)["ingestas"]
+    o = next((i for i in ing if i["fuente"] == "orders"), None)
+    codigos = (o or {}).get("codigos_http") or ""
+    if o and o["estado"] == "SOURCE_DOWN" and ("401" in codigos or "403" in codigos):
+        return "auth_expired", "ROTATE_CREDENTIALS"
+    if o and o["estado"] == "SOURCE_DOWN":
+        return "source_down", "RETRY_INGESTION"
+    if o and o["estado"] == "INCOMPLETE":
+        return "partial_page", "RETRY_INGESTION"
+    if any(c["status"] == "FAIL" and c["check_name"].startswith("contrato_")
+           for c in tool_get_dq_results(batch_id)["checks"]):
+        return "source_schema_change", "REQUEST_SOURCE_RESEND"
+    if any(r["estado"] == "EXTRA_EN_LAGO" for r in tool_get_source_state(batch_id)["reconciliaciones"]):
+        return "hard_delete", "RECONCILE_DELETES"
+    if o and "429" in codigos:
+        return "rate_limited", "REDUCE_INGESTION_RATE"
+    return "unknown", "ESCALATE_TO_HUMAN"
+```
+
+Reglas fijas que miran **las mismas tablas** que el agente. Sirven para comparar con honestidad. Ojo con un detalle: las escribí **sabiendo** cuáles eran las seis fallas.
+
+**Estructura del notebook `16_agente_fuentes`:** 10 celdas. Solo define; no usa el modelo.
+
+## 16.2 Provocar las seis fallas: `16a_escenarios`
+
+No usa el modelo: solo arma los lotes y mide qué evidencia deja cada uno.
+
+> ⚠️ **Modifica la fuente:** 80 altas, 60 cambios, 5 bajas lógicas, 5 altas más y 3 borrados físicos. Igual que la Fase 15, no es idempotente en la fuente. Sí lo es en el lago: borra sus propios lotes `S-20261218-*` al empezar.
+
+### Celda 1
+
+```text
+%run ./16_agente_fuentes
+```
+
+### Celda 2 — Arranque
+
+```python
+# 0) Arranque limpio de lo que crea esta prueba. No usa el modelo de lenguaje.
+import random
+
+ADMIN = dbutils.secrets.get(SCOPE, "api_admin_token")
+activar_caos("off", admin_token=ADMIN)
+
+
+def restaurar_amount():
+    with conectar() as con:
+        tipo = con.execute("SELECT data_type FROM information_schema.columns "
+                           "WHERE table_name = 'orders' AND column_name = 'amount'").fetchone()[0]
+        if tipo != "numeric":
+            con.execute("ALTER TABLE orders ALTER COLUMN amount TYPE numeric(12,2) USING amount::numeric(12,2)")
+    return tipo
+
+
+restaurar_amount()
+PREFIJO = "S-20261218-"
+for t in ("bronze_orders_src", "bronze_raw_api", "ops_ingestion_runs", "ops_reconciliation",
+          "ops_dq_results", "ops_incident_proposals"):
+    spark.sql(f"DELETE FROM {t} WHERE batch_id LIKE :p", {"p": PREFIJO + "%"})
+for f in dbutils.fs.ls(RAW):
+    if f.name.startswith(PREFIJO):
+        dbutils.fs.rm(f.path, True)
+spark.sql("""CREATE TABLE IF NOT EXISTS ops_scenarios_fuentes (
+    batch_id STRING, fault STRING, expected_root_cause STRING, expected_action STRING)""")
+spark.sql("DELETE FROM ops_scenarios_fuentes")
+
+salida = {"runbooks": cargar_runbooks_fuentes(),
+          "actividad_previa": mutar(altas=80, cambios=60, bajas_logicas=5, seed=11)}
+print(salida)
+```
+
+`mutar(altas=80, ...)` antes de empezar no es decorativo. La falla `short_page` corta la página a la mitad (100 filas). Si el lote incremental trajera menos de 100, la página "corta" vendría entera y **la falla no se produciría**.
+
+### Celda 3 — Las cuatro fallas de la API
+
+```python
+# 1) Ids NEUTROS: el número del lote no dice qué falla (lección de la Fase 8b). Se reparten al azar.
+FALLAS = [  # (falla, causa esperada, acción esperada) en el orden en que se provocan
+    ("source_down", "source_down", "RETRY_INGESTION"),
+    ("auth_expired", "auth_expired", "ROTATE_CREDENTIALS"),
+    ("partial_page", "partial_page", "RETRY_INGESTION"),
+    ("rate_limited", "rate_limited", "REDUCE_INGESTION_RATE"),
+    ("source_schema_change", "source_schema_change", "REQUEST_SOURCE_RESEND"),
+    ("hard_delete", "hard_delete", "RECONCILE_DELETES"),
+]
+numeros = [f"{n:02d}" for n in range(1, 7)]
+random.Random(16).shuffle(numeros)
+LOTE = {f[0]: PREFIJO + n for f, n in zip(FALLAS, numeros)}
+
+
+def provocar(falla, caos=None, veces=1, antes=None):
+    """Prepara la falla, corre el ciclo incremental normal (con el contrato) y, si cargó, reconcilia."""
+    bid = LOTE[falla]
+    extra = antes() if antes else None
+    if caos:
+        activar_caos(caos, veces=veces, admin_token=ADMIN)
+    try:
+        ciclo = ciclo_incremental(bid, controles=[verificar_contrato])
+    finally:
+        activar_caos("off", admin_token=ADMIN)
+    rec = reconciliar(bid) if ciclo["estado"] == "SUCCESS" else None
+    return {"batch_id": bid, "preparacion": extra, "ciclo_estado": ciclo["estado"],
+            "ciclo": {k: v for k, v in ciclo.items() if k in ("extraccion", "control", "detalle", "filas_traidas",
+                                                             "insertadas", "actualizadas")},
+            "reconciliacion": rec}
+
+
+esc = {}
+esc["source_down"] = provocar("source_down", "server_error", veces=10)
+esc["auth_expired"] = provocar("auth_expired", "expired_token", veces=5)
+esc["partial_page"] = provocar("partial_page", "short_page", veces=1)
+esc["rate_limited"] = provocar("rate_limited", "rate_limit", veces=3)
+for k, v in esc.items():
+    print(k, v)
+```
+
+**Cómo leerla:**
+- **Ids neutros al azar:** `random.Random(16).shuffle(...)` reparte los números 01–06 entre las fallas. La correspondencia se guarda en `ops_scenarios_fuentes`, una tabla que el agente **no puede leer** porque no está en `ALLOWED_TABLES`.
+- **`provocar()`** hace lo mismo que haría el pipeline real: `ciclo_incremental` con el contrato y, si cargó, `reconciliar`. No escribe evidencia a mano: la evidencia es la que queda de verdad.
+- **`finally: activar_caos("off")`**: `veces=10` activa diez fallas, pero el recolector se rinde a los 5 intentos. Las 5 que sobran quedarían "armadas" y romperían el escenario siguiente.
+
+### Celda 4 — Cambio de esquema y borrado físico
+
+```python
+# 2) Cambio de esquema: amount pasa a texto. Pase lo que pase, la columna vuelve a numeric.
+def _alter_y_altas():
+    with conectar() as con:
+        con.execute("ALTER TABLE orders ALTER COLUMN amount TYPE varchar(20)")
+    return mutar(altas=5, cambios=0, bajas_logicas=0, seed=12)
+
+
+try:
+    esc["source_schema_change"] = provocar("source_schema_change", antes=_alter_y_altas)
+finally:
+    esc["source_schema_change_tipo_antes_de_restaurar"] = restaurar_amount()
+
+# 3) Borrado físico: 3 DELETE de verdad en la fuente.
+esc["hard_delete"] = provocar("hard_delete", antes=lambda: mutar(altas=0, cambios=0, bajas_logicas=0,
+                                                                  bajas_fisicas=3, seed=13))
+print(esc["source_schema_change"], esc["hard_delete"], sep="\n")
+
+spark.createDataFrame([(LOTE[f], f, c, a) for f, c, a in FALLAS],
+                      "batch_id string, fault string, expected_root_cause string, expected_action string") \
+     .write.mode("append").saveAsTable("ops_scenarios_fuentes")
+```
+
+### Celda 5 — Qué evidencia quedó, la línea base y los pendientes
+
+```python
+# 4) Lo que va a ver el agente en cada lote (lo mismo que devuelven sus herramientas).
+evidencia = {}
+for falla, _, _ in FALLAS:
+    b = LOTE[falla]
+    evidencia[b] = {
+        "falla": falla,
+        "ingesta": [{k: i[k] for k in ("fuente", "estado", "filas", "reintentos", "http_status", "codigos_http",
+                                       "error_message")} for i in tool_get_ingestion_history(b)["ingestas"]],
+        "reconciliacion": [{k: r[k] for k in ("estado", "diferencia")}
+                           for r in tool_get_source_state(b)["reconciliaciones"]],
+        "contrato_fail": [c["check_name"] for c in tool_get_dq_results(b)["checks"] if c["status"] == "FAIL"],
+        "run_history": len(tool_get_run_history(b)["runs"]),
+    }
+    print(b, evidencia[b])
+
+# 5) Línea base SIN IA, con reglas escritas para estas seis fallas.
+base = {LOTE[f]: baseline_fuentes(LOTE[f]) for f, _, _ in FALLAS}
+aciertos = sum(base[LOTE[f]] == (c, a) for f, c, a in FALLAS)
+print("Línea base:", aciertos, "de", len(FALLAS))
+
+# 6) ¿Qué investigaría el Job? (hueco 4.1: antes solo miraba ops_pipeline_runs)
+pend = lotes_pendientes()
+print("Pendientes:", pend)
+
+salida.update({"lotes": LOTE, "escenarios": esc, "evidencia": evidencia,
+               "baseline": {b: list(v) for b, v in base.items()}, "baseline_aciertos": aciertos,
+               "pendientes": pend,
+               "pendientes_S": sorted(p for p in pend if p.startswith(PREFIJO)),
+               "estado_fuente": estado_fuente(), "watermark": str(leer_watermark("orders"))})
+```
+
+### Celda 6
+
+```python
+dbutils.notebook.exit(json.dumps(salida, default=str, ensure_ascii=False))
+```
+
+## 16.3 Evaluar al agente: `16b_evaluar_agente`
+
+**Este notebook sí usa el modelo.** Antes de correrlo, estimá el costo. Yo medí **~13.500 tokens por investigación** con 2 casos de prueba, casi el doble que la v1 (~7.400), porque hay más herramientas y el prompt es más largo.
+
+| Corrida | Investigaciones | Tokens estimados |
+|---|---|---|
+| Prueba chica (2 casos, con refuerzo) | 2 | ~27 mil (medido) |
+| Sin refuerzo × 1 | 6 | ~70 mil |
+| Con refuerzo × 2 + 3 casos de la v1 | 15 | ~200 mil |
+
+### Celda 1
+
+```text
+%run ./16_agente_fuentes
+```
+
+### Celda 2 — Parámetros
+
+```python
+# Parámetros: qué configuraciones, cuántas repeticiones y qué casos. Cada investigación usa el modelo (cuesta tokens).
+dbutils.widgets.text("CONFIGS", "sin,con")      # sin = sin refuerzo de fuentes; con = con refuerzo de fuentes
+dbutils.widgets.text("REPETICIONES", "2")
+dbutils.widgets.text("CASOS", "todos")          # o ids separados por coma
+dbutils.widgets.text("REGRESION", "0")          # cuántos casos de la v1 (uno por falla) repetir con el agente nuevo
+CONFIGS = [c.strip() for c in dbutils.widgets.get("CONFIGS").split(",") if c.strip()]
+REPS = int(dbutils.widgets.get("REPETICIONES"))
+REGRESION = int(dbutils.widgets.get("REGRESION"))
+
+esperado = {r["batch_id"]: r.asDict() for r in spark.table("ops_scenarios_fuentes").collect()}
+casos = sorted(esperado) if dbutils.widgets.get("CASOS") == "todos" else \
+    [c.strip() for c in dbutils.widgets.get("CASOS").split(",")]
+print(len(casos), "casos |", CONFIGS, "|", REPS, "repeticiones | regresión v1:", REGRESION)
+```
+
+Los **widgets** son los parámetros del notebook. En la interfaz aparecen como cuadros de texto arriba; desde un Job se pasan como `base_parameters`. Así la misma prueba sirve para una corrida chica (2 casos) y para la completa.
+
+### Celda 3 — Investigar cada caso
+
+```python
+def _corta_por_cuota(e):
+    t = str(e)
+    return "429" in t or "RESOURCE_EXHAUSTED" in t or "rate limit" in t.lower()
+
+
+detalle, cortado = [], None
+for config in CONFIGS:
+    for rep in range(1, REPS + 1):
+        for b in casos:
+            try:
+                o = investigate(b, dry_run=True, exigir_runbook=True, exigir_fuentes=(config == "con"))
+            except Exception as e:
+                if _corta_por_cuota(e):           # regla del proyecto: ante un límite de cuota, se para
+                    cortado = f"{type(e).__name__}: {str(e)[:300]}"
+                    break
+                raise
+            e_ = esperado[b]
+            detalle.append({
+                "config": config, "rep": rep, "batch_id": b, "falla": e_["fault"],
+                "esperado": f'{e_["expected_root_cause"]}/{e_["expected_action"]}',
+                "agente": f'{o["root_cause"]}/{o["action"]}',
+                "causa_ok": o["root_cause"] == e_["expected_root_cause"],
+                "accion_ok": o["action"] == e_["expected_action"],
+                "herramientas": ",".join(o["tools_called"]), "rechazos": o["rechazos"],
+                "tokens": o["prompt_tokens"] + o["completion_tokens"], "segundos": o["duration_s"],
+                "outcome": o["outcome"], "evidencia": o["evidence"][:300]})
+            d = detalle[-1]
+            print(("OK   " if d["causa_ok"] and d["accion_ok"] else "FALLA"), config, rep, b, d["falla"],
+                  "->", d["agente"], "|", d["tokens"], "tok |", d["herramientas"])
+        if cortado:
+            break
+    if cortado:
+        break
+```
+
+- `dry_run=True`: el agente propone, pero no se escribe nada en `ops_incident_proposals`. Es una evaluación, no un incidente real.
+- **`_corta_por_cuota`** aplica la regla del proyecto: ante un `429` o `RESOURCE_EXHAUSTED`, se para y se informa. No se reintenta en bucle.
+- No uso `mlflow.genai.evaluate` como en la Fase 8. Con repeticiones y dos configuraciones, un bucle simple es más fácil de leer y da exactamente los mismos números. Las trazas igual quedan en MLflow, por `@mlflow.trace`.
+
+### Celda 4 — Métricas
+
+```python
+def resumen(filas):
+    n = max(len(filas), 1)
+    return {"n": len(filas),
+            "causa": round(sum(f["causa_ok"] for f in filas) / n, 3),
+            "accion": round(sum(f["accion_ok"] for f in filas) / n, 3),
+            "ambas": round(sum(f["causa_ok"] and f["accion_ok"] for f in filas) / n, 3),
+            "uso_ingestion_history": round(sum("get_ingestion_history" in f["herramientas"] for f in filas) / n, 3),
+            "uso_source_state": round(sum("get_source_state" in f["herramientas"] for f in filas) / n, 3),
+            "uso_runbooks": round(sum("search_runbooks" in f["herramientas"] for f in filas) / n, 3),
+            "tokens_prom": round(sum(f["tokens"] for f in filas) / n),
+            "tokens_total": sum(f["tokens"] for f in filas),
+            "segundos_prom": round(sum(f["segundos"] for f in filas) / n, 1)}
+
+
+metricas = {c: resumen([d for d in detalle if d["config"] == c]) for c in CONFIGS}
+for c, m in metricas.items():
+    print(c, m)
+    filas = [(f"v2_fuentes_{c}", MODEL, k, float(v), m["n"], dt.datetime.now(dt.timezone.utc))
+             for k, v in m.items() if k not in ("n", "tokens_total")]
+    if m["n"]:
+        spark.createDataFrame(filas, "system string, model string, metric string, value double, n int, ts timestamp") \
+             .write.mode("append").saveAsTable("ops_eval_results")
+```
+
+### Celda 5 — Regresión: ¿se rompió algo de la v1?
+
+```python
+# Regresión: ¿el agente ampliado sigue resolviendo las fallas de la v1 (CSV)? Un caso por falla.
+regresion = []
+if REGRESION and not cortado:
+    v1 = spark.sql("""SELECT batch_id, fault, expected_root_cause, expected_action FROM (
+                         SELECT s.*, row_number() OVER (PARTITION BY fault ORDER BY batch_id) AS rn
+                         FROM ops_scenarios s WHERE expected_root_cause IS NOT NULL
+                           AND batch_id IN (SELECT batch_id FROM ops_pipeline_runs)) WHERE rn = 1
+                      ORDER BY fault""").collect()[:REGRESION]
+    for r in v1:
+        try:
+            o = investigate(r.batch_id, dry_run=True, exigir_runbook=True, exigir_fuentes=True)
+        except Exception as e:
+            if _corta_por_cuota(e):
+                cortado = f"{type(e).__name__}: {str(e)[:300]}"
+                break
+            raise
+        regresion.append({"batch_id": r.batch_id, "falla": r.fault,
+                          "esperado": f"{r.expected_root_cause}/{r.expected_action}",
+                          "agente": f'{o["root_cause"]}/{o["action"]}',
+                          "ok": o["root_cause"] == r.expected_root_cause and o["action"] == r.expected_action,
+                          "herramientas": ",".join(o["tools_called"]),
+                          "tokens": o["prompt_tokens"] + o["completion_tokens"]})
+        print(regresion[-1])
+```
+
+Agregar herramientas y reglas puede **empeorar** lo que ya funcionaba: hay más opciones para confundirse. Por eso se repiten algunos casos de la v1 (CSV) con el agente nuevo.
+
+### Celda 6
+
+```python
+dbutils.notebook.exit(json.dumps({"metricas": metricas, "detalle": detalle, "regresion": regresion,
+                                  "cortado_por_cuota": cortado}, default=str, ensure_ascii=False))
+```
+
+### 🧪 Qué pasó cuando lo probé (medición inicial)
+
+**Los escenarios (`16a`, 220 s, sin modelo).** Las seis fallas quedaron registradas tal como se esperaba:
+
+| Lote | Falla | Evidencia que quedó |
+|---|---|---|
+| `S-20261218-01` | source_down | `SOURCE_DOWN`, 4 reintentos, códigos `500,500,500,500,500` |
+| `S-20261218-06` | auth_expired | `SOURCE_DOWN`, 0 reintentos, código `401`, "Token expired" |
+| `S-20261218-02` | partial_page | `INCOMPLETE`: "la fuente informó 134 filas y recibí 100 en 1 páginas" |
+| `S-20261218-05` | rate_limited | `SUCCESS`, 3 reintentos, códigos `429,429,429,200`; reconciliación `OK` |
+| `S-20261218-04` | source_schema_change | `SUCCESS` en la extracción, `contrato_amount_tipo` en FAIL, lote bloqueado |
+| `S-20261218-03` | hard_delete | `SUCCESS`; reconciliación `EXTRA_EN_LAGO` +3 (fuente 1384, lago 1387) |
+
+- **La línea base sin IA acertó 6 de 6.** Para estas fallas, con la evidencia bien registrada, **una regla alcanza**. Hay que decirlo sin vueltas. Las reglas las escribí sabiendo las respuestas, y cada fuente nueva va a pedir reglas nuevas. Pero el número es este.
+- **`lotes_pendientes()`** encontró 11 lotes: los 5 lotes `S` con falla, `INC-004` (la caída de la Fase 14), `INC-007` (el contrato de la Fase 15) y 4 lotes de la v1 que nunca tuvieron propuesta.
+  - `rate_limited` **no** aparece, y está bien: la extracción terminó bien y los datos están completos. Es un aviso para ajustar el ritmo, no un incidente.
+  - `INC-006` tampoco: su última reconciliación dio `OK`.
+
+**El agente (`16b`, `gpt-oss-20b`, `temperature=0`):**
+
+| Configuración | Casos | Causa y acción correctas | Tokens promedio | Consultó la extracción | Consultó la reconciliación |
+|---|---|---|---|---|---|
+| Prueba chica, con refuerzo | 2 | **2 de 2** | 13.483 | 2 de 2 | 2 de 2 |
+| **Sin refuerzo** de fuentes | 6 | **6 de 6** | 13.121 | 5 de 6 | 3 de 6 |
+| **Con refuerzo** de fuentes (2 repeticiones) | 12 | **7 de 12** | 16.958 | 11 de 12 | 11 de 12 |
+| Regresión v1 (con refuerzo) | 3 | 2 de 3 | 12.437 | — | — |
+
+**Consumo total de la fase: 346.491 tokens** en 23 investigaciones. Anticipé de 150 a 300 mil y me pasé. El motivo: cada investigación gastó casi el doble que en la v1 (~13–17 mil contra ~7,4 mil). No apareció ningún límite de cuota.
+
+**El resultado sorprende: el refuerzo en código, que en la v1 salvó la evaluación (de 1/28 a 29/29 en usar runbooks), acá la empeoró.** Así lo investigué:
+
+1. **Separé las fallas por tipo.**
+   - 4 de los 5 errores con refuerzo son `NO_PROPOSAL`: el agente **nunca llegó a proponer**.
+   - Solo 1 fue un diagnóstico equivocado: el cambio de esquema terminó en `QUARANTINE_BAD_ROWS`, la acción del runbook de "tipos inválidos" de la v1, que se le parece.
+2. **Conté los pasos.** El bucle permite 10 llamadas al modelo.
+   - Sin refuerzo, cada caso tuvo 1 rechazo (el de runbooks).
+   - Con refuerzo, hasta 2. `_faltantes()` avisa **de a una herramienta por vez**: falta la extracción → otra vuelta → falta la reconciliación → otra vuelta → falta el runbook → otra vuelta.
+   - El caso del cambio de esquema de la repetición 2 llegó a 33 mil tokens y se cortó justo después de consultar lo último que le pedía el refuerzo.
+3. **Encontré un segundo culpable en las trazas.** En **5 de las 23 investigaciones**, `gpt-oss` pidió herramientas con el nombre roto, por ejemplo `get_ingestion_history<|channel|>commentary`.
+   - Es un pedazo del formato interno del modelo ("harmony") que se filtra en el nombre.
+   - El bucle responde "Herramienta desconocida", y muchas veces el modelo repite la misma llamada bien escrita. Pero cada intento roto **gasta un paso**.
+   - En `auth_expired` (repetición 1) hubo 5 nombres rotos seguidos, y se acabaron los pasos.
+   - **En la v1 ya había pasado y no lo vi:** busqué `<|channel|>` en la evidencia vieja y aparece en las Fases 8 y 8b (por ejemplo `propose_fix<|channel|>commentary,propose_fix` en la 8b), siempre seguido de la llamada bien escrita. Con menos herramientas y menos rechazos sobraban pasos, así que nunca hizo daño.
+4. **Por qué sin refuerzo anduvo tan bien:** las herramientas nuevas tienen nombres y descripciones claras, y la evidencia es explícita ("Token expired", `EXTRA_EN_LAGO`). El modelo las consultó 5 de 6 veces por su cuenta. Cuando no consultó la reconciliación, fue en casos donde no la necesitaba: la causa ya estaba a la vista en la extracción.
+
+**Conclusión honesta, por ahora:**
+- **El refuerzo no se usa por defecto.** `exigir_fuentes=True` sigue en el código para poder medirlo, pero agrega rechazos, pasos y tokens.
+- **Un refuerzo no es gratis.** En la v1 resolvía un problema real: el modelo ignoraba la regla. Acá el modelo ya cumplía la regla sin ayuda, así que el refuerzo solo sumó costo y riesgo. **Medí antes de forzar.**
+- **La muestra es chica.** Sin refuerzo hay 1 sola repetición de 6 casos. Con `temperature=0` el resultado igual varía entre repeticiones (lo muestran las dos repeticiones con refuerzo), así que 6 de 6 no prueba que siempre vaya a dar 6 de 6.
+
+### ⏸️ Lo que falta (NO PROBADO todavía)
+
+La corrección que propongo, sin probar:
+1. **Normalizar el nombre de la herramienta** antes de buscarla en `funcs`: cortar todo lo que venga desde `<|`. Es una línea, y sacaría el desperdicio de pasos de los nombres rotos.
+2. **Un solo rechazo con todo lo que falta** ("te faltan get_ingestion_history y search_runbooks"), en lugar de uno por herramienta.
+3. Volver a medir: sin refuerzo ×2 y con refuerzo ×1, más la regresión de la v1. Son ~18 investigaciones: **~250 mil tokens** con lo medido.
+
+Lo paré acá porque ya me había pasado del consumo anticipado, y la regla del proyecto es avisar antes de gastar más.
+
+---
+
+*Fase 16 en curso: falta probar la corrección (ver "Lo que falta").*

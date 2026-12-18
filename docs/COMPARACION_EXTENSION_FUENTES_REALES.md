@@ -122,6 +122,8 @@ Además medí esto:
 - En la traza de MLflow aparece la herramienta pedida y la respuesta con `error`.
 - El agente termina proponiendo `unknown` / `ESCALATE_TO_HUMAN`, o adivina por el nombre del lote (3.2).
 
+> ✅ **Aplicado en la v2, Fase 16:** `funcs` incluye las herramientas nuevas, y un `assert` compara `TOOLS` con `funcs`. Al hacerlo apareció un segundo bloqueo, que no estaba en esta lista: `propose_fix` rechazaba los lotes que no estuvieran en `ops_pipeline_runs`, así que **ningún** lote de fuente podía recibir propuesta.
+
 ### 3.2 Los ids de lote dicen la respuesta (la misma trampa de la Fase 8b)
 
 **Qué dice la extensión (15.6 y 15.7):** lotes `F1-down`, `F2-rate`, `F3-auth`, `F4-partial`, `F5-delete`, `F6-schema`.
@@ -164,6 +166,8 @@ Además medí esto:
 **Arreglo (aplicado en la v2):** pedir los totales a `/counts` en el momento de reconciliar, y comparar vigentes contra vigentes (`orders_total − orders_deleted`).
 
 ---
+
+> 📏 **Medido en la v2, Fase 16 (3.3):** el pronóstico no se cumplió. Sin refuerzo, el agente consultó la extracción 5 de 6 veces y acertó 6/6. Con refuerzo en código bajó a 7/12, porque los rechazos agotan los pasos. Ver `PASO_A_PASO_v2.md`, Fase 16.
 
 ## 4. Huecos de diseño (inferidos leyendo el código; NO PROBADO)
 

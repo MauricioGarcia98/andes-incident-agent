@@ -373,3 +373,21 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 ### D43. Reconciliación y contrato antes que el agente (orden de fases)
 - La extensión ponía el contrato y la reconciliación (su Fase 16) después del agente (su Fase 15).
 - **Decisión:** invertir el orden. El agente necesita leer `ops_reconciliation` y los controles del contrato, así que esas tablas tienen que existir antes.
+
+### D44. El agente v2 extiende al de la v1 en un notebook nuevo (Fase 16)
+- La extensión modificaba `04_runbooks`, `05_tools` y `06_agent`.
+- **Decisión:** `16_agente_fuentes` hace `%run ./06_agent` y redefine solo lo que cambia. La guía v1 sigue siendo cierta y la diferencia entre versiones queda en un solo archivo.
+
+### D45. `propose_fix` busca el lote en tres tablas (Fase 16)
+- La v1 rechazaba cualquier lote que no estuviera en `ops_pipeline_runs`. Los lotes de fuentes no están ahí, así que el agente de la extensión nunca habría podido proponer.
+- No figuraba en la comparación: apareció al leer `propose_fix`.
+
+### D46. `get_source_state` por lote, no "la última de la fuente" (Fase 16)
+- Con "la última reconciliación", la evidencia de un lote cambia con el tiempo y la evaluación no se puede repetir.
+
+### D47. Línea base sin IA: 6 de 6 (Fase 16)
+- Con la evidencia bien registrada, reglas fijas aciertan las seis fallas. Se documenta tal cual: el argumento a favor del LLM no es la precisión.
+
+### D48. El refuerzo en código empeoró al agente acá (Fase 16)
+- Sin refuerzo, 6/6. Con refuerzo, 7/12: rechazos de a uno que agotan los 10 pasos, sumados a nombres de herramienta rotos por `gpt-oss` (5/23).
+- **Decisión provisoria:** el refuerzo no se usa por defecto. Se propone normalizar los nombres y rechazar una sola vez con todo lo que falta, y re-medir (pendiente de aprobación por consumo).
