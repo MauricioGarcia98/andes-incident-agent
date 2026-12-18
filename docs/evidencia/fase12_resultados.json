@@ -1,0 +1,181 @@
+{
+ "12b_probar_api": {
+  "corrida_1": {
+   "segundos": 71,
+   "aprobadas": "17/17"
+  },
+  "corrida_2": {
+   "segundos": 73,
+   "aprobadas": 18,
+   "total": 18,
+   "pruebas": [
+    {
+     "prueba": "health sin token",
+     "ok": true,
+     "detalle": {
+      "status": "ok",
+      "chaos": "off",
+      "served_requests": 1
+     }
+    },
+    {
+     "prueba": "orders page_size=2",
+     "ok": true,
+     "detalle": {
+      "filas": 2,
+      "total": 1240,
+      "has_more": true,
+      "primera": {
+       "order_id": "O000813",
+       "customer_id": "C00269",
+       "store_id": "S04",
+       "order_ts": "2026-12-04T03:04:21.350628+00:00",
+       "status": "shipped",
+       "amount": 399.31,
+       "is_deleted": false,
+       "updated_at": "2026-12-04T03:04:21.350628+00:00"
+      }
+     }
+    },
+    {
+     "prueba": "orders sin token -> 401",
+     "ok": true,
+     "detalle": {
+      "detail": "Invalid or missing token"
+     }
+    },
+    {
+     "prueba": "orders token inválido -> 401",
+     "ok": true,
+     "detalle": {
+      "detail": "Invalid or missing token"
+     }
+    },
+    {
+     "prueba": "updated_since inválido -> 400",
+     "ok": true,
+     "detalle": {
+      "detail": "updated_since debe ser ISO 8601; page y page_size, enteros"
+     }
+    },
+    {
+     "prueba": "counts",
+     "ok": true,
+     "detalle": {
+      "orders_total": 1240,
+      "orders_deleted": 5,
+      "max_updated_at": "2026-12-18T02:59:34.172256+00:00"
+     }
+    },
+    {
+     "prueba": "paginación completa",
+     "ok": true,
+     "detalle": {
+      "filas": 1240,
+      "distintas": 1240,
+      "total_counts": 1240,
+      "paginas": 7,
+      "segundos": 0.48
+     }
+    },
+    {
+     "prueba": "paginación sin reutilizar conexión",
+     "ok": true,
+     "detalle": {
+      "filas": 1240,
+      "segundos": 3.17,
+      "con_sesion_segundos": 0.48
+     }
+    },
+    {
+     "prueba": "updated_since (último día)",
+     "ok": true,
+     "detalle": {
+      "desde": "2026-12-17T03:16:31",
+      "total": 157,
+      "devueltas": 157
+     }
+    },
+    {
+     "prueba": "server_error x2 -> 500, 500, 200",
+     "ok": true,
+     "detalle": [
+      500,
+      500,
+      200
+     ]
+    },
+    {
+     "prueba": "rate_limit -> 429 con Retry-After",
+     "ok": true,
+     "detalle": {
+      "codigo": 429,
+      "Retry-After": "2",
+      "siguiente": [
+       200
+      ]
+     }
+    },
+    {
+     "prueba": "expired_token x1 -> 401, 200",
+     "ok": true,
+     "detalle": [
+      401,
+      200
+     ]
+    },
+    {
+     "prueba": "sin token no gasta la falla",
+     "ok": true,
+     "detalle": {
+      "sin_token": 401,
+      "despues": [
+       500,
+       200
+      ]
+     }
+    },
+    {
+     "prueba": "short_page -> media página y has_more",
+     "ok": true,
+     "detalle": {
+      "filas": 100,
+      "page_size": 200,
+      "has_more": true,
+      "total": 1240
+     }
+    },
+    {
+     "prueba": "timeout=3 -> requests.Timeout a los ~3 s",
+     "ok": true,
+     "detalle": {
+      "resultado": "requests.Timeout: la API no respondió en 3s",
+      "segundos": 3.1,
+      "siguiente": [
+       200
+      ]
+     }
+    },
+    {
+     "prueba": "activar_caos con token equivocado -> 403",
+     "ok": true,
+     "detalle": "403"
+    },
+    {
+     "prueba": "modo inválido -> 400",
+     "ok": true,
+     "detalle": "400"
+    },
+    {
+     "prueba": "estado final sin fallas",
+     "ok": true,
+     "detalle": {
+      "status": "ok",
+      "chaos": "off",
+      "served_requests": 29
+     }
+    }
+   ]
+  }
+ }
+}

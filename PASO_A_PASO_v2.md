@@ -22,7 +22,7 @@
 | Fase | Estado | Resumen |
 |---|---|---|
 | 11 — Base PostgreSQL en Neon | **PROBADO CON CAMBIOS** | Postgres 17 en Neon, usuario propio con permisos mínimos y credencial en secretos de Databricks, rotada para que nadie la vea. Encontré y arreglé un bug del mutador (perdía altas en silencio). |
-| 12 — API simulada con fallas | Pendiente | |
+| 12 — API simulada con fallas | **PROBADO CON CAMBIOS** | Clase `FuenteAPI` que imita a `requests.Session` sobre la base de Neon: paginación, token, 5 modos de falla. 18/18 pruebas en dos corridas. Las fallas se guardan en un archivo del volumen (no en memoria) para que las vea cualquier notebook. |
 | 13 — Ingesta robusta | Pendiente | |
 | 14 — Incremental con watermark | Pendiente | |
 | 15 — Reconciliación y contrato de datos | Pendiente | |
@@ -646,4 +646,517 @@ dbutils.notebook.exit(json.dumps({
 
 ---
 
-*Continúa en la Fase 12 (en preparación).*
+# Fase 12 — La API de la fuente, simulada, con fallas que podés provocar
+
+**Objetivo:** tener una API que sirva los datos de la base de Neon con todo lo que tiene una API real (paginación, token, límites de velocidad) y que **falle cuando vos querés**.
+
+**Por qué una API, si ya tenemos la base:** en una empresa casi nunca te dan acceso directo a la base de otro equipo; te dan una API. Y una API agrega problemas que una base no tiene:
+- te devuelve los datos de a páginas;
+- te pide un token que vence;
+- te frena si pedís demasiado rápido;
+- se cae.
+
+**Por qué que falle a propósito:** para probar que tu recolector (Fase 13) aguanta. Con una API de terceros no podés provocar un 429 o un token vencido cuando querés; con esta, sí, cuantas veces quieras.
+
+### 🔧 Cambio respecto de la extensión: simulada dentro de Databricks
+
+**Qué hacía la extensión:** una API con FastAPI que había que desplegar en un hosting gratuito (con cuenta, despliegue y variables de entorno).
+
+**Qué hace esta guía:** una clase de Python, `FuenteAPI`, que **se comporta igual** que esa API y vive en un notebook. Igual que la original:
+- lee de la misma base de Neon;
+- usa las mismas rutas, los mismos parámetros y los mismos códigos de error;
+- tiene los mismos 5 modos de falla.
+
+**Por qué (decisión de Nahuel):** el objetivo de la v2 es aprender a **consumir** una fuente que falla, no a operar un servidor. Desplegar y mantener un hosting suma piezas que se rompen sin enseñar nada de ingeniería de datos.
+
+**Qué se pierde, con honestidad:**
+- La API no tiene una URL pública, así que no la podés abrir desde el navegador.
+- No hay red de por medio entre el recolector y la API: las fallas de red se **simulan**. La conexión a Neon, en cambio, sí es real.
+
+Si más adelante querés la API "de verdad", el código FastAPI completo está en la Fase 12 de `docs/original/Proyecto_DE3_Fuentes_Reales.md`. Las rutas y respuestas son las mismas, así que el recolector funciona contra las dos.
+
+**El truco que lo hace posible:** la clase imita a `requests.Session`, la herramienta estándar de Python para hablar con APIs. Tiene el mismo método `.get(url, params=..., headers=..., timeout=...)` y devuelve un objeto con `.status_code`, `.headers` y `.json()`. El recolector de la Fase 13 no sabe si del otro lado hay un servidor o una clase. Este patrón se llama **doble de prueba** (*test double*), y es lo mismo que se hace en los tests profesionales para no depender de servicios externos.
+
+## 12.1 Qué expone la API
+
+| Ruta | Qué devuelve | Detalles |
+|---|---|---|
+| `/health` | Estado del servicio | Sin token. Sirve para monitoreo |
+| `/orders` | Pedidos, de a páginas | Parámetros: `updated_since`, `page`, `page_size` (1 a 1000). Requiere token |
+| `/customers` | Clientes, de a páginas | Igual que `/orders` |
+| `/counts` | Totales de la fuente | Para la reconciliación (Fase 15). Requiere token. **No sufre fallas**: es la ruta de control |
+| `activar_caos(modo, veces)` | Activa una falla | Equivale a `POST /admin/chaos`. Requiere el token de **administración**, que es otro |
+
+**Los 5 modos de falla:**
+
+| Modo | Qué devuelve | Qué simula |
+|---|---|---|
+| `server_error` | 500 | El servidor se rompió por dentro |
+| `rate_limit` | 429 con el encabezado `Retry-After: 2` | "Pediste demasiado rápido: esperá 2 segundos" |
+| `expired_token` | 401 `Token expired` | Tu credencial venció. Reintentar no lo arregla |
+| `short_page` | Media página, pero `has_more` sigue en verdadero | La falla más traicionera: no hay error, solo faltan filas |
+| `timeout` | No contesta | El servidor está colgado. Para el cliente es un *timeout*, que es distinto de un error |
+
+**Qué significan los códigos HTTP:** son números de 3 cifras que resumen cómo salió una petición.
+- **2xx** = bien.
+- **4xx** = el problema es tuyo (token, parámetros).
+- **5xx** = el problema es del servidor.
+
+La diferencia importa: **un 5xx puede arreglarse solo** si esperás, **un 4xx no**.
+
+## 12.2 El notebook `12_api_simulada`
+
+Creá el notebook **`12_api_simulada`**. Solo define cosas.
+
+### Celda 1
+
+```text
+%run ./11_fuente_postgres
+```
+
+Trae la conexión a Neon (y, a través de ella, `00_config`).
+
+### Celda 2 — Tokens y constantes
+
+```python
+# Los tokens de la API viven en el mismo scope de secretos que la base. Se crean una sola vez,
+# al azar, y nunca se imprimen.
+import json
+import os
+import urllib.parse
+from decimal import Decimal
+
+import requests
+
+
+def asegurar_tokens_api():
+    """Crea los tokens de la API si todavía no existen. Devuelve qué claves hay (no sus valores)."""
+    existentes = {s.key for s in w.secrets.list_secrets(SCOPE)}
+    for clave in ("api_token", "api_admin_token"):
+        if clave not in existentes:
+            w.secrets.put_secret(scope=SCOPE, key=clave, string_value=_secrets.token_urlsafe(32))
+    return sorted(k for k in {s.key for s in w.secrets.list_secrets(SCOPE)} if k.startswith("api_"))
+
+
+API_BASE = "sim://andes-api"        # en una API real sería https://... ; acá solo identifica la fuente
+CAOS_ARCHIVO = f"{LANDING}/_api/caos.json"
+MODOS = ("off", "server_error", "rate_limit", "timeout", "expired_token", "short_page")
+RETARDO_TIMEOUT_S = 30              # cuánto "tarda" la API colgada: más que cualquier timeout razonable
+```
+
+**Cómo leerla:**
+- **Dos tokens distintos:** `api_token` sirve para **leer** datos y `api_admin_token` para **cambiar el comportamiento** del servicio (activar fallas). Nunca se usa el mismo para las dos cosas: si se filtra el de lectura, nadie puede romper el servicio con él.
+- `asegurar_tokens_api()`: los crea **solo si no existen**, con 43 caracteres al azar, y los guarda en el mismo scope `andes` de la Fase 11. Devuelve los **nombres**, nunca los valores.
+- `API_BASE = "sim://andes-api"`: en una API real sería `https://...`. Acá solo identifica de dónde vienen los datos.
+- `CAOS_ARCHIVO`: dónde se guarda qué falla está activa (ver la celda 3).
+- `RETARDO_TIMEOUT_S = 30`: cuánto "tarda" la API cuando está colgada.
+
+### Celda 3 — Respuestas y estado de las fallas
+
+```python
+class Respuesta:
+    """Lo mínimo de requests.Response que usa un cliente: código, encabezados, cuerpo."""
+
+    def __init__(self, status_code, cuerpo, headers=None):
+        self.status_code = status_code
+        self.headers = headers or {}
+        self._cuerpo = cuerpo
+        self.text = json.dumps(cuerpo, ensure_ascii=False)
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def _leer_caos():
+    try:
+        with open(CAOS_ARCHIVO) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"mode": "off", "remaining": 0}
+
+
+def _guardar_caos(caos):
+    os.makedirs(os.path.dirname(CAOS_ARCHIVO), exist_ok=True)
+    with open(CAOS_ARCHIVO, "w") as f:
+        json.dump(caos, f)
+
+
+def _a_json(valor):
+    """Convierte lo que devuelve Postgres a algo que JSON entiende."""
+    if isinstance(valor, (dt.datetime, dt.date)):
+        return valor.isoformat()
+    if isinstance(valor, Decimal):
+        return float(valor)
+    return valor
+```
+
+**Cómo leerla:**
+- `class Respuesta`: imita lo que devuelve `requests` (`status_code`, `headers`, `text`, `.json()`).
+  - `.json()` **vuelve a leer** el texto en vez de devolver el diccionario original. Así nadie puede modificar la respuesta por accidente, igual que con una API real.
+- `_leer_caos()` / `_guardar_caos()`: la falla activa se guarda en un **archivo JSON del volumen**. Si el archivo no existe todavía, significa "sin fallas".
+- `_a_json()`: Postgres devuelve fechas (`datetime`) y decimales (`Decimal`), que JSON no sabe escribir. Las fechas se pasan a texto ISO (`2026-12-18T02:59:34+00:00`) y los decimales a número.
+
+### 🔧 Cambio respecto de la extensión: las fallas se guardan en un archivo, no en memoria
+
+**En la extensión:** las fallas vivían en un diccionario de Python (`CHAOS = {...}`) dentro del servidor.
+
+**Por qué no alcanza acá:** la memoria de Python es **de cada notebook**. Si activás una falla en un notebook y el recolector corre en otro (o en una tarea del Job), el recolector no la vería.
+
+**Con el archivo en el volumen:** la falla es visible para cualquier notebook, como un servidor real que es el mismo para todos los clientes. Además, si un notebook se reinicia a la mitad, la falla sigue activa.
+
+### Celda 4 — La API
+
+```python
+class FuenteAPI:
+    """API REST simulada de la fuente AndesRetail. Se usa como un requests.Session:
+
+        with FuenteAPI() as sesion:
+            r = sesion.get(f"{API_BASE}/orders", params={...},
+                           headers={"Authorization": f"Bearer {token}"}, timeout=15)
+
+    Rutas: /health, /orders, /customers, /counts. Las fallas se activan con activar_caos()."""
+
+    def __init__(self):
+        self._con = None
+        self.peticiones = 0
+
+    # --- como requests.Session: se puede usar con "with" y reutiliza la conexión ---
+    def __enter__(self):
+        self._con = conectar()
+        return self
+
+    def __exit__(self, *exc):
+        if self._con is not None:
+            self._con.close()
+            self._con = None
+
+    def _consultar(self, sql_texto, params=()):
+        if self._con is not None:
+            return self._con.execute(sql_texto, params)
+        with conectar() as con:                      # fuera de "with": una conexión por petición
+            return con.execute(sql_texto, params).fetchall()
+
+    def _filas(self, sql_texto, params=()):
+        r = self._consultar(sql_texto, params)
+        return r.fetchall() if hasattr(r, "fetchall") else r
+
+    # --- la puerta de entrada: el equivalente a recibir una petición HTTP ---
+    def get(self, url, params=None, headers=None, timeout=None):
+        self.peticiones += 1
+        ruta = urllib.parse.urlparse(url).path or url
+        params, headers = params or {}, headers or {}
+
+        if ruta == "/health":                          # sin autenticación
+            return Respuesta(200, {"status": "ok", "chaos": _leer_caos()["mode"],
+                                   "served_requests": self.peticiones})
+
+        caos = _leer_caos()
+        activo = caos["mode"] if caos["remaining"] > 0 else "off"
+
+        def consumir():                                 # cada falla activada se "gasta" una vez
+            caos["remaining"] -= 1
+            _guardar_caos(caos)
+
+        # 1) Autenticación (como el Depends(auth) de FastAPI): va primero.
+        if activo == "expired_token":
+            consumir()
+            return Respuesta(401, {"detail": "Token expired"})
+        if headers.get("Authorization") != f"Bearer {dbutils.secrets.get(SCOPE, 'api_token')}":
+            return Respuesta(401, {"detail": "Invalid or missing token"})
+
+        # 2) /counts no sufre fallas: es la ruta de control para reconciliar (Fase 15).
+        if ruta == "/counts":
+            r = self._filas("SELECT count(*), count(*) FILTER (WHERE is_deleted), max(updated_at) FROM orders")[0]
+            return Respuesta(200, {"orders_total": r[0], "orders_deleted": r[1],
+                                   "max_updated_at": _a_json(r[2])})
+        if ruta not in ("/orders", "/customers"):
+            return Respuesta(404, {"detail": f"Ruta desconocida: {ruta}"})
+
+        # 3) Fallas del servidor.
+        if activo == "server_error":
+            consumir()
+            return Respuesta(500, {"detail": "Internal server error"})
+        if activo == "rate_limit":
+            consumir()
+            return Respuesta(429, {"detail": "Too many requests"}, {"Retry-After": "2"})
+        if activo == "timeout":
+            consumir()
+            espera = RETARDO_TIMEOUT_S if timeout is None else min(timeout, RETARDO_TIMEOUT_S)
+            time.sleep(espera)
+            if timeout is not None and timeout < RETARDO_TIMEOUT_S:
+                raise requests.Timeout(f"la API no respondió en {timeout}s")
+
+        # 4) short_page: solo en /orders, devuelve media página sin avisar.
+        media_pagina = activo == "short_page" and ruta == "/orders"
+        if media_pagina:
+            consumir()
+        return self._paginado(ruta, params, media_pagina)
+
+    def _paginado(self, ruta, params, media_pagina):
+        try:
+            desde = dt.datetime.fromisoformat(
+                str(params.get("updated_since", "1970-01-01T00:00:00Z")).replace("Z", "+00:00"))
+            pagina, tamano = int(params.get("page", 1)), int(params.get("page_size", 200))
+        except ValueError:
+            return Respuesta(400, {"detail": "updated_since debe ser ISO 8601; page y page_size, enteros"})
+        if pagina < 1 or not 1 <= tamano <= 1000:
+            return Respuesta(400, {"detail": "page >= 1 y 1 <= page_size <= 1000"})
+
+        tabla, clave, columnas = (
+            ("orders", "order_id",
+             ["order_id", "customer_id", "store_id", "order_ts", "status", "amount", "is_deleted", "updated_at"])
+            if ruta == "/orders" else
+            ("customers", "customer_id", ["customer_id", "email", "city", "is_deleted", "updated_at"]))
+
+        total = self._filas(f"SELECT count(*) FROM {tabla} WHERE updated_at > %s", (desde,))[0][0]
+        limite = max(1, tamano // 2) if media_pagina else tamano   # short_page: media página, sin avisar
+        filas = self._filas(
+            f"SELECT {', '.join(columnas)} FROM {tabla} WHERE updated_at > %s "
+            f"ORDER BY updated_at, {clave} LIMIT %s OFFSET %s",
+            (desde, limite, (pagina - 1) * tamano))
+        return Respuesta(200, {"page": pagina, "page_size": tamano, "total": total,
+                               "has_more": pagina * tamano < total,
+                               "data": [{c: _a_json(v) for c, v in zip(columnas, f)} for f in filas]})
+```
+
+**Cómo leerla, por partes:**
+
+1. **`__enter__` / `__exit__`:** permiten usar la clase con `with FuenteAPI() as sesion:`. Al entrar abre **una** conexión a Neon y la reutiliza en todas las peticiones; al salir la cierra. Es lo que hace `requests.Session()` con las conexiones HTTP. Sin `with`, cada petición abre y cierra su propia conexión. Medido en 12.3: **6,6 veces más lento**.
+2. **`get()` y el orden de los controles.** Copia el orden de la API original:
+   1. `/health` responde siempre, sin token.
+   2. **Autenticación:** primero el modo `expired_token` y después el token. Un pedido sin token recibe 401 **sin gastar** una falla activada.
+   3. `/counts` responde sin fallas.
+   4. Las fallas del servidor (`server_error`, `rate_limit`, `timeout`).
+   5. `short_page`, solo en `/orders`.
+3. **`consumir()`:** cada falla activada se "gasta" en una petición. Que sean **finitas** es la clave: así podés probar que el cliente **se recupera** después de N fallas.
+4. **El timeout:** la API "se cuelga" `RETARDO_TIMEOUT_S` segundos. Si el cliente dijo que espera menos (`timeout=15`), a los 15 s recibe `requests.Timeout`: la misma excepción que le daría `requests` con un servidor real.
+5. **`_paginado()`:**
+   - `ORDER BY updated_at, {clave}`: al paginar, **ordenar es obligatorio**. Sin un orden estable, dos páginas pueden repetir una fila o saltearse otra. Se ordena por la fecha **y** por la clave primaria para desempatar.
+   - `LIMIT ... OFFSET ...`: la "ventana" de la página. La página 3 de a 200 son las filas 401 a 600.
+   - `total` y `has_more`: el cliente **tiene que seguir pidiendo mientras `has_more` sea verdadero**. Si corta antes, se lleva media tabla **sin ningún error**.
+   - `short_page` devuelve `tamano // 2` filas, pero **calcula `has_more` con el tamaño pedido**: por eso un cliente que corta "cuando la página viene incompleta" pierde datos.
+   - `{tabla}` va dentro del SQL con f-string, pero **solo** puede valer `orders` o `customers` (lo decide el código, nunca el usuario). Los valores del usuario van siempre como parámetros (`%s`).
+
+### Celda 5 — El panel de administración
+
+```python
+def activar_caos(modo, veces=1, admin_token=None):
+    """El equivalente a POST /admin/chaos: la API falla de esta forma en las próximas `veces` peticiones."""
+    if admin_token != dbutils.secrets.get(SCOPE, "api_admin_token"):
+        return Respuesta(403, {"detail": "Forbidden"})
+    if modo not in MODOS:
+        return Respuesta(400, {"detail": f"mode debe ser uno de {MODOS}"})
+    caos = {"mode": modo, "remaining": 0 if modo == "off" else int(veces)}
+    _guardar_caos(caos)
+    return Respuesta(200, {"chaos": caos})
+```
+
+Activa una falla para las próximas `veces` peticiones. Exige el token de administración (403 si no es) y un modo válido (400 si no es). `activar_caos("off")` apaga todo.
+
+**Estructura del notebook `12_api_simulada`:** 5 celdas (`%run` · tokens y constantes · respuestas y estado · la API · administración). Solo define.
+
+## 12.3 Probarla: `12b_probar_api`
+
+Creá el notebook **`12b_probar_api`**. Prueba cada comportamiento y anota si salió como se esperaba.
+
+### Celda 1
+
+```text
+%run ./12_api_simulada
+```
+
+### Celda 2 — Preparar
+
+```python
+# 1) Tokens de la API (una sola vez) y dejar la API sin fallas activas.
+print("Tokens en el scope:", asegurar_tokens_api())
+TOKEN = dbutils.secrets.get(SCOPE, "api_token")
+ADMIN = dbutils.secrets.get(SCOPE, "api_admin_token")
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+activar_caos("off", admin_token=ADMIN)
+
+pruebas = []
+
+
+def probar(nombre, ok, detalle):
+    pruebas.append({"prueba": nombre, "ok": bool(ok), "detalle": detalle})
+    print(("OK   " if ok else "FALLA"), nombre, "|", detalle)
+```
+
+Crea los tokens (solo la primera vez), los lee del secreto **sin imprimirlos**, arma el encabezado `Authorization: Bearer <token>` y apaga cualquier falla que haya quedado activa. `probar()` anota cada resultado.
+
+**Qué es `Bearer`:** la forma estándar de mandar un token en HTTP. Significa "al portador": quien tenga el token, entra. Por eso un token se cuida como una contraseña.
+
+### Celda 3 — Lo básico
+
+```python
+# 2) Lo básico: salud, paginación, autenticación, conteos.
+api = FuenteAPI()
+
+r = api.get(f"{API_BASE}/health")
+probar("health sin token", r.status_code == 200 and r.json()["status"] == "ok", r.json())
+
+r = api.get(f"{API_BASE}/orders", params={"page_size": 2}, headers=AUTH)
+c = r.json()
+probar("orders page_size=2", r.status_code == 200 and len(c["data"]) == 2 and c["has_more"],
+       {"filas": len(c["data"]), "total": c["total"], "has_more": c["has_more"], "primera": c["data"][0]})
+
+r = api.get(f"{API_BASE}/orders")
+probar("orders sin token -> 401", r.status_code == 401, r.json())
+
+r = api.get(f"{API_BASE}/orders", headers={"Authorization": "Bearer cualquiera"})
+probar("orders token inválido -> 401", r.status_code == 401, r.json())
+
+r = api.get(f"{API_BASE}/orders", params={"updated_since": "ayer"}, headers=AUTH)
+probar("updated_since inválido -> 400", r.status_code == 400, r.json())
+
+r = api.get(f"{API_BASE}/counts", headers=AUTH)
+probar("counts", r.status_code == 200, r.json())
+TOTAL = r.json()["orders_total"]
+```
+
+### Celda 4 — Paginación completa y filtro incremental
+
+```python
+# 3) Paginación completa: recorrer todas las páginas trae TODAS las filas, sin repetir.
+ids, pagina, paginas = [], 1, 0
+with FuenteAPI() as sesion:                       # reutiliza la conexión, como requests.Session
+    t0 = time.time()
+    while True:
+        c = sesion.get(f"{API_BASE}/orders", params={"page": pagina, "page_size": 200}, headers=AUTH).json()
+        ids += [f["order_id"] for f in c["data"]]
+        paginas += 1
+        if not c["has_more"]:
+            break
+        pagina += 1
+    seg = round(time.time() - t0, 2)
+probar("paginación completa", len(ids) == TOTAL and len(set(ids)) == len(ids),
+       {"filas": len(ids), "distintas": len(set(ids)), "total_counts": TOTAL, "paginas": paginas, "segundos": seg})
+
+# La misma paginación SIN "with": cada petición abre y cierra su propia conexión a Neon.
+t0 = time.time()
+n = sum(len(api.get(f"{API_BASE}/orders", params={"page": k, "page_size": 200}, headers=AUTH).json()["data"])
+        for k in range(1, paginas + 1))
+probar("paginación sin reutilizar conexión", n == TOTAL,
+       {"filas": n, "segundos": round(time.time() - t0, 2), "con_sesion_segundos": seg})
+
+# 4) Filtro incremental: solo lo cambiado después de una fecha.
+corte = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).isoformat()
+c = api.get(f"{API_BASE}/orders", params={"updated_since": corte, "page_size": 1000}, headers=AUTH).json()
+probar("updated_since (último día)", c["total"] < TOTAL and all(f["updated_at"] > corte for f in c["data"]),
+       {"desde": corte[:19], "total": c["total"], "devueltas": len(c["data"])})
+```
+
+**Las tres comprobaciones:**
+- Recorrer todas las páginas trae **exactamente** el total que informa `/counts`, **sin repetidos**: eso prueba que el orden estable funciona.
+- Hacer lo mismo sin `with` mide cuánto cuesta abrir una conexión por petición.
+- `updated_since` con la fecha de ayer trae solo lo que cambió en el último día. Esa es la base de la ingesta incremental de la Fase 14.
+
+### Celda 5 — Los cinco modos de falla
+
+```python
+# 5) Los cinco modos de falla.
+def codigos(n, **kw):
+    return [api.get(f"{API_BASE}/orders", headers=AUTH, **kw).status_code for _ in range(n)]
+
+activar_caos("server_error", 2, admin_token=ADMIN)
+s = codigos(3)
+probar("server_error x2 -> 500, 500, 200", s == [500, 500, 200], s)
+
+activar_caos("rate_limit", 1, admin_token=ADMIN)
+r = api.get(f"{API_BASE}/orders", headers=AUTH)
+probar("rate_limit -> 429 con Retry-After", r.status_code == 429 and r.headers.get("Retry-After") == "2",
+       {"codigo": r.status_code, "Retry-After": r.headers.get("Retry-After"), "siguiente": codigos(1)})
+
+activar_caos("expired_token", 1, admin_token=ADMIN)
+s = codigos(2)
+probar("expired_token x1 -> 401, 200", s == [401, 200], s)
+
+activar_caos("server_error", 1, admin_token=ADMIN)
+r = api.get(f"{API_BASE}/orders")                                  # sin token, con falla activa
+s = codigos(2)
+probar("sin token no gasta la falla", r.status_code == 401 and s == [500, 200], {"sin_token": r.status_code, "despues": s})
+
+activar_caos("short_page", 1, admin_token=ADMIN)
+c = api.get(f"{API_BASE}/orders", params={"page_size": 200}, headers=AUTH).json()
+probar("short_page -> media página y has_more", len(c["data"]) == 100 and c["has_more"],
+       {"filas": len(c["data"]), "page_size": c["page_size"], "has_more": c["has_more"], "total": c["total"]})
+
+activar_caos("timeout", 1, admin_token=ADMIN)
+t0 = time.time()
+try:
+    api.get(f"{API_BASE}/orders", headers=AUTH, timeout=3)
+    resultado = "respondió (mal)"
+except requests.Timeout as e:
+    resultado = f"requests.Timeout: {e}"
+probar("timeout=3 -> requests.Timeout a los ~3 s", resultado.startswith("requests.Timeout"),
+       {"resultado": resultado, "segundos": round(time.time() - t0, 1), "siguiente": codigos(1)})
+
+# 6) El panel de administración.
+probar("activar_caos con token equivocado -> 403", activar_caos("server_error", 1, admin_token=TOKEN).status_code == 403, "403")
+probar("modo inválido -> 400", activar_caos("explotar", 1, admin_token=ADMIN).status_code == 400, "400")
+activar_caos("off", admin_token=ADMIN)
+probar("estado final sin fallas", api.get(f"{API_BASE}/health").json()["chaos"] == "off", api.get(f"{API_BASE}/health").json())
+```
+
+### Celda 6 — Resumen
+
+```python
+dbutils.notebook.exit(json.dumps({"aprobadas": sum(p["ok"] for p in pruebas), "total": len(pruebas),
+                                  "pruebas": pruebas}, default=str, ensure_ascii=False))
+```
+
+**Estructura del notebook `12b_probar_api`:** 6 celdas (`%run` · preparar · básico · paginación · fallas · resumen).
+
+### Resultado real
+
+Dos corridas: 71 s (17 pruebas) y 73 s (18, con la medición sin sesión agregada). **Todas aprobadas en las dos.**
+
+| Prueba | Resultado real |
+|---|---|
+| `/health` sin token | 200, `chaos: off` |
+| `/orders?page_size=2` | 2 filas, `total` 1240, `has_more: true`. `amount` llega como número (399.31) y las fechas como texto ISO |
+| Sin token / token inválido | 401 `Invalid or missing token` |
+| `updated_since=ayer` (texto no válido) | 400 |
+| `/counts` | 1240 pedidos, 5 borrados lógicos |
+| Paginación completa, con sesión | 1240 filas, 1240 distintas, 7 páginas, **0,48 s** |
+| Paginación completa, sin sesión | 1240 filas, **3,17 s** (6,6 veces más lento) |
+| `updated_since` = hace 24 h | 157 pedidos: los 40 nuevos, los 30 cambiados y los 5 borrados de `mutar()`, más los pedidos originales cuya fecha cae en esas 24 h |
+| `server_error` ×2 | `[500, 500, 200]`: dos fallas y se recupera |
+| `rate_limit` ×1 | 429 con `Retry-After: 2`; la siguiente, 200 |
+| `expired_token` ×1 | `[401, 200]` |
+| Sin token con `server_error` activo | 401, y la falla **no se gasta**: después `[500, 200]` |
+| `short_page` ×1 | 100 filas de 200 pedidas, `has_more: true`, sin ningún error |
+| `timeout` con `timeout=3` | `requests.Timeout` a los 3,1 s; la siguiente, 200 |
+| Token equivocado en `activar_caos` / modo inválido | 403 / 400 |
+
+> **Tus números de la fila de 157** van a depender de cuándo corriste `11b` (el filtro es "las últimas 24 horas"). Lo que no puede fallar: todas las filas devueltas tienen `updated_at` posterior al corte.
+
+### 🧪 Qué pasó cuando lo probé
+
+- **Salió todo al primer intento.** El único ajuste fue de diseño, antes de correr: en mi primera versión las fallas se aplicaban **antes** de mirar el token. Al compararla con la API original vi que ahí la autenticación va primero (`Depends(auth)`) y lo corregí. Para eso está la prueba "sin token no gasta la falla".
+- **La medición de la sesión salió de una duda:** la extensión dice que reutilizar la conexión es "mucho más rápido", pero no da un número. Ahora lo hay: 0,48 s contra 3,17 s para 7 páginas.
+  - **Por qué tanta diferencia:** cada conexión nueva lee 4 secretos y negocia el cifrado (TLS) con Neon desde cero.
+  - Con 1240 filas no importa; con 500 páginas serían 3,5 minutos contra 35 segundos.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| Todas las peticiones dan 401 `Token expired` | Quedó activo `expired_token` | `activar_caos("off", admin_token=ADMIN)` |
+| `FileNotFoundError` con `/Volumes/...` | La carpeta `landing` no existe | Corré `00_config` (crea el volumen) |
+| `Secret does not exist ... api_token` | No se ejecutó `asegurar_tokens_api()` | Es la celda 2 de `12b` |
+| 403 al activar una falla | Usaste el token de lectura en vez del de administración | `admin_token=dbutils.secrets.get("andes", "api_admin_token")` |
+| La paginación trae filas repetidas | Falta el `ORDER BY` o no incluye la clave primaria | Revisá `_paginado` |
+| `Object of type Decimal is not JSON serializable` | Falta `_a_json` | Es lo que convierte `Decimal` y fechas |
+
+**Qué aprendiste:**
+- Qué es una API REST: rutas, parámetros, token `Bearer` y códigos 2xx, 4xx y 5xx.
+- Por qué paginar exige un orden estable, y cómo `has_more` y `total` protegen de llevarse datos a medias.
+- `Retry-After`, y la diferencia entre un error y un timeout.
+- Separar el token de lectura del de administración.
+- Qué es un doble de prueba, y por qué reutilizar la conexión importa (medido: 6,6 veces).
+
+---
+
+*Continúa en la Fase 13 (en preparación).*

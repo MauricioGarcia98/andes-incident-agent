@@ -310,3 +310,17 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 - **Encontrado:** leyendo el código de la extensión.
 - **Medido:** en una transacción deshecha, 3 bajas físicas + 40 altas dejaron 37 insertadas y 3 perdidas en silencio, por `ON CONFLICT DO NOTHING`.
 - **Arreglo:** el próximo id sale de `max(substr(order_id,2)::int)`. Además, `mutar()` ahora devuelve `altas_insertadas`, para que una diferencia se vea.
+
+### D31. API simulada como doble de prueba de `requests.Session` (Fase 12)
+- **Decisión:** una clase `FuenteAPI` con el mismo `.get(url, params, headers, timeout)` y respuestas con `.status_code`, `.headers` y `.json()`. Lee de la base real de Neon.
+- **Por qué:** decisión de Nahuel: aprender a consumir una fuente que falla sin operar un servidor. El recolector de la Fase 13 funciona igual contra esta clase y contra la FastAPI original.
+- **Alternativa descartada:** desplegar la FastAPI en un hosting gratuito. Suma cuenta, despliegue y variables de entorno sin enseñar nada de datos.
+- **Qué se pierde:** URL pública y red real entre el recolector y la API.
+
+### D32. Estado de las fallas en un archivo del volumen (Fase 12)
+- **Decisión:** `/Volumes/.../landing/_api/caos.json` en vez de un diccionario en memoria.
+- **Por qué:** la memoria es de cada notebook. Una falla activada en un notebook tiene que afectar al recolector que corre en otro, o en una tarea del Job.
+
+### D33. Orden de los controles igual al de la API original (Fase 12)
+- **Qué pasó:** en mi primera versión las fallas se aplicaban antes de validar el token. Lo corregí antes de correr, al compararla con la original, donde `Depends(auth)` va primero.
+- **Prueba agregada:** "sin token no gasta la falla" → 401 y después `[500, 200]`.
