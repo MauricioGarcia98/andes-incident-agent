@@ -155,6 +155,14 @@ Además medí esto:
 - El runbook RB-15 dice que el síntoma "aparece en `bronze_raw_api`", pero esa tabla **no** está en `ALLOWED_TABLES`: el agente no puede mirar ahí.
 - O se agrega a la lista, o se cambia el síntoma.
 
+### 3.5 La reconciliación compara contra el total de UN lote (encontrado al hacer la Fase 15)
+
+- `reconciliar(batch_id, total_fuente)` recibe `total_fuente` de `orders_meta.json`, es decir, el `total` que informó la API **para ese pedido**. Ese pedido es `updated_since = watermark`: en carga incremental, solo lo que cambió.
+- Lo compara con **todo** Silver vigente. Resultado medido: lote `INC-005` = 140 filas, lago = 1305 vigentes → **+1165**, "borrado físico" falso en cada corrida.
+- Aun en carga completa, ese `total` incluye las bajas lógicas y el lago cuenta solo vigentes. Con esta fuente sería 1305 − 1320 = **−15**.
+
+**Arreglo (aplicado en la v2):** pedir los totales a `/counts` en el momento de reconciliar, y comparar vigentes contra vigentes (`orders_total − orders_deleted`).
+
 ---
 
 ## 4. Huecos de diseño (inferidos leyendo el código; NO PROBADO)
@@ -190,6 +198,14 @@ Además medí esto:
 - Agregar al camino nuevo un control que compare el esquema crudo contra el contrato de datos de la Fase 16.
 
 Esto hay que comprobarlo corriéndolo.
+
+> ✅ **Comprobado en la v2, Fase 15 (2026-12-18):** la sospecha era correcta, y es peor de lo que parecía.
+> - Con `amount` como `varchar(20)`, Spark lee el campo como `string`.
+> - El cast a `decimal(12,2)` dio **0 nulos en 144 filas**.
+> - Hasta la escritura con `mergeSchema` en una tabla con `amount double` **pasó**: Delta convirtió el texto en silencio.
+> - **Ningún control se entera.**
+>
+> Se resolvió con `verificar_contrato()`, que compara el JSON crudo contra el contrato **antes** de Bronze. Esa corrida quedó en `BLOCKED_BY_CONTROL`. Ver `PASO_A_PASO_v2.md`, Fase 15.
 
 ### 4.4 `rate_limited` y su evidencia
 

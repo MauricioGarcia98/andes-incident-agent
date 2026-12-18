@@ -350,3 +350,26 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 ### D39. Comparar contra la fuente en cinco dimensiones (Fase 14)
 - Cantidad, suma de importes, borrados lógicos, reparto por estado y fecha máxima.
 - **Por qué:** un `MERGE` que no actualiza deja el mismo total con estados e importes viejos. Mirar solo el conteo no lo detecta.
+
+### D40. Reconciliar contra `/counts`, no contra el total del lote (Fase 15)
+- La reconciliación de la extensión compara todo el lago con el `total` que la API informó para **un** pedido incremental.
+- Medido: 1305 − 140 = +1165, un "borrado físico" falso. Además mezcla vigentes con totales.
+- **Decisión:** totales de la fuente en el momento de reconciliar (`/counts`), vigentes contra vigentes.
+
+### D41. Marcar borrados con dos frenos en código (Fase 15)
+- La extensión solo advertía "no le pases una lista parcial".
+- **Decisión:**
+  - Freno 1: la lista de claves sale de `traer_todo`, que falla si la extracción viene incompleta.
+  - Freno 2: un umbral del 5 %.
+- Probados: con `short_page` no se marcó nada; con una lista recortada, rechazado (305 de 1305 = 23 %).
+- `LEFT ANTI JOIN` en vez de `NOT IN`.
+
+### D42. El contrato de datos se verifica en código, antes de Bronze (Fase 15)
+- **Medido:** sin contrato, un `amount` en texto pasa por el cast a decimal (0 nulos) y por la escritura en Delta con `mergeSchema` (queda `double`). El cambio de esquema es invisible.
+- **Decisión:** `verificar_contrato()` mira el JSON crudo del lote. Si falla, `ciclo_incremental` devuelve `BLOCKED_BY_CONTROL`: no carga Bronze ni Silver y no mueve el watermark.
+- Los resultados van a `ops_dq_results` (`contrato_%`), para que el agente los vea con su herramienta existente.
+- **Cambio en la Fase 14:** el orden de `ciclo_incremental` pasó a ser recolectar → controles → Bronze. Con `controles` vacío, se comporta igual.
+
+### D43. Reconciliación y contrato antes que el agente (orden de fases)
+- La extensión ponía el contrato y la reconciliación (su Fase 16) después del agente (su Fase 15).
+- **Decisión:** invertir el orden. El agente necesita leer `ops_reconciliation` y los controles del contrato, así que esas tablas tienen que existir antes.

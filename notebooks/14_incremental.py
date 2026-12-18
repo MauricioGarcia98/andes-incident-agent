@@ -82,13 +82,23 @@ def merge_silver_orders(batch_id):
 
 # COMMAND ----------
 
-def ciclo_incremental(batch_id, fuente="orders"):
-    """Un ciclo completo: watermark -> recolectar lo nuevo -> Bronze -> MERGE en Silver -> avanzar el watermark.
-    Si la extracción no salió bien, NO carga y el watermark NO avanza (la próxima corrida vuelve a pedir lo mismo)."""
+def ciclo_incremental(batch_id, fuente="orders", controles=()):
+    """Un ciclo completo: watermark -> recolectar lo nuevo -> controles -> Bronze -> MERGE en Silver -> avanzar el watermark.
+    Si la extracción no salió bien, o falla un control, NO carga Silver y el watermark NO avanza
+    (la próxima corrida vuelve a pedir lo mismo). `controles`: funciones (batch_id) -> (ok, detalle)
+    que miran el JSON crudo ANTES de Bronze; ver Fase 15."""
     desde = get_watermark(fuente)
     resumen = recolectar(batch_id, updated_since=desde.isoformat(), fuentes=((fuente, f"/{fuente}"),))
-    carga = ingestar_lote(batch_id)
     estado = resumen[fuente]["estado"]
+    if estado == "SUCCESS":
+        for control in controles:
+            ok, detalle = control(batch_id)
+            if not ok:
+                cargar_resumen_ingesta(batch_id)   # la extracción queda registrada, pero nada entra a Bronze
+                return {"batch_id": batch_id, "estado": "BLOCKED_BY_CONTROL", "control": control.__name__,
+                        "detalle": detalle, "desde": desde.isoformat(), "watermark": str(leer_watermark(fuente))}
+
+    carga = ingestar_lote(batch_id)
     if estado != "SUCCESS":
         return {"batch_id": batch_id, "estado": "SKIPPED_BY_INGESTION", "extraccion": estado,
                 "desde": desde.isoformat(), "watermark": str(leer_watermark(fuente))}

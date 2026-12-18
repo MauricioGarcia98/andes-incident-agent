@@ -12,10 +12,10 @@ Corre en **Databricks Free Edition (serverless)**. Todos los datos son **sintét
 | Versión | Fuente de datos | Guía | Estado |
 |---|---|---|---|
 | 1.0 | CSV sintéticos | [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md) | Probada |
-| 2.0 | Postgres real (Neon) + API simulada con fallas | [`PASO_A_PASO_v2.md`](PASO_A_PASO_v2.md) | En curso (Fases 11 a 14 probadas) |
+| 2.0 | Postgres real (Neon) + API simulada con fallas | [`PASO_A_PASO_v2.md`](PASO_A_PASO_v2.md) | En curso (Fases 11 a 15 probadas) |
 | 3.0 | Ídem, con bundles, CI, pipelines declarativos, evaluación seria y App de aprobación | `PASO_A_PASO_v3.md` | Planificada |
 
-Plan completo: [`docs/ROADMAP_VERSIONES.md`](docs/ROADMAP_VERSIONES.md).
+Plan completo: [`docs/ROADMAP_VERSIONES.md`](docs/ROADMAP_VERSIONES.md). Contrato de datos con la fuente (v2): [`docs/contrato_datos.md`](docs/contrato_datos.md).
 
 ## El problema
 

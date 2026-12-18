@@ -25,7 +25,7 @@
 | 12 — API simulada con fallas | **PROBADO CON CAMBIOS** | Clase `FuenteAPI` que imita a `requests.Session` sobre la base de Neon: paginación, token, 5 modos de falla. 18/18 pruebas en dos corridas. Las fallas se guardan en un archivo del volumen (no en memoria) para que las vea cualquier notebook. |
 | 13 — Ingesta robusta | **PROBADO CON CAMBIOS** | Recolector con reintentos, backoff, `Retry-After` y verificación del total, contra los 5 modos de falla (7 escenarios). Bronze cuadra con la fuente (1240 filas, suma de importes idéntica) y es idempotente. Guarda todos los códigos HTTP (la extensión guardaba solo el último). |
 | 14 — Incremental con watermark | **PROBADO CON CAMBIOS** | Watermark con margen de 10 min + `MERGE` con deduplicación y condición de fecha. Silver idéntico a la fuente (cantidad, suma, borrados, estados) en carga inicial, reintento, día de cambios y recuperación tras una caída (el watermark no se movió). Cambio clave: sesión en UTC. |
-| 15 — Reconciliación y contrato de datos | Pendiente | |
+| 15 — Reconciliación y contrato de datos | **PROBADO CON CAMBIOS** | Reconciliación contra `/counts` (vigentes contra vigentes) en vez del total del lote: la de la extensión daba +1165 falso. Borrado físico detectado (+3), frenos ante listas parciales, resuelto marcando. Contrato en código antes de Bronze: el cambio de tipo de `amount` quedó bloqueado. Sin contrato, Spark y Delta lo absorbían en silencio. |
 | 16 — Agente ampliado y evaluación | Pendiente | |
 
 ---
@@ -1786,13 +1786,23 @@ def merge_silver_orders(batch_id):
 ### Celda 4 — El ciclo completo
 
 ```python
-def ciclo_incremental(batch_id, fuente="orders"):
-    """Un ciclo completo: watermark -> recolectar lo nuevo -> Bronze -> MERGE en Silver -> avanzar el watermark.
-    Si la extracción no salió bien, NO carga y el watermark NO avanza (la próxima corrida vuelve a pedir lo mismo)."""
+def ciclo_incremental(batch_id, fuente="orders", controles=()):
+    """Un ciclo completo: watermark -> recolectar lo nuevo -> controles -> Bronze -> MERGE en Silver -> avanzar el watermark.
+    Si la extracción no salió bien, o falla un control, NO carga Silver y el watermark NO avanza
+    (la próxima corrida vuelve a pedir lo mismo). `controles`: funciones (batch_id) -> (ok, detalle)
+    que miran el JSON crudo ANTES de Bronze; ver Fase 15."""
     desde = get_watermark(fuente)
     resumen = recolectar(batch_id, updated_since=desde.isoformat(), fuentes=((fuente, f"/{fuente}"),))
-    carga = ingestar_lote(batch_id)
     estado = resumen[fuente]["estado"]
+    if estado == "SUCCESS":
+        for control in controles:
+            ok, detalle = control(batch_id)
+            if not ok:
+                cargar_resumen_ingesta(batch_id)   # la extracción queda registrada, pero nada entra a Bronze
+                return {"batch_id": batch_id, "estado": "BLOCKED_BY_CONTROL", "control": control.__name__,
+                        "detalle": detalle, "desde": desde.isoformat(), "watermark": str(leer_watermark(fuente))}
+
+    carga = ingestar_lote(batch_id)
     if estado != "SUCCESS":
         return {"batch_id": batch_id, "estado": "SKIPPED_BY_INGESTION", "extraccion": estado,
                 "desde": desde.isoformat(), "watermark": str(leer_watermark(fuente))}
@@ -1809,6 +1819,7 @@ def ciclo_incremental(batch_id, fuente="orders"):
 **Cómo leerla:**
 - **Primero mira cómo salió la extracción.** Si fue `INCOMPLETE` o `SOURCE_DOWN`, **no carga y no mueve el watermark**. Es el mismo cortacircuitos de la v1, aplicado a la primera milla: mejor no cargar que cargar la mitad y marcar el trabajo como hecho.
 - El watermark se mueve **al final**, y solo si todo salió bien.
+- **`controles`** (vacío por ahora) es un gancho para la Fase 15: funciones que revisan el JSON crudo **antes** de Bronze. Si alguna falla, el lote queda registrado en `ops_ingestion_runs` pero no entra nada al lago y el watermark no se mueve. Lo agregué al escribir la Fase 15; con `controles` vacío la Fase 14 se comporta igual que cuando la probé.
 - Esta versión trae solo `orders`. Los clientes, con su historial de cambios (SCD tipo 2), son parte de la v3.
 
 **Estructura del notebook `14_incremental`:** 4 celdas (`%run` · watermark · `MERGE` · ciclo). Solo define.
@@ -1989,4 +2000,451 @@ dbutils.notebook.exit(json.dumps(pasos, default=str, ensure_ascii=False))
 
 ---
 
-*Continúa en la Fase 15 (en preparación).*
+# Fase 15 — Reconciliación y contrato de datos
+
+**Objetivo:** poder responder con una consulta la pregunta más incómoda de una entrevista: *"¿cómo sabés que los datos están completos?"*. Y dejar escrito, y **verificado en código**, qué esperás de la fuente.
+
+**Por qué:** "el pipeline no dio error" no alcanza. En la Fase 14 la ingesta incremental quedó perfecta, y aun así tiene dos puntos ciegos que ningún código de error te va a mostrar:
+
+1. **Borrados físicos.** Si alguien hace `DELETE` en la base, no queda ninguna fila con `updated_at` nuevo. La ingesta incremental **no tiene cómo enterarse** y el lago sigue mostrando pedidos que ya no existen.
+2. **Cambios de esquema sin aviso.** Si la fuente cambia el tipo de una columna, Spark se adapta solo… y **sigue de largo sin decir nada** (lo medimos más abajo).
+
+La solución tiene dos piezas:
+- **Reconciliación:** comparar lo que dice la fuente con lo que tiene el lago.
+- **Contrato de datos:** un acuerdo escrito con la fuente (`docs/contrato_datos.md`) y un control en código que lo hace cumplir **antes** de cargar.
+
+> 📌 **Reordené las fases respecto de la extensión.** Allá esto era la Fase 16, después del agente. Lo puse antes porque el agente de la Fase 16 **usa** lo que se construye acá: la tabla `ops_reconciliation` y los controles del contrato en `ops_dq_results`. No tiene sentido darle una herramienta al agente para leer una tabla que todavía no existe.
+
+### 🔧 Cambios respecto de la extensión
+
+| Tema | Extensión | Esta guía | Por qué |
+|---|---|---|---|
+| Contra qué se reconcilia | El `total_informado` del **último lote** (guardado en `orders_meta.json`) | El endpoint `/counts` de la API: total **menos** borrados lógicos | Con carga incremental, el lote trae solo lo que cambió (140 filas) y el lago tiene todo (1305 vigentes). La comparación da +1165 y diagnostica "borrado físico" cuando no pasó nada. Lo medí: ver paso 2 de la prueba |
+| Vigentes en las dos puntas | Lago: vigentes. Fuente: total con borrados | Vigentes en las dos | Si una punta cuenta los borrados lógicos y la otra no, la diferencia nunca da cero |
+| `NOT IN` | `NOT IN (SELECT ...)` en el `MERGE` | `LEFT ANTI JOIN` | La misma extensión dice que `NOT IN` es caro; acá ya está hecho bien |
+| Lista parcial de claves | Solo una advertencia en el texto | Dos frenos en código: la extracción de claves falla si viene incompleta, y un umbral del 5 % | "Ojo, no le pases una lista parcial" es una regla que alguien va a romper. Un freno en código, no |
+| Contrato de datos | Solo un documento `.md` | El documento **y** `verificar_contrato()`, que corre antes de Bronze | La extensión decía "cambio de esquema → controles de tipos en FAIL", pero esos controles no existían (hueco 4.3 de la comparación) |
+| Dónde quedan los controles | — | En `ops_dq_results` (`check_name` empieza con `contrato_`) | El agente ya tiene `get_dq_results`. No hace falta una herramienta nueva para verlos |
+| `utcnow()` | `dt.datetime.utcnow()` | `dt.datetime.now(dt.timezone.utc)` | Igual que en la Fase 14 |
+
+## 15.1 La reconciliación: el notebook `15_reconciliacion`
+
+### Celda 1
+
+```text
+%run ./14_incremental
+```
+
+### Celda 2 — Comparar la fuente con el lago
+
+```python
+# Reconciliación: ¿el lago tiene las mismas filas VIGENTES que la fuente?
+spark.sql("""CREATE TABLE IF NOT EXISTS ops_reconciliation (
+    batch_id STRING, fuente STRING, total_fuente BIGINT, total_lago BIGINT,
+    diferencia BIGINT, estado STRING, detalle STRING, verificado_en TIMESTAMP)""")
+
+
+def totales_fuente():
+    """Pregunta a la API (/counts) cuántos pedidos tiene la fuente en total y cuántos con baja lógica."""
+    metricas = {"reintentos": 0, "timeouts": 0, "codigos": [], "http_status": None, "ultimo_error": None}
+    with ABRIR_SESION() as sesion:
+        c = pedir("/counts", {}, sesion, metricas)
+    return {"total": c["orders_total"], "borrados_logicos": c["orders_deleted"],
+            "vigentes": c["orders_total"] - c["orders_deleted"]}
+
+
+def reconciliar(batch_id, fuente="orders"):
+    """Compara los pedidos vigentes de la fuente con los vigentes del lago, y lo registra."""
+    vigentes_fuente = totales_fuente()["vigentes"]
+    vigentes_lago = spark.sql("SELECT count(*) AS n FROM silver_orders_src WHERE NOT is_deleted").first()["n"]
+    diferencia = vigentes_lago - vigentes_fuente
+    if diferencia == 0:
+        estado, detalle = "OK", "La fuente y el lago coinciden."
+    elif diferencia > 0:
+        estado = "EXTRA_EN_LAGO"
+        detalle = (f"El lago tiene {diferencia} pedidos vigentes de más: probable borrado físico en la fuente, "
+                   "que la ingesta incremental no puede ver.")
+    else:
+        estado = "FALTAN_EN_LAGO"
+        detalle = (f"Faltan {-diferencia} pedidos vigentes en el lago: extracción incompleta, watermark adelantado "
+                   "o una carga que no terminó.")
+    spark.createDataFrame(
+        [(batch_id, fuente, vigentes_fuente, vigentes_lago, diferencia, estado, detalle, dt.datetime.now(dt.timezone.utc))],
+        "batch_id string, fuente string, total_fuente bigint, total_lago bigint, diferencia bigint, "
+        "estado string, detalle string, verificado_en timestamp").write.mode("append").saveAsTable("ops_reconciliation")
+    return {"estado": estado, "fuente": vigentes_fuente, "lago": vigentes_lago, "diferencia": diferencia}
+```
+
+**Cómo leerla:**
+- **`/counts`** es la ruta de control de la API (Fase 12). Devuelve el total de pedidos y cuántos tienen baja lógica, y **no sufre fallas simuladas**: una reconciliación no puede depender de que el modo caos esté apagado.
+- Se usa `pedir()`, el mismo de la Fase 13: si la API devuelve un 500, la reconciliación también reintenta.
+- **Se comparan vigentes contra vigentes.** Las filas con `is_deleted = true` siguen en el lago, porque son historia, pero no cuentan.
+- **El signo de la diferencia dice qué pasó**, y es lo más útil de todo:
+
+| Diferencia | Significa | Causa típica |
+|---|---|---|
+| `0` | Todo bien | — |
+| **Positiva** (el lago tiene de más) | Hay pedidos que la fuente ya no tiene | **Borrado físico** en la fuente |
+| **Negativa** (al lago le faltan) | No trajiste todo | Extracción incompleta, watermark adelantado, carga a medias |
+
+- Cada verificación queda en **`ops_reconciliation`**, con fecha. Así tenés el historial, y en la Fase 16 el agente lo va a poder consultar.
+
+### Celda 3 — Resolver los borrados (con frenos)
+
+```python
+def claves_vigentes_fuente():
+    """La lista COMPLETA de pedidos vigentes en la fuente. Usa traer_todo: si la extracción
+    sale incompleta, lanza IngestaIncompleta y no devuelve nada (una lista parcial es peligrosa)."""
+    filas, _ = traer_todo("/orders", ORIGEN.isoformat())
+    return [f["order_id"] for f in filas if not f["is_deleted"]]
+
+
+def candidatos_borrado(claves_vigentes):
+    """Pedidos vigentes en el lago que la fuente ya no tiene (LEFT ANTI JOIN: barato aunque la lista sea larga)."""
+    spark.createDataFrame([(k,) for k in claves_vigentes], "order_id string").createOrReplaceTempView("vigentes_fuente")
+    return [r["order_id"] for r in spark.sql("""
+        SELECT s.order_id FROM silver_orders_src s
+        LEFT ANTI JOIN vigentes_fuente v ON s.order_id = v.order_id
+        WHERE NOT s.is_deleted""").collect()]
+
+
+def marcar_borrados_en_lago(claves_vigentes, max_proporcion=0.05):
+    """Marca como borrados (is_deleted = true) los pedidos del lago que ya no existen en la fuente.
+    NO borra: marca. Se ejecuta solo tras aprobar una propuesta RECONCILE_DELETES (Fase 16).
+    Freno de seguridad: si hay que marcar más del 5 % de la tabla, algo anda mal (¿lista parcial?) y no hace nada."""
+    candidatos = candidatos_borrado(claves_vigentes)
+    total = spark.sql("SELECT count(*) AS n FROM silver_orders_src WHERE NOT is_deleted").first()["n"]
+    if total and len(candidatos) / total > max_proporcion:
+        return {"marcados": 0, "rechazado": f"habría que marcar {len(candidatos)} de {total} "
+                                            f"({len(candidatos) / total:.0%}); máximo permitido {max_proporcion:.0%}"}
+    if candidatos:
+        spark.createDataFrame([(k,) for k in candidatos], "order_id string").createOrReplaceTempView("a_marcar")
+        spark.sql("""MERGE INTO silver_orders_src d USING a_marcar m ON d.order_id = m.order_id
+                     WHEN MATCHED THEN UPDATE SET d.is_deleted = true, d.merged_at = current_timestamp()""")
+    return {"marcados": len(candidatos), "ids": sorted(candidatos)}
+```
+
+**Cómo leerla:**
+- **`claves_vigentes_fuente()`** trae **todos** los pedidos con `traer_todo`, desde el origen y no desde el watermark. Si la extracción sale incompleta, `traer_todo` lanza `IngestaIncompleta` (Fase 13) y no se devuelve nada. **Freno 1.**
+- **`candidatos_borrado()`**: un `LEFT ANTI JOIN` se queda con las filas de la izquierda que **no** tienen pareja a la derecha. Es decir: pedidos vigentes en el lago que no están en la lista de la fuente. Es la forma barata de escribir `NOT IN`.
+- **`marcar_borrados_en_lago()`**:
+  - **Nunca borra: marca** (`is_deleted = true`). Un `DELETE` en el lago destruiría historia que quizá necesites para auditar.
+  - **Freno 2:** si hay que marcar más del 5 % de los pedidos vigentes, no hace nada y explica por qué. Un borrado físico real afecta a pocas filas. Si "faltan" cientos, lo más probable es que la lista esté mal.
+  - En el proyecto final, esto lo ejecuta una **propuesta `RECONCILE_DELETES` aprobada por un humano** (Fase 16). Acá lo llamo directo para probarlo.
+
+## 15.2 El contrato de datos
+
+### El documento: `docs/contrato_datos.md`
+
+Es un archivo corto que dice **qué esperás de la fuente y qué le garantizás vos**. Existe para que, cuando algo cambie, la discusión sea sobre un acuerdo escrito y no sobre opiniones. Copialo de [`docs/contrato_datos.md`](docs/contrato_datos.md). Lo adapté de la extensión agregando una columna nueva: **¿Se verifica en código?**, regla por regla. Un contrato que nadie verifica es una expresión de deseo.
+
+> 💡 **Por qué esto vale tanto:** la mayoría de los portafolios muestran código. Pocos muestran que el autor entiende que un pipeline es **un acuerdo entre dos equipos**.
+
+### Celda 4 — El contrato en código
+
+```python
+# Contrato de datos, en código: qué tiene que traer cada pedido de la API (ver docs/contrato_datos.md).
+# Tipos tal como los ve Spark al leer el JSON crudo de ESTE lote.
+CONTRATO_ORDERS = {
+    "order_id":    {"tipos": {"string"}},
+    "customer_id": {"tipos": {"string"}},
+    "store_id":    {"tipos": {"string"}},
+    "order_ts":    {"tipos": {"string"}},              # texto ISO 8601 con zona
+    "status":      {"tipos": {"string"}, "valores": {"created", "paid", "shipped", "delivered", "cancelled"}},
+    "amount":      {"tipos": {"double", "bigint"}},     # número: si llega como texto, la fuente cambió el tipo
+    "is_deleted":  {"tipos": {"boolean"}},
+    "updated_at":  {"tipos": {"string"}},
+}
+
+
+def verificar_contrato(batch_id):
+    """Compara el JSON crudo del lote con el contrato y deja cada control en ops_dq_results
+    (así el agente los ve con get_dq_results). Devuelve (ok, detalle)."""
+    ruta = f"{RAW}/{batch_id}/orders.json"
+    df = spark.read.option("multiLine", True).json(ruta)
+    if not df.columns:
+        return True, "lote vacío: nada que verificar"
+    tipos = dict(df.dtypes)
+    filas = []
+    for campo, regla in CONTRATO_ORDERS.items():
+        if campo not in tipos:
+            filas.append((f"contrato_{campo}", "FAIL", 1.0, 0.0, f"Falta el campo {campo}"))
+            continue
+        ok_tipo = tipos[campo] in regla["tipos"]
+        filas.append((f"contrato_{campo}_tipo", "PASS" if ok_tipo else "FAIL", 0.0 if ok_tipo else 1.0, 0.0,
+                      f"{campo} llegó como {tipos[campo]}; el contrato espera {sorted(regla['tipos'])}"))
+        if "valores" in regla:
+            fuera = df.where(~F.col(campo).isin(list(regla["valores"]))).count()
+            filas.append((f"contrato_{campo}_valores", "PASS" if fuera == 0 else "FAIL", float(fuera), 0.0,
+                          f"{fuera} filas con {campo} fuera de {sorted(regla['valores'])}"))
+    extra = sorted(set(tipos) - set(CONTRATO_ORDERS))
+    filas.append(("contrato_campos_extra", "PASS" if not extra else "FAIL", float(len(extra)), 0.0,
+                  f"Campos que el contrato no conoce: {extra}" if extra else "Sin campos extra"))
+
+    spark.sql("DELETE FROM ops_dq_results WHERE batch_id = :b AND check_name LIKE 'contrato_%'", {"b": batch_id})
+    ahora = dt.datetime.now(dt.timezone.utc)
+    spark.createDataFrame([(batch_id, *f, ahora) for f in filas],
+                          "batch_id string, check_name string, status string, metric double, threshold double, "
+                          "detail string, checked_at timestamp").write.mode("append").saveAsTable("ops_dq_results")
+    fallas = [f"{f[0]}: {f[4]}" for f in filas if f[1] == "FAIL"]
+    return (not fallas), ("; ".join(fallas) if fallas else f"{len(filas)} controles en PASS")
+```
+
+**Cómo leerla:**
+- **`CONTRATO_ORDERS`** dice, campo por campo, qué tipo tiene que tener. Los tipos son los que **Spark infiere al leer el JSON crudo**, no los de Postgres. En JSON no existe "decimal": un importe llega como número (`double`), o como `bigint` si casualmente todos los importes del lote son enteros. Por eso `amount` acepta los dos.
+- **Se verifica el archivo crudo del lote, antes de Bronze.** Por eso en la Fase 14 cambié el orden de `ciclo_incremental` a *recolectar → controles → Bronze*. Si el control corriera después de Bronze, el dato malo ya estaría adentro.
+- Cada regla deja una fila **PASS/FAIL** en `ops_dq_results`, la misma tabla de los controles de calidad de la v1. Antes de escribir borra las filas `contrato_%` de ese lote: re-verificar un lote no duplica resultados.
+- Devuelve `(ok, detalle)`, el formato que espera el parámetro `controles` de `ciclo_incremental`.
+- **`contrato_campos_extra`**: un campo que el contrato no conoce también es un cambio de esquema sin aviso.
+
+**Estructura del notebook `15_reconciliacion`:** 4 celdas (`%run` · reconciliar · borrados · contrato). Solo define.
+
+## 15.3 La prueba: `15b_probar_reconciliacion`
+
+Arranca donde terminó la Fase 14: la fuente y el lago coinciden (1320 pedidos, 15 con baja lógica). Después rompe la fuente de las dos formas que la ingesta incremental no ve, y muestra que ahora sí se detectan.
+
+> ⚠️ **Esta prueba modifica la fuente:** borra 3 pedidos de verdad y agrega 5. No es idempotente: si la corrés dos veces, borra otros 3. Todo lo que mide sigue siendo válido, pero los números van a cambiar.
+
+### Celda 1
+
+```text
+%run ./15_reconciliacion
+```
+
+### Celda 2 — Arranque limpio
+
+```python
+# 0) Arranque: sin fallas activas, la columna amount en su tipo correcto y sin restos de una corrida anterior.
+ADMIN = dbutils.secrets.get(SCOPE, "api_admin_token")
+activar_caos("off", admin_token=ADMIN)
+
+
+def tipo_amount():
+    with conectar() as con:
+        return con.execute("SELECT data_type FROM information_schema.columns "
+                           "WHERE table_name = 'orders' AND column_name = 'amount'").fetchone()[0]
+
+
+def restaurar_amount():
+    """Vuelve amount a numeric(12,2) si quedó como texto (por ejemplo, si esta prueba se cortó a la mitad)."""
+    if tipo_amount() != "numeric":
+        with conectar() as con:
+            con.execute("ALTER TABLE orders ALTER COLUMN amount TYPE numeric(12,2) USING amount::numeric(12,2)")
+    return tipo_amount()
+
+
+restaurar_amount()
+spark.sql("DELETE FROM ops_reconciliation WHERE batch_id LIKE 'INC-%'")
+spark.sql("DELETE FROM ops_dq_results WHERE batch_id LIKE 'INC-%' AND check_name LIKE 'contrato_%'")
+for t in ("bronze_orders_src", "bronze_raw_api", "ops_ingestion_runs"):
+    spark.sql(f"DELETE FROM {t} WHERE batch_id IN ('INC-006', 'INC-007', 'INC-008')")
+for f in dbutils.fs.ls(RAW):
+    if f.name.rstrip("/") in ("INC-006", "INC-007", "INC-008"):
+        dbutils.fs.rm(f.path, True)
+
+
+def vigentes_lago():
+    return spark.sql("SELECT count(*) AS n FROM silver_orders_src WHERE NOT is_deleted").first()["n"]
+
+
+pasos = {"amount_al_empezar": tipo_amount(), "watermark_al_empezar": str(leer_watermark("orders"))}
+```
+
+`restaurar_amount()` es un seguro: si una corrida anterior se cortó justo después de cambiar el tipo de `amount` (paso 6), lo vuelve a `numeric` antes de empezar.
+
+### Celda 3 — Pasos 1 y 2: el punto de partida y el error de la extensión
+
+```python
+# 1) Punto de partida: después de la Fase 14 la fuente y el lago deberían coincidir.
+pasos["1_reconciliar_inicial"] = reconciliar("INC-005")
+print(pasos["1_reconciliar_inicial"])
+
+# 2) El cálculo de la extensión: compara TODO el lago contra el "total" de UN lote incremental.
+ultimo = spark.sql("SELECT filas FROM ops_ingestion_runs WHERE batch_id = 'INC-005' AND fuente = 'orders'").first()["filas"]
+lago = spark.table("silver_orders_src").count()
+pasos["2_calculo_extension"] = {"total_lago": lago, "total_del_lote_INC-005": ultimo, "diferencia": lago - ultimo,
+                                "diagnostico_que_daria": "EXTRA_EN_LAGO" if lago > ultimo else "FALTAN_EN_LAGO"}
+print(pasos["2_calculo_extension"])
+```
+
+### Celda 4 — Paso 3: el borrado físico
+
+```python
+# 3) Borrado físico en la fuente: la ingesta incremental no lo ve; la reconciliación sí.
+vig_antes = {r["order_id"] for r in spark.sql("SELECT order_id FROM silver_orders_src WHERE NOT is_deleted").collect()}
+m = mutar(altas=0, cambios=0, bajas_logicas=0, bajas_fisicas=3, seed=4)
+borrados_vigentes = sorted(set(m["bajas_fisicas"]) & vig_antes)
+ciclo = ciclo_incremental("INC-006", controles=[verificar_contrato])
+pasos["3_borrado_fisico"] = {"mutar": m, "eran_vigentes_en_lago": borrados_vigentes, "ciclo": ciclo,
+                             "reconciliar": reconciliar("INC-006")}
+print(pasos["3_borrado_fisico"])
+```
+
+### Celda 5 — Paso 4: los frenos
+
+```python
+# 4) Frenos de seguridad antes de marcar nada.
+marcados_antes = spark.sql("SELECT count(*) AS n FROM silver_orders_src WHERE is_deleted").first()["n"]
+
+#  a) La extracción de claves sale incompleta (página corta) -> no se marca nada.
+activar_caos("short_page", veces=1, admin_token=ADMIN)
+try:
+    marcar_borrados_en_lago(claves_vigentes_fuente())
+    freno_a = "se marcó con una lista incompleta (MAL)"
+except IngestaIncompleta as e:
+    freno_a = f"IngestaIncompleta: {e}"[:200]
+activar_caos("off", admin_token=ADMIN)
+
+#  b) Alguien pasa una lista recortada (solo 1000 claves) -> el umbral del 5 % lo frena.
+claves = claves_vigentes_fuente()
+freno_b = marcar_borrados_en_lago(claves[:1000])
+
+pasos["4_frenos"] = {"a_lista_incompleta": freno_a, "b_lista_recortada": freno_b,
+                     "borrados_en_lago_antes": marcados_antes,
+                     "borrados_en_lago_despues": spark.sql(
+                         "SELECT count(*) AS n FROM silver_orders_src WHERE is_deleted").first()["n"]}
+print(pasos["4_frenos"])
+```
+
+### Celda 6 — Paso 5: resolver
+
+```python
+# 5) Resolver: con la lista completa, los candidatos son exactamente los borrados físicos.
+candidatos = sorted(candidatos_borrado(claves))
+pasos["5_resolver"] = {"candidatos": candidatos, "coinciden_con_los_borrados": candidatos == borrados_vigentes,
+                       "marcar": marcar_borrados_en_lago(claves), "reconciliar": reconciliar("INC-006")}
+print(pasos["5_resolver"])
+```
+
+### Celda 7 — Paso 6: la fuente cambia el tipo de una columna
+
+```python
+# 6) Contrato de datos: la fuente cambia el tipo de amount (numérico -> texto) sin avisar.
+wm_antes = str(leer_watermark("orders"))
+silver_antes = spark.table("silver_orders_src").count()
+try:
+    with conectar() as con:
+        con.execute("ALTER TABLE orders ALTER COLUMN amount TYPE varchar(20)")
+    cambio = {"tipo_en_fuente": tipo_amount(), "mutar": mutar(altas=5, cambios=0, bajas_logicas=0, seed=5)}
+    cambio["ciclo_con_contrato"] = ciclo_incremental("INC-007", controles=[verificar_contrato])
+    cambio["watermark_antes"], cambio["watermark_despues"] = wm_antes, str(leer_watermark("orders"))
+    cambio["silver_antes"], cambio["silver_despues"] = silver_antes, spark.table("silver_orders_src").count()
+    cambio["dq_results"] = [r.asDict() for r in spark.sql(
+        "SELECT check_name, status, detail FROM ops_dq_results "
+        "WHERE batch_id = 'INC-007' AND status = 'FAIL'").collect()]
+
+    # ¿Qué habría pasado SIN contrato? (a) el cast de Bronze, (b) la escritura en bronze_raw_api.
+    crudo = spark.read.option("multiLine", True).json(f"{RAW}/INC-007/orders.json")
+    cambio["sin_contrato_tipo_leido"] = dict(crudo.dtypes)["amount"]
+    cambio["sin_contrato_cast_decimal"] = crudo.select(
+        F.count("*").alias("filas"),
+        F.sum(F.col("amount").cast("decimal(12,2)").isNull().cast("int")).alias("nulos_tras_cast")).first().asDict()
+    spark.sql("DROP TABLE IF EXISTS _tmp_raw_prueba")
+    spark.sql("CREATE TABLE _tmp_raw_prueba AS SELECT * FROM bronze_raw_api WHERE batch_id = 'INC-005' LIMIT 5")
+    try:
+        (crudo.withColumn("batch_id", F.lit("INC-007")).withColumn("fuente", F.lit("orders"))
+              .withColumn("ingested_at", F.current_timestamp())
+              .write.mode("append").option("mergeSchema", "true").saveAsTable("_tmp_raw_prueba"))
+        cambio["sin_contrato_escritura_bronze"] = ("pasó; amount quedó como "
+                                                   + dict(spark.table("_tmp_raw_prueba").dtypes)["amount"])
+    except Exception as e:
+        cambio["sin_contrato_escritura_bronze"] = f"{type(e).__name__}: " + str(e).split("\n")[0][:220]
+    spark.sql("DROP TABLE IF EXISTS _tmp_raw_prueba")
+finally:
+    cambio_revertido = restaurar_amount()          # pase lo que pase, la fuente vuelve a numeric
+
+cambio["tipo_restaurado"] = cambio_revertido
+pasos["6_contrato"] = cambio
+print(cambio)
+```
+
+**Cómo leerla:**
+- `ALTER TABLE orders ALTER COLUMN amount TYPE varchar(20)` simula que el equipo de la fuente cambió el tipo **sin avisar**. Desde ahí la API devuelve `"amount": "123.45"` (texto) en vez de `123.45` (número).
+- **`try/finally`:** pase lo que pase, la columna vuelve a `numeric(12,2)`. Una prueba que puede dejar la fuente rota tiene que garantizar el arreglo.
+- La segunda parte mide **qué habría pasado sin contrato**, en una tabla temporal que se borra al final. `bronze_raw_api` no se toca.
+
+### Celda 8 — Paso 7: la recuperación
+
+```python
+# 7) Arreglada la fuente, la corrida siguiente trae lo que quedó pendiente y todo vuelve a cerrar.
+pasos["7_recuperacion"] = {"ciclo": ciclo_incremental("INC-008", controles=[verificar_contrato]),
+                           "contrato": spark.sql("SELECT count(*) AS n FROM ops_dq_results WHERE batch_id = 'INC-008' "
+                                                 "AND check_name LIKE 'contrato_%' AND status = 'PASS'").first()["n"],
+                           "reconciliar": reconciliar("INC-008"), "vigentes_lago": vigentes_lago()}
+print(pasos["7_recuperacion"])
+pasos["historial_reconciliacion"] = [r.asDict() for r in spark.sql(
+    "SELECT batch_id, total_fuente, total_lago, diferencia, estado FROM ops_reconciliation "
+    "ORDER BY verificado_en").collect()]
+```
+
+### Celda 9
+
+```python
+dbutils.notebook.exit(json.dumps(pasos, default=str, ensure_ascii=False))
+```
+
+### 🧪 Qué pasó cuando lo probé
+
+Corrida única como Job serverless: **177 segundos, `SUCCESS`**. Evidencia completa en `docs/evidencia/fase15_resultados.json`.
+
+| Paso | Resultado medido |
+|---|---|
+| 1. Reconciliación inicial | `OK`: 1305 vigentes en la fuente y 1305 en el lago (1320 − 15 bajas lógicas) |
+| 2. El cálculo de la extensión | El lote `INC-005` trajo **140** filas; el lago tiene **1305** vigentes → diferencia **+1165**: "¡borrado físico!" cuando no se borró nada |
+| 3. Borrado físico (3 pedidos) | La corrida `INC-006` dio `SUCCESS`, trajo 139 filas (el margen de 10 min), **0 insertadas y 0 actualizadas**: la ingesta no se enteró. La reconciliación dio **`EXTRA_EN_LAGO`, diferencia +3** (fuente 1302, lago 1305) |
+| 4a. Lista incompleta (`short_page`) | `IngestaIncompleta: la fuente informó 1317 filas y recibí 1217 en 7 páginas` → **no se marcó nada** |
+| 4b. Lista recortada a 1000 claves | **Rechazado:** "habría que marcar 305 de 1305 (23 %); máximo permitido 5 %" |
+| | Borrados en el lago antes y después de los frenos: 15 y 15 |
+| 5. Resolver | Candidatos = exactamente los 3 borrados (`O000263`, `O000948`, `O001297`); marcados 3 → reconciliación **`OK`** (1302 = 1302) |
+| 6. Cambio de tipo con contrato | `INC-007` → **`BLOCKED_BY_CONTROL`**: "`amount` llegó como string; el contrato espera ['bigint', 'double']". Watermark sin cambios, Silver sin cambios (1320), una fila FAIL en `ops_dq_results` |
+| 6. …y sin contrato | Spark leyó `amount` como `string`; el cast a `decimal(12,2)` dio **0 nulos en 144 filas**; la escritura en Bronze con `mergeSchema` **pasó** y `amount` quedó como `double` |
+| 7. Recuperación (`INC-008`) | Con la fuente arreglada: `SUCCESS`, 144 filas traídas, **5 insertadas** (las del paso 6, que habían quedado pendientes), 10 controles del contrato en PASS, reconciliación **`OK`** (1307 = 1307) |
+
+**Funcionó al primer intento.** Igual que en la Fase 14, lo que lo hizo posible se decidió **antes** de correr, leyendo el código de la extensión. Vale la pena contar tres cosas.
+
+**1. El error de la reconciliación de la extensión.** El síntoma habría sido este: después de cada carga incremental, la reconciliación grita "borrado físico" con miles de filas de diferencia.
+- *Cómo lo encontré:* seguí de dónde salía cada número. `total_lago` cuenta **todo** Silver. `total_fuente` sale de `orders_meta.json`, que guarda el `total` que informó la API **para ese pedido**, es decir, `updated_since = watermark`. En carga completa coinciden; en incremental, no.
+- *La prueba:* el paso 2 lo calcula con datos reales: 1305 − 140 = **+1165**.
+- *Un segundo error escondido:* aun en carga completa, ese `total` incluye los borrados lógicos y el lago cuenta solo vigentes. Con los números de esta fuente sería 1305 − 1320 = **−15**, un "faltan filas" falso.
+- *La solución:* preguntarle a la fuente su total **ahora**, con `/counts`, y restarle los borrados lógicos.
+
+**2. Lo que el contrato atrapa y nada más atrapa.** El paso 6 es el hallazgo más importante de la fase, y no es lo que yo esperaba. Yo creía que, sin contrato, el texto en `amount` iba a **romper** algo: el cast a `decimal` o la escritura en Bronze con un tipo distinto. **No rompió nada.**
+- Spark convirtió `"123.45"` a número sin quejarse.
+- Delta, al agregar un `string` a una columna `double`, lo convirtió en silencio.
+- El resultado: **el cambio de esquema habría pasado completamente inadvertido.** Hoy los valores se convierten bien. Pero el día que la fuente mande `"12,50"` o `"N/A"`, esos importes se pierden o se vuelven nulos, y nadie se entera de que el problema empezó semanas antes, el día del `ALTER`.
+- El contrato lo frena **el mismo día** y deja escrito por qué.
+
+**3. Por qué el control va antes de Bronze.** Mi primera versión ponía los controles después de `ingestar_lote`. Antes de correr la cambié: si el JSON trae un tipo distinto, Bronze ya lo absorbió (punto 2) y el control llega tarde. Con el control antes:
+- la extracción queda registrada en `ops_ingestion_runs`, para saber que existió;
+- no entra ni una fila al lago;
+- el watermark no se mueve, y por eso la corrida `INC-008` trajo las 5 altas pendientes sin hacer nada especial.
+
+**Lo que NO probé:**
+- **El aviso por campo extra** (`contrato_campos_extra`). La regla existe, pero no simulé una columna nueva.
+- **La reconciliación con diferencia negativa** (`FALTAN_EN_LAGO`). Necesitaría altas con `updated_at` anterior al watermark.
+
+Las dos quedan como NO PROBADO en `docs/contrato_datos.md`.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| La reconciliación da miles de filas de diferencia en cada corrida incremental | Comparás el lago entero contra el total de **un lote** | Usá `/counts`, no `orders_meta.json` (paso 2) |
+| Da `FALTAN_EN_LAGO` por exactamente la cantidad de bajas lógicas | Una punta cuenta los borrados lógicos y la otra no | Vigentes contra vigentes: `total − borrados` en la fuente, `NOT is_deleted` en el lago |
+| `marcar_borrados_en_lago` devuelve `rechazado` | Más del 5 % de candidatos: casi seguro, una lista parcial | Revisá de dónde salió la lista. Usá `claves_vigentes_fuente()` |
+| `IngestaIncompleta` al pedir las claves | La API cortó una página (o el modo caos quedó prendido) | `activar_caos("off", admin_token=...)` y repetir. **Nunca** marques con una lista que dio error |
+| `BLOCKED_BY_CONTROL` en `ciclo_incremental` | La fuente no cumple el contrato | Mirá `detalle` o `ops_dq_results`. Se arregla **en la fuente** o, si el cambio es acordado, actualizando el contrato. No se "arregla" sacando el control |
+| `amount` falla el contrato como `bigint` | Todos los importes del lote son enteros, y Spark infiere `bigint` | Ya está contemplado: el contrato acepta `double` y `bigint` |
+| Después de la prueba, `amount` quedó como texto en Neon | Se cortó la prueba en el paso 6 | Corré la celda 2 de `15b` (`restaurar_amount()`), o en el editor SQL de Neon: `ALTER TABLE orders ALTER COLUMN amount TYPE numeric(12,2) USING amount::numeric(12,2);` |
+
+**Qué aprendiste:**
+- Reconciliación fuente–destino, y qué significa el signo de la diferencia.
+- Por qué se compara contra la fuente **ahora** y no contra lo que trajo un lote.
+- Resolver borrados físicos marcando, nunca borrando, y con frenos en código.
+- `LEFT ANTI JOIN` en lugar de `NOT IN`.
+- Escribir un contrato de datos y **hacerlo cumplir** antes de cargar.
+- Que Spark y Delta convierten tipos en silencio: un cambio de esquema puede no romper nada… hasta que rompe todo.
+
+---
+
+*Continúa en la Fase 16 (en preparación).*
