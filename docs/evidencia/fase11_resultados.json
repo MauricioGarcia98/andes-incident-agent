@@ -1,0 +1,16 @@
+{
+  "11b_crear_fuente": {"estado": "SUCCESS", "segundos": 63,
+    "salida": {"version": "PostgreSQL 17.12 on aarch64-unknown-linux-gnu", "primera_conexion_s": 0.51, "segunda_conexion_s": 0.21,
+      "foto_poblar": {"clientes": 300, "pedidos": 1200, "pedidos_borrados_logicos": 0, "items": 3000, "por_estado": {"cancelled": 233, "created": 242, "delivered": 211, "paid": 260, "shipped": 254}},
+      "idempotente": true,
+      "mutar": {"altas_pedidas": 40, "altas_insertadas": 40, "cambios": 30, "bajas_logicas": 5, "bajas_fisicas": []},
+      "foto_mutar": {"clientes": 300, "pedidos": 1240, "pedidos_borrados_logicos": 5, "items": 3000, "por_estado": {"cancelled": 233, "created": 252, "delivered": 211, "paid": 290, "shipped": 254}}}},
+  "v11_verificar": {"estado": "SUCCESS", "segundos": 63,
+    "salida": {"print_secreto": "[REDACTED]",
+      "bug_count": {"pedidos_antes": 1240, "tras_3_bajas_fisicas": 1237, "altas_pedidas": 40, "altas_insertadas_con_count": 37},
+      "pedidos_despues_del_rollback": 1240}},
+  "v11b_auth": {"estado": "SUCCESS", "segundos": 61,
+    "salida": {"provisoria": {"auth_fallida": true, "red_ipv6": true}, "secreto_actual": "conecta"}},
+  "11a_secretos": {"estado": "SUCCESS", "segundos": 17, "salida": "secretos guardados: pg_db, pg_host, pg_password, pg_user"},
+  "rotacion_tras_11a": {"estado": "SUCCESS", "segundos": 63, "salida": {"rotada_largo": 43, "pedidos": 1240}}
+}

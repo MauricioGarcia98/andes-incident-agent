@@ -289,3 +289,24 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 - **El Job con clics:** lo creé con el SDK (`tools/crear_job.py`) porque trabajo desde una sesión sin interfaz. El resultado es el mismo; Nahuel lo hace con clics para aprender dónde está cada cosa.
 - **Git folder con GitHub:** necesita un token personal de GitHub de Nahuel. Por regla, un token nunca pasa por el chat ni por mí: lo carga él en Databricks.
 - **El correo de aviso:** quedó configurado; confirmar que llegó solo puede hacerlo Nahuel mirando su casilla.
+
+---
+
+## Versión 2.0
+
+### D28. Neon real y conexión directa desde el notebook (Fase 11)
+- **Decisión:** la fuente es un Postgres real en Neon (decisión de Nahuel). Se conecta desde Databricks con `psycopg`, sin el "modo puente".
+- **Por qué:** medí que serverless llega a Neon por HTTPS y por el puerto 5432. La extensión suponía lo contrario.
+- **Riesgo aceptado:** puede ser algo propio de esta cuenta o cambiar en el futuro. La guía empieza con una prueba de conexión y deja el modo puente como alternativa.
+
+### D29. Usuario propio + contraseña rotada desde Databricks (Fase 11)
+- **Decisión:** usuario `andes_ingest` con permisos solo sobre `public` de la base `andes`. Credencial en el scope de secretos `andes`.
+- **Alternativa descartada 1:** usar la cadena del dueño. Le da al pipeline más permisos de los que necesita, y su contraseña pasaría por el chat.
+- **Alternativa descartada 2:** crear el usuario con el verificador SCRAM ya hasheado. Neon lo rechaza: `Neon only supports being given plaintext passwords`.
+- **Solución:** contraseña provisoria y rotación inmediata desde un notebook (`rotar_password()`), con lo que nadie ve la definitiva. Verificado: la provisoria queda rechazada por autenticación.
+- **Nota:** las dos contraseñas provisorias usadas en la prueba quedaron en el historial del chat. Ya no sirven.
+
+### D30. Arreglo del mutador: `max(id)` en vez de `count(*)` (Fase 11)
+- **Encontrado:** leyendo el código de la extensión.
+- **Medido:** en una transacción deshecha, 3 bajas físicas + 40 altas dejaron 37 insertadas y 3 perdidas en silencio, por `ON CONFLICT DO NOTHING`.
+- **Arreglo:** el próximo id sale de `max(substr(order_id,2)::int)`. Además, `mutar()` ahora devuelve `altas_insertadas`, para que una diferencia se vea.
