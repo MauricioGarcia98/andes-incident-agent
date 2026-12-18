@@ -1,0 +1,146 @@
+{
+  "fase": "v3 · 20",
+  "segundos": 251,
+  "salida": {
+    "1_inicial": {
+      "recolectar": {
+        "batch_id": "CLI-001",
+        "estado": "SUCCESS",
+        "desde": "1970-01-01T00:00:00+00:00",
+        "filas": 300,
+        "watermark": "watermark de customers -> 2026-12-18T02:59:32.805306+00:00"
+      },
+      "pipeline": {
+        "estado": "COMPLETED",
+        "segundos": 41
+      },
+      "dim": {
+        "filas": 300,
+        "clientes": 300,
+        "vigentes": 300,
+        "cerradas": 0
+      }
+    },
+    "2_mudanzas": {
+      "mudanzas": [
+        {
+          "customer_id": "C00078",
+          "de": "La Plata",
+          "a": "Córdoba"
+        },
+        {
+          "customer_id": "C00134",
+          "de": "La Matanza",
+          "a": "Córdoba"
+        },
+        {
+          "customer_id": "C00052",
+          "de": "Salta",
+          "a": "Mendoza"
+        },
+        {
+          "customer_id": "C00168",
+          "de": "La Matanza",
+          "a": "La Plata"
+        },
+        {
+          "customer_id": "C00294",
+          "de": "Mendoza",
+          "a": "La Matanza"
+        }
+      ],
+      "recolectar": {
+        "batch_id": "CLI-002",
+        "estado": "SUCCESS",
+        "desde": "2026-12-18T02:49:32.805306+00:00",
+        "filas": 300,
+        "watermark": "watermark de customers -> 2026-12-18T14:29:50.571336+00:00"
+      },
+      "pipeline": {
+        "estado": "COMPLETED",
+        "segundos": 41
+      },
+      "dim": {
+        "filas": 305,
+        "clientes": 300,
+        "vigentes": 300,
+        "cerradas": 5
+      },
+      "historial_ejemplo": [
+        {
+          "city": "La Plata",
+          "__START_AT": "2026-12-18 02:59:32.805306",
+          "__END_AT": "2026-12-18 14:29:50.457662"
+        },
+        {
+          "city": "Córdoba",
+          "__START_AT": "2026-12-18 14:29:50.457662",
+          "__END_AT": "None"
+        }
+      ]
+    },
+    "3_reintento": {
+      "recolectar": {
+        "batch_id": "CLI-003",
+        "estado": "SUCCESS",
+        "desde": "2026-12-18T14:19:50.571336+00:00",
+        "filas": 5,
+        "watermark": "watermark de customers sin cambios (2026-12-18T14:29:50.571336+00:00)"
+      },
+      "pipeline": {
+        "estado": "COMPLETED",
+        "segundos": 41
+      },
+      "dim": {
+        "filas": 305,
+        "clientes": 300,
+        "vigentes": 300,
+        "cerradas": 5
+      }
+    },
+    "4_segunda_mudanza": {
+      "cliente": "C00078",
+      "de": "Córdoba",
+      "a": "Salta",
+      "recolectar": {
+        "batch_id": "CLI-004",
+        "estado": "SUCCESS",
+        "desde": "2026-12-18T14:19:50.571336+00:00",
+        "filas": 5,
+        "watermark": "watermark de customers -> 2026-12-18T14:31:25.946585+00:00"
+      },
+      "pipeline": {
+        "estado": "COMPLETED",
+        "segundos": 31
+      },
+      "dim": {
+        "filas": 306,
+        "clientes": 300,
+        "vigentes": 300,
+        "cerradas": 6
+      },
+      "historial": [
+        {
+          "city": "La Plata",
+          "__START_AT": "2026-12-18 02:59:32.805306",
+          "__END_AT": "2026-12-18 14:29:50.457662"
+        },
+        {
+          "city": "Córdoba",
+          "__START_AT": "2026-12-18 14:29:50.457662",
+          "__END_AT": "2026-12-18 14:31:25.946585"
+        },
+        {
+          "city": "Salta",
+          "__START_AT": "2026-12-18 14:31:25.946585",
+          "__END_AT": "None"
+        }
+      ]
+    },
+    "5_vigente_igual_a_fuente": {
+      "clientes_fuente": 300,
+      "clientes_dim": 300,
+      "distintos": []
+    }
+  }
+}

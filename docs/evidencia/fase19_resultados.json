@@ -1,0 +1,143 @@
+{
+  "fase": "v3 · 19",
+  "pipeline_primera_corrida_s": 75,
+  "eventos": "Update f0ee5e is WAITING_FOR_RESOURCES.\"\n2026-12-18T14:24:30.070Z update_progress INFO \"Update f0ee5e is INITIALIZING.\"\n2026-12-18T14:24:52.419Z update_progress INFO \"Update f0ee5e is SETTING_UP_TABLES.\"\n2026-12-18T14:25:00.434Z update_progress INFO \"Update f0ee5e is RUNNING.\"\n2026-12-18T14:25:00.453Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_gold_ventas_diarias' is QUEUED.\"\n2026-12-18T14:25:00.462Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_silver_orders' is QUEUED.\"\n2026-12-18T14:25:00.464Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_bronze_orders' is QUEUED.\"\n2026-12-18T14:25:00.692Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_bronze_orders' is STARTING.\"\n2026-12-18T14:25:02.811Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_bronze_orders' is RUNNING.\"\n2026-12-18T14:25:13.043Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_silver_orders' is STARTING.\"\n2026-12-18T14:25:13.466Z flow_progress   INFO \"Completed a streaming update of 'workspace.andes_incident_test.ldp_bronze_orders'.\"\n2026-12-18T14:25:13.633Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_bronze_orders' has COMPLETED.\"\n2026-12-18T14:25:13.968Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_silver_orders' is RUNNING.\"\n2026-12-18T14:25:24.216Z flow_progress   INFO \"Completed a streaming update of 'workspace.andes_incident_test.ldp_silver_orders'.\"\n2026-12-18T14:25:24.240Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_silver_orders' has COMPLETED.\"\n2026-12-18T14:25:24.245Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_gold_ventas_diarias' is PLANNING.\"\n2026-12-18T14:25:25.088Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_gold_ventas_diarias' is STARTING.\"\n2026-12-18T14:25:25.154Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_gold_ventas_diarias' is RUNNING.\"\n2026-12-18T14:25:28.342Z flow_progress   INFO \"Flow 'workspace.andes_incident_test.ldp_gold_ventas_diarias' has COMPLETED.\"\n2026-12-18T14:25:28.419Z update_progress INFO \"Update f0ee5e is COMPLETED.\"\n",
+  "verificacion": {
+    "segundos": 71,
+    "salida": {
+      "fuente_neon": {
+        "filas": 1404,
+        "suma": "273952.02",
+        "borrados": 20
+      },
+      "ldp_silver": {
+        "filas": 1410,
+        "suma": "275227.69",
+        "borrados": 20,
+        "max_updated": "2026-12-18 13:10:59.061404",
+        "estados": {
+          "paid": 410,
+          "shipped": 254,
+          "cancelled": 233,
+          "delivered": 211,
+          "created": 302
+        }
+      },
+      "v2_silver": {
+        "filas": 1410,
+        "suma": "275227.69",
+        "borrados": 23,
+        "max_updated": "2026-12-18 13:10:59.061404",
+        "estados": {
+          "shipped": 254,
+          "cancelled": 233,
+          "created": 302,
+          "paid": 410,
+          "delivered": 211
+        }
+      },
+      "solo_en_v2": [],
+      "filas_con_valores_distintos": 0,
+      "is_deleted_distinto": [
+        {
+          "order_id": "O000263",
+          "v2": true,
+          "ldp": false
+        },
+        {
+          "order_id": "O000948",
+          "v2": true,
+          "ldp": false
+        },
+        {
+          "order_id": "O001297",
+          "v2": true,
+          "ldp": false
+        }
+      ],
+      "bronze": {
+        "filas": 2558,
+        "lotes": 11
+      },
+      "fuera_de_contrato_por_lote": [
+        {
+          "batch_id": "INC-007",
+          "filas": 144,
+          "fuera_de_contrato": 144,
+          "ejemplo": "{\"amount\":\"38.52\",\"_file_path\":\"/Volumes/workspace/[REDACTED]_incident_test/landing/raw/INC-007/orders.json\"}"
+        },
+        {
+          "batch_id": "S-20261218-04",
+          "filas": 135,
+          "fuera_de_contrato": 135,
+          "ejemplo": "{\"amount\":\"183.47\",\"_file_path\":\"/Volumes/workspace/[REDACTED]_incident_test/landing/raw/S-20261218-04/orders.json\"}"
+        }
+      ],
+      "expectations": [
+        {
+          "name": "contrato_tipos",
+          "pasaron": 2279,
+          "fallaron": 279
+        },
+        {
+          "name": "updated_at_no_nulo",
+          "pasaron": 2558,
+          "fallaron": 0
+        },
+        {
+          "name": "is_deleted_no_nulo",
+          "pasaron": 2558,
+          "fallaron": 0
+        },
+        {
+          "name": "amount_minimo",
+          "pasaron": 2279,
+          "fallaron": 279
+        },
+        {
+          "name": "order_ts_no_nulo",
+          "pasaron": 2558,
+          "fallaron": 0
+        },
+        {
+          "name": "status_no_nulo",
+          "pasaron": 2558,
+          "fallaron": 0
+        },
+        {
+          "name": "status_valores",
+          "pasaron": 2558,
+          "fallaron": 0
+        },
+        {
+          "name": "store_id_no_nulo",
+          "pasaron": 2558,
+          "fallaron": 0
+        },
+        {
+          "name": "customer_id_no_nulo",
+          "pasaron": 2558,
+          "fallaron": 0
+        },
+        {
+          "name": "order_id_no_nulo",
+          "pasaron": 2558,
+          "fallaron": 0
+        },
+        {
+          "name": "amount_no_nulo",
+          "pasaron": 2279,
+          "fallaron": 279
+        }
+      ],
+      "gold_ldp": {
+        "pedidos": "1390",
+        "ventas": "271436.21"
+      },
+      "gold_desde_v2": {
+        "pedidos": "1387",
+        "ventas": "270608.71"
+      }
+    }
+  }
+}
