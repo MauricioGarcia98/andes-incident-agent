@@ -15,7 +15,7 @@ Regla para las tres versiones: las mismas de `CLAUDE.md`. Todo resultado sale de
 | Versión | Pregunta que responde | Fuente de datos | Guía | Estado |
 |---|---|---|---|---|
 | **1.0** | ¿Puede un agente diagnosticar fallas de un pipeline y proponer arreglos con aprobación humana? | Archivos CSV sintéticos en un volumen | `PASO_A_PASO_v1.md` (Fases 0–10) | **Probada** (2026-12-17) |
-| **2.0** | ¿Y si los datos vienen de sistemas que se caen, limitan, cambian y borran? | Postgres real (Neon) + API simulada con fallas provocables | `PASO_A_PASO_v2.md` (Fases 11–16) | En curso: Fases 11 y 12 probadas (2026-12-18) |
+| **2.0** | ¿Y si los datos vienen de sistemas que se caen, limitan, cambian y borran? | Postgres real (Neon) + API simulada con fallas provocables | `PASO_A_PASO_v2.md` (Fases 11–16) | En curso: Fases 11 a 13 probadas (2026-12-18) |
 | **3.0** | ¿Cómo se ve esto como un producto que un equipo puede operar, desplegar y confiar? | La misma de la v2 | `PASO_A_PASO_v3.md` (Fases 17–23) | Por hacer |
 
 Cada guía empieza donde termina la anterior. La v1 no se rehace: se reutiliza.

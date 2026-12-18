@@ -23,7 +23,7 @@
 |---|---|---|
 | 11 — Base PostgreSQL en Neon | **PROBADO CON CAMBIOS** | Postgres 17 en Neon, usuario propio con permisos mínimos y credencial en secretos de Databricks, rotada para que nadie la vea. Encontré y arreglé un bug del mutador (perdía altas en silencio). |
 | 12 — API simulada con fallas | **PROBADO CON CAMBIOS** | Clase `FuenteAPI` que imita a `requests.Session` sobre la base de Neon: paginación, token, 5 modos de falla. 18/18 pruebas en dos corridas. Las fallas se guardan en un archivo del volumen (no en memoria) para que las vea cualquier notebook. |
-| 13 — Ingesta robusta | Pendiente | |
+| 13 — Ingesta robusta | **PROBADO CON CAMBIOS** | Recolector con reintentos, backoff, `Retry-After` y verificación del total, contra los 5 modos de falla (7 escenarios). Bronze cuadra con la fuente (1240 filas, suma de importes idéntica) y es idempotente. Guarda todos los códigos HTTP (la extensión guardaba solo el último). |
 | 14 — Incremental con watermark | Pendiente | |
 | 15 — Reconciliación y contrato de datos | Pendiente | |
 | 16 — Agente ampliado y evaluación | Pendiente | |
@@ -1159,4 +1159,493 @@ Dos corridas: 71 s (17 pruebas) y 73 s (18, con la medición sin sesión agregad
 
 ---
 
-*Continúa en la Fase 13 (en preparación).*
+# Fase 13 — El recolector robusto y la carga a Bronze
+
+**Objetivo:** traer los datos de la API con un cliente que **aguanta que la fuente falle** y que, cuando no puede, **deja registrado por qué**. Después, cargar lo traído a Bronze.
+
+**Por qué:** esta es la diferencia entre "leí un archivo" y "ingerí de un sistema". Un cliente ingenuo pierde datos **sin dar error**, que es la peor forma de fallar.
+
+**Las cuatro reglas del cliente** (todo el código de esta fase sale de acá):
+1. **Reintentar solo lo que tiene sentido reintentar.**
+   - Un 500, un 429 o un timeout son temporales: se reintentan.
+   - Un 401 (token inválido) o un 400 (pedido mal armado) **no se arreglan reintentando**: se falla rápido y se avisa.
+2. **Esperar cada vez más (backoff exponencial):** 1 s, 2 s, 4 s, 8 s. Si todos los clientes reintentan de inmediato, terminan de tumbar al servicio que ya estaba sufriendo.
+3. **Respetar `Retry-After`:** si la API dice cuántos segundos esperar, se espera eso.
+4. **No creerle a la última página:** se sigue mientras `has_more` sea verdadero y al final se **compara lo recibido con el `total`** que informó la fuente. Si no coinciden, el lote está incompleto y **no se carga**.
+
+### 🔧 Cambios respecto de la extensión
+
+| Tema | Extensión | Esta guía | Por qué |
+|---|---|---|---|
+| Dónde corre | Script en tu PC (`collector.py`) | Notebook `13_recolector` | La red de Databricks llega a la fuente (V2-A) |
+| Contra qué | `requests.Session()` y una URL | `ABRIR_SESION = FuenteAPI` | La API simulada de la Fase 12. Para una API real se cambia **una línea** |
+| Token | `.env` | Secreto `api_token` | Igual que la base |
+| Códigos HTTP | Guardaba **solo el último** (`http_status`) | Guarda **todos**, en orden (`codigos`) | Con el último solo, un 429 que se recuperó queda como `http=200` y el agente no puede ver que hubo límite de velocidad (hueco 4.4 de la comparación) |
+| SQL de borrado por lote | Con f-string (`'{batch_id}'`) | Con parámetros (`:b`) | El mismo criterio de seguridad que la v1 |
+| Carga a Bronze | Siempre que hubiera archivo | Solo las fuentes con estado `SUCCESS` (`ingestar_lote`) | Un lote incompleto **no** se carga |
+
+## 13.1 El notebook `13_recolector`
+
+### Celda 1
+
+```text
+%run ./12_api_simulada
+```
+
+### Celda 2 — Configuración y errores propios
+
+```python
+# Recolector: trae datos de la API con reintentos, backoff y paginación completa, y deja el JSON
+# crudo en el volumen. Contra la API real, alcanza con cambiar ABRIR_SESION por requests.Session
+# y API_BASE por la URL https://... : el resto del código es el mismo.
+REINTENTABLES = {429, 500, 502, 503, 504}
+MAX_INTENTOS = 5
+TIMEOUT_S = 15
+ABRIR_SESION = FuenteAPI            # contra una API real: requests.Session
+RAW = f"{LANDING}/raw"
+
+
+class ErrorDeIngesta(Exception):
+    """Error de ingesta que transporta las métricas de lo que pasó (la evidencia para el agente)."""
+
+    def __init__(self, mensaje, metricas=None):
+        super().__init__(mensaje)
+        self.metricas = metricas or {}
+
+
+class IngestaIncompleta(ErrorDeIngesta):
+    """La fuente respondió bien pero faltaron filas: no se debe cargar como válido."""
+
+
+class FuenteCaida(ErrorDeIngesta):
+    """La fuente no respondió después de todos los reintentos, o el error no se arregla reintentando."""
+```
+
+**Cómo leerla:**
+- `REINTENTABLES = {429, 500, 502, 503, 504}`: la regla 1 escrita **como dato**, no enterrada en un `if`. Así se ve y se discute.
+- `TIMEOUT_S = 15`: **el valor más importante de todo el recolector.** Sin timeout, una petición puede quedarse esperando para siempre y el Job se cuelga sin error.
+- `ABRIR_SESION = FuenteAPI`: con qué se habla. Contra una API real sería `requests.Session`, y `API_BASE` sería `https://...`.
+- **Errores propios que llevan la evidencia adentro.** `FuenteCaida` e `IngestaIncompleta` heredan de `ErrorDeIngesta`, que guarda el diccionario `metricas` (`e.metricas`).
+  - **Por qué importa:** si al fallar se pierden los reintentos y el código HTTP, el agente no puede distinguir un 401 de un 500, que es justo lo que le vamos a pedir en la Fase 16.
+  - La regla general: **cuando algo falla, el error tiene que llevar la evidencia, no solo el mensaje.**
+
+### Celda 3 — Una petición con reintentos
+
+```python
+def pedir(ruta, params, sesion, metricas):
+    """Una petición con reintentos. Devuelve el JSON o lanza una excepción con las métricas."""
+    token = dbutils.secrets.get(SCOPE, "api_token")
+    espera = 1.0
+    for intento in range(1, MAX_INTENTOS + 1):
+        try:
+            r = sesion.get(f"{API_BASE}{ruta}", params=params,
+                           headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT_S)
+        except requests.Timeout:
+            metricas["timeouts"] += 1
+            metricas["codigos"].append("timeout")
+            metricas["ultimo_error"] = f"timeout tras {TIMEOUT_S}s"
+            if intento == MAX_INTENTOS:
+                raise FuenteCaida(f"timeout en {ruta} tras {MAX_INTENTOS} intentos", metricas)
+            time.sleep(espera); espera *= 2; metricas["reintentos"] += 1
+            continue
+        except requests.ConnectionError as e:
+            metricas["codigos"].append("sin_conexion")
+            metricas["ultimo_error"] = f"conexión: {str(e)[:200]}"
+            if intento == MAX_INTENTOS:
+                raise FuenteCaida(f"sin conexión con {API_BASE}: {str(e)[:200]}", metricas)
+            time.sleep(espera); espera *= 2; metricas["reintentos"] += 1
+            continue
+
+        metricas["http_status"] = r.status_code
+        metricas["codigos"].append(r.status_code)
+        if r.status_code == 200:
+            return r.json()
+
+        if r.status_code in REINTENTABLES:
+            metricas["ultimo_error"] = f"HTTP {r.status_code}"
+            if intento == MAX_INTENTOS:
+                raise FuenteCaida(f"HTTP {r.status_code} en {ruta} tras {MAX_INTENTOS} intentos", metricas)
+            retry_after = r.headers.get("Retry-After")
+            pausa = float(retry_after) if retry_after and retry_after.isdigit() else espera
+            time.sleep(pausa); espera *= 2; metricas["reintentos"] += 1
+            continue
+
+        # 401, 403, 400, 404: no se arreglan reintentando
+        raise FuenteCaida(f"HTTP {r.status_code} no reintentable en {ruta}: {r.text[:200]}", metricas)
+
+    raise FuenteCaida("se agotaron los intentos", metricas)
+```
+
+**Cómo leerla, por caminos:**
+
+| Qué pasó | Qué hace | Por qué |
+|---|---|---|
+| `requests.Timeout` | Anota `timeout`, espera y reintenta | El servidor no contestó; quizás después sí |
+| `requests.ConnectionError` | Anota `sin_conexion`, espera y reintenta | No se pudo ni conectar (red, DNS) |
+| 200 | Devuelve el cuerpo | Salió bien |
+| 429 / 5xx | Espera `Retry-After` si vino, si no su propio backoff, y reintenta | Es temporal |
+| 401, 403, 400, 404 | **Falla de inmediato** | Reintentar no lo arregla: solo gasta tiempo y puede bloquearte la cuenta |
+
+- `espera *= 2` es el backoff exponencial.
+- `metricas["codigos"].append(...)` anota **cada** intento. Es el cambio respecto de la extensión.
+- Al llegar a `MAX_INTENTOS` (5) se rinde con `FuenteCaida`: 5 intentos son **4 esperas** (1 + 2 + 4 + 8 = 15 s).
+
+### Celda 4 — Todas las páginas, verificadas
+
+```python
+def traer_todo(ruta, updated_since, page_size=200, max_paginas=200):
+    """Recorre TODAS las páginas y verifica que lo recibido coincida con el total informado."""
+    metricas = {"paginas": 0, "reintentos": 0, "timeouts": 0, "http_status": None, "codigos": [],
+                "ultimo_error": None, "total_informado": None, "filas": 0}
+    filas, pagina = [], 1
+    with ABRIR_SESION() as sesion:
+        while pagina <= max_paginas:
+            cuerpo = pedir(ruta, {"updated_since": updated_since, "page": pagina,
+                                  "page_size": page_size}, sesion, metricas)
+            filas.extend(cuerpo.get("data", []))
+            metricas["paginas"] = pagina
+            metricas["total_informado"] = cuerpo.get("total")
+            if not cuerpo.get("has_more"):
+                break
+            pagina += 1
+        else:
+            raise IngestaIncompleta(f"se alcanzó el máximo de {max_paginas} páginas en {ruta}", metricas)
+
+    metricas["filas"] = len(filas)
+    total = metricas["total_informado"]
+    if total is not None and len(filas) != total:
+        raise IngestaIncompleta(
+            f"{ruta}: la fuente informó {total} filas y recibí {len(filas)} "
+            f"en {metricas['paginas']} páginas", metricas)
+    return filas, metricas
+
+
+def guardar_crudo(filas, metricas, fuente, batch_id):
+    """Guarda la respuesta cruda como JSON y, al lado, cómo salió la extracción."""
+    carpeta = f"{RAW}/{batch_id}"
+    os.makedirs(carpeta, exist_ok=True)
+    with open(f"{carpeta}/{fuente}.json", "w", encoding="utf-8") as f:
+        json.dump(filas, f, ensure_ascii=False)
+    with open(f"{carpeta}/{fuente}_meta.json", "w", encoding="utf-8") as f:
+        json.dump({"fuente": fuente, "batch_id": batch_id,
+                   "extraido_en": dt.datetime.now(dt.timezone.utc).isoformat(), **metricas}, f, ensure_ascii=False)
+```
+
+**Cómo leerla:**
+- `with ABRIR_SESION() as sesion`: **una** conexión para todas las páginas (medido en la Fase 12: 6,6 veces más rápido).
+- `while pagina <= max_paginas: ... else:`: en Python, el `else` de un `while` se ejecuta **solo si el bucle terminó sin `break`**. Acá significa "me quedé sin páginas permitidas", señal de que algo anda mal (por ejemplo, una API que dice `has_more` siempre). Es un **seguro contra bucles infinitos**, como el `max_steps` del agente.
+- **La verificación clave:** `if total is not None and len(filas) != total`. Si la fuente informó 1240 y recibiste 1140, faltan 100. Lanzar error es lo correcto: **cargar sería mentir**.
+- `guardar_crudo`: deja **dos** archivos:
+  - los datos tal como llegaron (`orders.json`);
+  - cómo salió la extracción (`orders_meta.json`).
+
+  Cuando dentro de tres días algo no cuadre, ese metadato es tu prueba.
+
+### Celda 5 — El programa principal
+
+```python
+def recolectar(batch_id, updated_since="1970-01-01T00:00:00Z", fuentes=(("orders", "/orders"), ("customers", "/customers"))):
+    """Trae cada fuente por separado (un fallo en una no cancela la otra) y deja un resumen."""
+    carpeta = f"{RAW}/{batch_id}"
+    os.makedirs(carpeta, exist_ok=True)          # ANTES de pedir nada: el registro del fallo no depende del éxito
+    resumen = {}
+    for fuente, ruta in fuentes:
+        inicio = time.time()
+        estado, error = "SUCCESS", None
+        try:
+            filas, metricas = traer_todo(ruta, updated_since)
+            guardar_crudo(filas, metricas, fuente, batch_id)
+        except IngestaIncompleta as e:
+            estado, error, metricas = "INCOMPLETE", str(e), e.metricas
+        except FuenteCaida as e:
+            estado, error, metricas = "SOURCE_DOWN", str(e), e.metricas
+        resumen[fuente] = {"batch_id": batch_id, "estado": estado, "error": error,
+                           "segundos": round(time.time() - inicio, 1), "updated_since": updated_since, **metricas}
+        print(f"{fuente:10s} {estado:12s} filas={metricas.get('filas', 0)} paginas={metricas.get('paginas', 0)} "
+              f"reintentos={metricas.get('reintentos', 0)} http={metricas.get('http_status')} "
+              f"codigos={metricas.get('codigos')} {'| ' + error if error else ''}")
+    with open(f"{carpeta}/ingestion_runs.json", "w", encoding="utf-8") as f:
+        json.dump(resumen, f, ensure_ascii=False, indent=2)
+    return resumen
+```
+
+**Cómo leerla:**
+- **Cada fuente por separado:** un fallo en `orders` no cancela `customers`. Así funcionan los pipelines reales, con estado por fuente.
+- `os.makedirs(...)` **antes** de pedir nada. Si la carpeta se creara recién al guardar los datos, cuando **todas** las fuentes fallan no habría dónde escribir el resumen: el incidente más grave sería el único que no queda registrado. **El registro del fallo nunca puede depender de que algo haya salido bien.**
+
+**Los tres estados posibles** (los que va a diagnosticar el agente):
+
+| Estado | Qué pasó | Qué debe hacer el sistema |
+|---|---|---|
+| `SUCCESS` | Llegó todo y coincide con el total | Cargar |
+| `INCOMPLETE` | La fuente respondió, pero faltaron filas | **No cargar**; reintentar la extracción |
+| `SOURCE_DOWN` | La fuente no respondió tras 5 intentos, o dio un error no reintentable | **No cargar**; avisar |
+
+**Estructura del notebook `13_recolector`:** 5 celdas (`%run` · configuración y errores · `pedir` · `traer_todo` y `guardar_crudo` · `recolectar`). Solo define.
+
+## 13.2 El notebook `13a_ingesta_bronze`
+
+### Celda 1
+
+```text
+%run ./13_recolector
+```
+
+### Celda 2 — Registrar cómo salió cada extracción
+
+```python
+# Registrar cómo salió cada extracción. Es, para las fuentes, lo que ops_pipeline_runs es para el pipeline:
+# la materia prima del agente cuando la causa de un incidente está en la extracción.
+from pyspark.sql import functions as F
+
+spark.sql("""CREATE TABLE IF NOT EXISTS ops_ingestion_runs (
+    batch_id STRING, fuente STRING, estado STRING, filas BIGINT, paginas INT, reintentos INT,
+    http_status INT, codigos_http STRING, error_message STRING, segundos DOUBLE, registrado_en TIMESTAMP)""")
+
+
+def cargar_resumen_ingesta(batch_id):
+    """Lee ingestion_runs.json del recolector y lo registra en ops_ingestion_runs (idempotente por lote)."""
+    with open(f"{RAW}/{batch_id}/ingestion_runs.json") as f:
+        resumen = json.load(f)
+    spark.sql("DELETE FROM ops_ingestion_runs WHERE batch_id = :b", {"b": batch_id})
+    ahora = dt.datetime.now(dt.timezone.utc)
+    filas = [(batch_id, fuente, r["estado"], int(r.get("filas") or 0), int(r.get("paginas") or 0),
+              int(r.get("reintentos") or 0), r.get("http_status"), ",".join(str(c) for c in r.get("codigos", [])),
+              r.get("error"), float(r["segundos"]), ahora) for fuente, r in resumen.items()]
+    schema = ("batch_id string, fuente string, estado string, filas long, paginas int, reintentos int, "
+              "http_status int, codigos_http string, error_message string, segundos double, registrado_en timestamp")
+    spark.createDataFrame(filas, schema).write.mode("append").saveAsTable("ops_ingestion_runs")
+    return resumen
+```
+
+**Para qué sirve:** `ops_ingestion_runs` es, para las fuentes, lo que `ops_pipeline_runs` es para el pipeline: **la materia prima del agente**. Sin esta tabla, el agente no puede responder "¿por qué faltan los datos de ayer?" cuando la causa estuvo en la extracción y no en la transformación.
+
+- La columna nueva `codigos_http` guarda los códigos de **todos** los intentos (`429,429,429,200,...`).
+- El `DELETE` previo por lote hace que registrar dos veces el mismo lote no duplique filas (idempotencia).
+
+### Celda 3 — Guardar el JSON crudo, tal cual
+
+```python
+def ingest_api_raw(batch_id, fuente="orders"):
+    """Lee el JSON crudo del volumen y lo guarda en bronze_raw_api sin interpretarlo."""
+    ruta = f"{RAW}/{batch_id}/{fuente}.json"
+    df = (spark.read.option("multiLine", True).json(ruta)
+          .withColumn("batch_id", F.lit(batch_id))
+          .withColumn("fuente", F.lit(fuente))
+          .withColumn("ingested_at", F.current_timestamp()))
+    if spark.catalog.tableExists("bronze_raw_api"):
+        spark.sql("DELETE FROM bronze_raw_api WHERE batch_id = :b AND fuente = :f", {"b": batch_id, "f": fuente})
+    df.write.mode("append").option("mergeSchema", "true").saveAsTable("bronze_raw_api")
+    return df.count()
+```
+
+**Cómo leerla:**
+- `option("multiLine", True)`: el archivo es **un** arreglo JSON que ocupa varias líneas. Sin esta opción, Spark espera un objeto por línea y falla.
+- `mergeSchema: true`: si la fuente agrega un campo, Delta amplía la tabla en vez de fallar. En **Bronze** eso es lo que querés: guardar primero, discutir después. En Silver, al contrario, un campo inesperado tiene que saltar como problema.
+- `bronze_raw_api` guarda pedidos **y** clientes en la misma tabla, con la columna `fuente` para distinguirlos.
+
+### Celda 4 — Interpretar el JSON y armar Bronze de pedidos
+
+```python
+def bronze_orders_from_api(batch_id):
+    """Convierte el JSON crudo de pedidos en filas tipadas de bronze_orders_src."""
+    raw = spark.table("bronze_raw_api").where((F.col("batch_id") == F.lit(batch_id)) & (F.col("fuente") == F.lit("orders")))
+    df = (raw.select(
+            F.col("order_id").cast("string").alias("order_id"),
+            F.col("customer_id").cast("string").alias("customer_id"),
+            F.col("store_id").cast("string").alias("store_id"),
+            F.to_timestamp("order_ts").alias("order_ts"),
+            F.col("status").cast("string").alias("status"),
+            F.col("amount").cast("decimal(12,2)").alias("amount"),
+            F.col("is_deleted").cast("boolean").alias("is_deleted"),
+            F.to_timestamp("updated_at").alias("updated_at"))
+          .withColumn("batch_id", F.lit(batch_id))
+          .withColumn("ingested_at", F.current_timestamp()))
+    if spark.catalog.tableExists("bronze_orders_src"):
+        spark.sql("DELETE FROM bronze_orders_src WHERE batch_id = :b", {"b": batch_id})
+    df.write.mode("append").saveAsTable("bronze_orders_src")
+    return df.count()
+
+
+def ingestar_lote(batch_id):
+    """Del volumen a Bronze: registra la extracción y, solo si salió bien, carga los datos."""
+    resumen = cargar_resumen_ingesta(batch_id)
+    cargado = {}
+    for fuente, r in resumen.items():
+        if r["estado"] == "SUCCESS":
+            cargado[fuente] = ingest_api_raw(batch_id, fuente)
+    if "orders" in cargado:
+        cargado["bronze_orders_src"] = bronze_orders_from_api(batch_id)
+    return {"estados": {f: r["estado"] for f, r in resumen.items()}, "filas_cargadas": cargado}
+```
+
+**Cómo leerla:**
+- `F.to_timestamp("order_ts")`: convierte el texto ISO en marca de tiempo real. Si no lo convertís, comparar fechas es comparar texto, y da resultados absurdos.
+- `cast("decimal(12,2)")`: el dinero vuelve a ser decimal exacto, como en la fuente. **Nunca** `double` para importes.
+- Las columnas se nombran una por una en vez de `select("*")`: si la fuente agrega o renombra un campo, lo notás acá y no tres capas más abajo.
+- `ingestar_lote()`: registra la extracción y carga **solo** las fuentes que salieron `SUCCESS`.
+
+**Estructura del notebook `13a_ingesta_bronze`:** 4 celdas (`%run` · `ops_ingestion_runs` · JSON crudo · pedidos tipados y `ingestar_lote`). Solo define.
+
+## 13.3 Probarlo contra cada falla: `13b_probar_ingesta`
+
+Creá el notebook **`13b_probar_ingesta`**. Activa cada falla, corre el recolector, carga a Bronze, controla los datos y, al final, **borra** los lotes de prueba para que no los vea el agente.
+
+### Celda 1
+
+```text
+%run ./13a_ingesta_bronze
+```
+
+### Celda 2 — El recolector contra cada falla
+
+```python
+# 1) El recolector contra cada modo de falla. Cada escenario es un lote de prueba "P13-...".
+ADMIN = dbutils.secrets.get(SCOPE, "api_admin_token")
+ESCENARIOS = [("P13-ok", "off", 0), ("P13-500x2", "server_error", 2), ("P13-500x10", "server_error", 10),
+              ("P13-429x3", "rate_limit", 3), ("P13-401", "expired_token", 1), ("P13-corta", "short_page", 1),
+              ("P13-timeoutx2", "timeout", 2)]
+resultados = {}
+for bid, modo, veces in ESCENARIOS:
+    activar_caos(modo, veces, admin_token=ADMIN)
+    print(f"--- {bid}: {modo} x{veces}")
+    r = recolectar(bid)
+    resultados[bid] = {f: {k: v[k] for k in ("estado", "filas", "paginas", "reintentos", "http_status",
+                                            "codigos", "segundos", "error")} for f, v in r.items()}
+    resultados[bid]["caos_restante"] = _leer_caos()["remaining"]
+    activar_caos("off", admin_token=ADMIN)
+```
+
+### Celda 3 — Del volumen a Bronze
+
+```python
+# 2) Del volumen a Bronze. Solo se cargan las fuentes que salieron SUCCESS.
+carga = {bid: ingestar_lote(bid) for bid, _, _ in ESCENARIOS}
+for bid, c in carga.items():
+    print(bid, c)
+```
+
+### Celda 4 — ¿Lo cargado coincide con la fuente?
+
+```python
+# 3) ¿Lo cargado coincide con la fuente? Tipos, nulos e importes.
+b = spark.table("bronze_orders_src").where("batch_id = 'P13-ok'")
+with conectar() as con:
+    suma_fuente, n_fuente = con.execute("SELECT sum(amount), count(*) FROM orders").fetchone()
+fila = b.agg(F.count("*").alias("n"), F.sum("amount").alias("suma"),
+             F.sum(F.col("order_ts").isNull().cast("int")).alias("order_ts_nulos"),
+             F.sum(F.col("updated_at").isNull().cast("int")).alias("updated_at_nulos")).first()
+control = {"filas_lago": fila["n"], "filas_fuente": n_fuente,
+           "suma_lago": str(fila["suma"]), "suma_fuente": str(suma_fuente),
+           "order_ts_nulos": fila["order_ts_nulos"], "updated_at_nulos": fila["updated_at_nulos"],
+           "tipo_amount": dict(b.dtypes)["amount"], "tipo_order_ts": dict(b.dtypes)["order_ts"],
+           "raw_orders": spark.table("bronze_raw_api").where("batch_id='P13-ok' AND fuente='orders'").count(),
+           "raw_customers": spark.table("bronze_raw_api").where("batch_id='P13-ok' AND fuente='customers'").count()}
+
+# Idempotencia: cargar el mismo lote otra vez no duplica.
+ingestar_lote("P13-ok")
+control["filas_lago_tras_repetir"] = spark.table("bronze_orders_src").where("batch_id = 'P13-ok'").count()
+control["runs_tras_repetir"] = spark.table("ops_ingestion_runs").where("batch_id = 'P13-ok'").count()
+print(control)
+```
+
+Compara la cantidad de filas **y la suma de los importes** contra la base, mira que las fechas no hayan quedado nulas y que los tipos sean los correctos, y prueba que cargar dos veces el mismo lote no duplique.
+
+### Celda 5 — Lo que va a leer el agente
+
+```python
+# 4) Lo que va a leer el agente: ops_ingestion_runs.
+registro = [r.asDict() for r in spark.sql("""
+    SELECT batch_id, fuente, estado, filas, reintentos, http_status, codigos_http, segundos
+    FROM ops_ingestion_runs WHERE batch_id LIKE 'P13-%' ORDER BY batch_id, fuente""").collect()]
+for r in registro:
+    print(r)
+```
+
+### Celda 6 — Limpieza y resumen
+
+```python
+# 5) Limpieza: los lotes de prueba no deben quedar para el agente ni para las fases siguientes.
+for t in ("ops_ingestion_runs", "bronze_raw_api", "bronze_orders_src"):
+    spark.sql(f"DELETE FROM {t} WHERE batch_id LIKE 'P13-%'")
+for bid, _, _ in ESCENARIOS:
+    dbutils.fs.rm(f"{RAW}/{bid}", True)
+
+dbutils.notebook.exit(json.dumps({"recolector": resultados, "carga": carga, "control": control,
+                                  "ops_ingestion_runs": registro}, default=str, ensure_ascii=False))
+```
+
+**Estructura del notebook `13b_probar_ingesta`:** 6 celdas (`%run` · recolector ×7 escenarios · carga · control · registro · limpieza).
+
+### Resultado real (243 s, una corrida)
+
+**El recolector contra cada falla** (`orders`, salvo que se indique):
+
+| Escenario | Estado | Reintentos | Códigos de cada intento | Segundos | Qué demuestra |
+|---|---|---|---|---|---|
+| Sin fallas | SUCCESS, 1240 filas, 7 páginas | 0 | `200` ×7 | 1,9 | La línea de base |
+| `server_error` ×2 | SUCCESS, 1240 | 2 | `500, 500, 200…` | 4,3 | **Se recuperó solo** (esperó 1 s y 2 s) |
+| `server_error` ×10 | **SOURCE_DOWN** | 4 | `500` ×5 | 15,9 | Se rinde tras 5 intentos y **no carga nada** |
+| ↳ y `customers` en el mismo lote | **SOURCE_DOWN** | 4 | `500` ×5 | 15,8 | `orders` gastó 5 de las 10 fallas y `customers` las otras 5: un servidor caído tumba todas las rutas |
+| `rate_limit` ×3 | SUCCESS, 1240 | 3 | `429, 429, 429, 200…` | 7,8 | Respetó `Retry-After: 2` tres veces (~6 s de más) |
+| `expired_token` ×1 | **SOURCE_DOWN**, `http=401` | **0** | `401` | **0,3** | Falla **en menos de un segundo**, sin reintentar |
+| `short_page` ×1 | **INCOMPLETE**, 1140 filas | 0 | `200` ×7 | 1,0 | `la fuente informó 1240 filas y recibí 1140 en 7 páginas` |
+| `timeout` ×2 | SUCCESS, 1240 | 2 | `timeout, timeout, 200…` | 34,5 | Esperó 15 s dos veces (+1 s y +2 s) y se recuperó |
+
+**La carga a Bronze:**
+
+| Control | Resultado |
+|---|---|
+| Lotes cargados | Solo las fuentes `SUCCESS`. Los lotes `500x10`, `401` y `corta` no cargaron pedidos (sí los clientes, que salieron bien) |
+| Filas en el lago / en la fuente | 1240 / 1240 |
+| **Suma de importes** en el lago / en la fuente | **239970.46 / 239970.46** |
+| Fechas nulas (`order_ts`, `updated_at`) | 0 y 0 |
+| Tipos | `amount` → `decimal(12,2)`, `order_ts` → `timestamp` |
+| Crudo en `bronze_raw_api` | 1240 pedidos y 300 clientes |
+| Cargar el mismo lote otra vez | Sigue en 1240 filas y 2 registros en `ops_ingestion_runs`: no duplica |
+
+**Lo que verá el agente** en `ops_ingestion_runs` (extracto):
+
+| Lote | Fuente | Estado | Reintentos | `http_status` | `codigos_http` |
+|---|---|---|---|---|---|
+| `P13-429x3` | orders | SUCCESS | 3 | 200 | `429,429,429,200,200,200,200,200,200,200` |
+| `P13-500x10` | orders | SOURCE_DOWN | 4 | 500 | `500,500,500,500,500` |
+| `P13-401` | orders | SOURCE_DOWN | 0 | 401 | `401` |
+| `P13-corta` | orders | INCOMPLETE | 0 | 200 | `200,200,200,200,200,200,200` |
+
+**Las tres cosas que tenés que comprobar mirando los tiempos** (son la prueba de que el cliente está bien hecho; van al README):
+1. Con `server_error` ×2 **termina bien**. Con ×10 se rinde a los ~16 s y **no carga nada**.
+2. Con `expired_token` falla **en menos de un segundo**. Si tardara 15 s, estaría reintentando un error que nunca se va a arreglar solo: eso es un cliente mal hecho.
+3. Con `rate_limit` tarda ~6 s de más: le hizo caso a la fuente (3 × 2 s).
+
+### 🧪 Qué pasó cuando lo probé
+
+**Todo funcionó al primer intento.** Lo interesante fue comparar con lo que decía la extensión:
+
+- **El tiempo del 500 ×10 estaba mal calculado en la extensión.** Decía "unos 30 s (esperas de 1+2+4+8+16)", y en la misma frase, "5 intentos y 4 esperas". Las dos cosas no pueden ser ciertas a la vez: con 5 intentos hay 4 esperas, 1 + 2 + 4 + 8 = **15 s**. Medido: 15,9 s. La lección: **un "resultado esperado" calculado a mano puede estar mal aunque el código esté bien**; por eso esta guía solo pone números medidos.
+- **La caída del servidor afectó también a `customers`.** La extensión solo mostraba `orders`. Como las fallas se gastan de a una por petición, las 10 alcanzaron para tumbar las dos rutas. No es un error: es lo que pasa con un servidor caído de verdad.
+- **El arreglo de los códigos HTTP se justificó solo.** En el lote `429x3`, la extensión habría guardado `http_status = 200` y nada más: el agente vería "salió bien" y no tendría cómo saber que hubo límite de velocidad. Con `codigos_http` se ve la historia completa.
+- **Por qué se borran los lotes de prueba al final:** si quedaran en `ops_ingestion_runs`, el agente (Fase 16) y el Job los verían como incidentes reales.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| Todo sale `SOURCE_DOWN` con `401` | Quedó activa una falla `expired_token`, o falta el secreto `api_token` | `activar_caos("off", ...)`; corré la celda 2 de `12b` |
+| `INCOMPLETE` sin haber activado nada | Quedó activa una `short_page` de una prueba anterior | Apagá las fallas y volvé a recolectar |
+| `_corrupt_record` al leer el JSON | Falta `multiLine` | Está en `ingest_api_raw` |
+| `AnalysisException: Path does not exist` | El lote no tiene `orders.json` porque la extracción falló | Es lo esperado: `ingestar_lote` solo carga las fuentes `SUCCESS` |
+| Todas las fechas quedan nulas | El texto no es ISO, o falta `to_timestamp` | Mirá un valor crudo: `SELECT updated_at FROM bronze_raw_api LIMIT 1` |
+| La prueba tarda varios minutos | Es normal: hay esperas reales (backoff, `Retry-After`, timeouts de 15 s) | ~4 minutos en total |
+
+**Qué aprendiste:**
+- Reintentos con backoff exponencial y `Retry-After`.
+- La diferencia entre errores reintentables (5xx, 429, timeout) y definitivos (4xx).
+- Paginación completa con verificación del total.
+- Guardar la respuesta cruda como evidencia, y por qué el error tiene que llevar las métricas adentro.
+- Cargar solo lo que salió bien.
+- Controlar la carga contra la fuente: filas, suma de importes, nulos y tipos.
+
+---
+
+*Continúa en la Fase 14 (en preparación).*

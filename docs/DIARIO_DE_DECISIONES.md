@@ -324,3 +324,16 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 ### D33. Orden de los controles igual al de la API original (Fase 12)
 - **Qué pasó:** en mi primera versión las fallas se aplicaban antes de validar el token. Lo corregí antes de correr, al compararla con la original, donde `Depends(auth)` va primero.
 - **Prueba agregada:** "sin token no gasta la falla" → 401 y después `[500, 200]`.
+
+### D34. Guardar todos los códigos HTTP de la extracción (Fase 13)
+- **Decisión:** `metricas["codigos"]` y la columna `ops_ingestion_runs.codigos_http`.
+- **Por qué:** con solo `http_status` (el último), un 429 que se recupera queda como `200`, y el agente no puede diagnosticar `rate_limited` (hueco 4.4 de la comparación).
+- **Medido:** el lote `429x3` registró `429,429,429,200,…`.
+
+### D35. El tiempo esperado del 500 ×10 en la extensión estaba mal (Fase 13)
+- La extensión decía ~30 s (1+2+4+8+16). Con 5 intentos hay 4 esperas: 15 s. Medido: 15,9 s.
+- Además, las 10 fallas también tumbaron `customers` (5 + 5), algo que la extensión no mostraba.
+
+### D36. Mail de falla del Job confirmado (v1, Fase 10.3)
+- Nahuel recibió el aviso por correo de las corridas que fallaron a propósito con `GATE=1.01` el 17/12. El Job no tiene horario ni otras corridas que pudieran mandarlo.
+- El paso deja de ser `REQUIERE UI`.

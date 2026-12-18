@@ -37,7 +37,7 @@
 | 9 — Costo y dashboard | PROBADO CON CAMBIOS · dashboard REQUIERE UI | 0,00035 USD por incidente con precios oficiales. Las consultas del dashboard verificadas; el dashboard se arma con clics. |
 | 10 — Job y compuerta | PROBADO CON CAMBIOS · Git folder REQUIERE UI · CI/CD NO PROBADO | Job de 3 tareas probado; la compuerta bloquea. Serverless **reintentaba** la compuerta fallida (doble costo): desactivado. |
 
-**Lo que NO se probó:** armar el dashboard y Genie (clics), confirmar que llega el correo de falla del Job, conectar el Git folder con GitHub (necesita tu token personal), GitHub Actions / Asset Bundles (opcional, pide el trial de Azure), la guía complementaria de fuentes reales y el trial de 14 días.
+**Lo que NO se probó:** armar el dashboard y Genie (clics), conectar el Git folder con GitHub (necesita tu token personal), GitHub Actions / Asset Bundles (opcional, pide el trial de Azure), la guía complementaria de fuentes reales y el trial de 14 días.
 
 ---
 
@@ -3833,7 +3833,7 @@ JOB: INTERNAL_ERROR/FAILED  1548s
   eval_gate              FAILED        232s   error: AssertionError: GATE FALLÓ: causa correcta = 1.0   <- ¡se repitió!
 ```
 
-La compuerta **bloquea**. (La API dice `INTERNAL_ERROR/FAILED`; en la interfaz se ve como **Failed**.) Pero la tarea corrió **dos veces**: el paso 8 de 10.1 lo evita. Con los reintentos desactivados, falla **una** sola vez (verificado: 177 s, un intento). Si llegó o no el correo: **`REQUIERE UI`**, revisá tu casilla.
+La compuerta **bloquea**. (La API dice `INTERNAL_ERROR/FAILED`; en la interfaz se ve como **Failed**.) Pero la tarea corrió **dos veces**: el paso 8 de 10.1 lo evita. Con los reintentos desactivados, falla **una** sola vez (verificado: 177 s, un intento). **El correo de aviso llega:** Nahuel lo recibió el 18/12 por las corridas que fallaron a propósito con `GATE=1.01` (confirmado por él; el Job no tiene horario ni otras corridas que pudieran mandarlo). Así se ve un aviso que funciona: te enterás de la falla sin abrir Databricks.
 
 ### 10.3 Conectar con GitHub (Git folder)
 
@@ -3882,7 +3882,7 @@ Reintentar sirve ante fallas pasajeras (red, máquina). Una compuerta que no pas
 
 **3. Un efecto secundario de la demo.** Cada corrida del Job re-procesa los 34 lotes desde cero. Los arreglos que aprobaste en la Fase 7 (por ejemplo, silver con 1000 filas en el lote de duplicados) se pisan, aunque las propuestas sigan diciendo `APPLIED`. En producción el Job procesaría solo los lotes nuevos.
 
-**4. Lo que no hice yo, y por qué:** el Job con clics (lo hice por código; vos aprendés más con clics), confirmar el correo de aviso (solo lo puede ver el dueño de la casilla) y el Git folder (necesita tu token de GitHub, que por seguridad nunca pasa por terceros).
+**4. Lo que no hice yo, y por qué:** el Job con clics (lo hice por código; vos aprendés más con clics), el Git folder (necesita tu token de GitHub, que por seguridad nunca pasa por terceros).
 
 ---
 
