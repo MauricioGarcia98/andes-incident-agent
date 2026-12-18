@@ -125,27 +125,33 @@ def lote_existe(batch_id):
 # COMMAND ----------
 
 def _faltantes(batch_id, tools_called, exigir_runbook, exigir_fuentes):
-    """Refuerzos en código: qué herramienta tendría que haber consultado el agente antes de proponer."""
-    if exigir_runbook and "search_runbooks" not in tools_called:
-        return ("Todavía no consultaste search_runbooks. Buscá el runbook de la falla que encontraste "
-                "y después volvé a llamar a propose_fix.")
+    """Refuerzos en código: qué herramientas tendría que haber consultado el agente antes de proponer.
+    Devuelve UN solo mensaje con TODO lo que falta (la primera versión pedía de a una y agotaba los pasos)."""
+    faltan = []
     if exigir_fuentes:
         hay_ingesta = spark.sql("SELECT 1 FROM ops_ingestion_runs WHERE batch_id = :b LIMIT 1",
                                 {"b": batch_id}).first()
-        if hay_ingesta and "get_ingestion_history" not in tools_called:
-            return ("Este lote vino de una fuente externa y no consultaste get_ingestion_history. "
-                    "Revisá cómo salió la extracción y después volvé a llamar a propose_fix.")
-        if hay_ingesta and "get_source_state" not in tools_called:
-            return ("Este lote vino de una fuente externa y no consultaste get_source_state. "
-                    "Revisá la reconciliación con la fuente y después volvé a llamar a propose_fix.")
-    return None
+        if hay_ingesta:
+            faltan += [t for t in ("get_ingestion_history", "get_source_state") if t not in tools_called]
+    if exigir_runbook and "search_runbooks" not in tools_called:
+        faltan.append("search_runbooks")
+    if not faltan:
+        return None
+    return (f"Antes de proponer te falta consultar: {', '.join(faltan)}. Llamalas (podés pedir varias a la vez) "
+            "y después volvé a llamar a propose_fix.")
+
+
+def _nombre_limpio(nombre):
+    """gpt-oss a veces filtra su formato interno en el nombre: 'get_dq_results<|channel|>commentary'.
+    Nos quedamos con lo anterior a '<|'. Medido en la Fase 16: pasó en 5 de 23 investigaciones."""
+    return (nombre or "").split("<|")[0].strip()
 
 
 @mlflow.trace
 def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model: str = None,
-                exigir_runbook: bool = True, exigir_fuentes: bool = True) -> dict:
-    """El bucle de la v1 con dos cambios: `funcs` sale de un registro que incluye las herramientas nuevas
-    (en la extensión faltaban: bug 3.1) y los refuerzos se juntan en _faltantes()."""
+                exigir_runbook: bool = True, exigir_fuentes: bool = False) -> dict:
+    """El bucle de la v1 con tres cambios: `funcs` incluye las herramientas nuevas (en la extensión faltaban:
+    bug 3.1), los refuerzos se juntan en _faltantes() y los nombres rotos se limpian con _nombre_limpio()."""
     model = model or MODEL
     funcs = {
         "get_run_history": tool_get_run_history,
@@ -163,7 +169,7 @@ def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"Investigá el lote {batch_id} y proponé una solución."},
     ]
-    tools_called, proposal, nudged, rechazos = [], None, False, 0
+    tools_called, proposal, nudged, rechazos, nombres_rotos = [], None, False, 0, 0
     p_tok = c_tok = 0
     t0 = time.time()
 
@@ -189,11 +195,13 @@ def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model
             "role": "assistant",
             "content": _text(msg.content),
             "tool_calls": [{"id": c.id, "type": "function",
-                            "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                            "function": {"name": _nombre_limpio(c.function.name), "arguments": c.function.arguments}}
                            for c in msg.tool_calls],
         })
         for call in msg.tool_calls:
-            name = call.function.name
+            name = _nombre_limpio(call.function.name)
+            if name != call.function.name:
+                nombres_rotos += 1
             tools_called.append(name)
             try:
                 args = json.loads(call.function.arguments or "{}")
@@ -232,6 +240,7 @@ def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model
         "tools_called": tools_called,
         "steps": len(tools_called),
         "rechazos": rechazos,
+        "nombres_rotos": nombres_rotos,
         "prompt_tokens": p_tok,
         "completion_tokens": c_tok,
         "duration_s": round(duration, 2),

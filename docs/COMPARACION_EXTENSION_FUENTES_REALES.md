@@ -167,7 +167,7 @@ Además medí esto:
 
 ---
 
-> 📏 **Medido en la v2, Fase 16 (3.3):** el pronóstico no se cumplió. Sin refuerzo, el agente consultó la extracción 5 de 6 veces y acertó 6/6. Con refuerzo en código bajó a 7/12, porque los rechazos agotan los pasos. Ver `PASO_A_PASO_v2.md`, Fase 16.
+> 📏 **Medido en la v2, Fase 16 (3.3):** el pronóstico no se cumplió. Sin refuerzo, el agente consultó la extracción 17 de 18 veces y acertó 17/18. Con refuerzo en código, la primera versión bajó a 7/12: los rechazos agotaban los pasos. Corregida, dio 5/6. Quedó apagado por defecto. Ver `PASO_A_PASO_v2.md`, Fase 16.
 
 ## 4. Huecos de diseño (inferidos leyendo el código; NO PROBADO)
 

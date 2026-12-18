@@ -388,6 +388,12 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 ### D47. Línea base sin IA: 6 de 6 (Fase 16)
 - Con la evidencia bien registrada, reglas fijas aciertan las seis fallas. Se documenta tal cual: el argumento a favor del LLM no es la precisión.
 
-### D48. El refuerzo en código empeoró al agente acá (Fase 16)
-- Sin refuerzo, 6/6. Con refuerzo, 7/12: rechazos de a uno que agotan los 10 pasos, sumados a nombres de herramienta rotos por `gpt-oss` (5/23).
-- **Decisión provisoria:** el refuerzo no se usa por defecto. Se propone normalizar los nombres y rechazar una sola vez con todo lo que falta, y re-medir (pendiente de aprobación por consumo).
+### D48. El refuerzo de fuentes queda apagado por defecto (Fase 16)
+- Ronda 1: con refuerzo, 7/12. Los rechazos de a uno agotaban los 10 pasos, y `gpt-oss` rompía nombres de herramientas en 5/23 investigaciones.
+- Corrección: limpiar el nombre (`<|...`) y un solo rechazo con todo lo que falta. Ronda 2: 0 casos sin propuesta; con refuerzo 5/6; sin refuerzo 11/12.
+- **Decisión:** `exigir_fuentes=False`. Sin refuerzo acierta igual (17/18 en 3 corridas), y el modelo ya consulta la extracción por su cuenta (17/18). El refuerzo agrega ~4.500 tokens por investigación.
+- Lección: un refuerzo sirve cuando el modelo **no** cumple la regla (v1). Si ya la cumple, solo suma costo. Medir antes de forzar.
+
+### D49. Errores que quedan para la v3 (Fase 16 → 22b)
+- RB-06 (tipos inválidos, v1) y RB-15 (cambio de esquema, v2) son tan parecidos que la búsqueda a veces trae el equivocado.
+- Las tablas del camino CSV (`bronze_orders`, `ops_pipeline_runs`) distraen al agente cuando investiga un lote de fuente.

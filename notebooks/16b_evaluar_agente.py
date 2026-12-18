@@ -43,6 +43,7 @@ for config in CONFIGS:
                 "causa_ok": o["root_cause"] == e_["expected_root_cause"],
                 "accion_ok": o["action"] == e_["expected_action"],
                 "herramientas": ",".join(o["tools_called"]), "rechazos": o["rechazos"],
+                "nombres_rotos": o["nombres_rotos"],
                 "tokens": o["prompt_tokens"] + o["completion_tokens"], "segundos": o["duration_s"],
                 "outcome": o["outcome"], "evidencia": o["evidence"][:300]})
             d = detalle[-1]
@@ -64,17 +65,21 @@ def resumen(filas):
             "uso_ingestion_history": round(sum("get_ingestion_history" in f["herramientas"] for f in filas) / n, 3),
             "uso_source_state": round(sum("get_source_state" in f["herramientas"] for f in filas) / n, 3),
             "uso_runbooks": round(sum("search_runbooks" in f["herramientas"] for f in filas) / n, 3),
+            "con_nombre_roto": sum(f["nombres_rotos"] > 0 for f in filas),
+            "sin_propuesta": sum(f["outcome"] != "PROPOSED" for f in filas),
             "tokens_prom": round(sum(f["tokens"] for f in filas) / n),
             "tokens_total": sum(f["tokens"] for f in filas),
             "segundos_prom": round(sum(f["segundos"] for f in filas) / n, 1)}
 
 
 metricas = {c: resumen([d for d in detalle if d["config"] == c]) for c in CONFIGS}
+metricas.update({f"{c}_rep{r}": resumen([d for d in detalle if d["config"] == c and d["rep"] == r])
+                 for c in CONFIGS for r in range(1, REPS + 1) if REPS > 1})
 for c, m in metricas.items():
     print(c, m)
     filas = [(f"v2_fuentes_{c}", MODEL, k, float(v), m["n"], dt.datetime.now(dt.timezone.utc))
              for k, v in m.items() if k not in ("n", "tokens_total")]
-    if m["n"]:
+    if m["n"] and "_rep" not in c:
         spark.createDataFrame(filas, "system string, model string, metric string, value double, n int, ts timestamp") \
              .write.mode("append").saveAsTable("ops_eval_results")
 
@@ -100,8 +105,8 @@ if REGRESION and not cortado:
                           "esperado": f"{r.expected_root_cause}/{r.expected_action}",
                           "agente": f'{o["root_cause"]}/{o["action"]}',
                           "ok": o["root_cause"] == r.expected_root_cause and o["action"] == r.expected_action,
-                          "herramientas": ",".join(o["tools_called"]),
-                          "tokens": o["prompt_tokens"] + o["completion_tokens"]})
+                          "herramientas": ",".join(o["tools_called"]), "nombres_rotos": o["nombres_rotos"],
+                          "outcome": o["outcome"], "tokens": o["prompt_tokens"] + o["completion_tokens"]})
         print(regresion[-1])
 
 # COMMAND ----------

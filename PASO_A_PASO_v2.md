@@ -26,7 +26,7 @@
 | 13 — Ingesta robusta | **PROBADO CON CAMBIOS** | Recolector con reintentos, backoff, `Retry-After` y verificación del total, contra los 5 modos de falla (7 escenarios). Bronze cuadra con la fuente (1240 filas, suma de importes idéntica) y es idempotente. Guarda todos los códigos HTTP (la extensión guardaba solo el último). |
 | 14 — Incremental con watermark | **PROBADO CON CAMBIOS** | Watermark con margen de 10 min + `MERGE` con deduplicación y condición de fecha. Silver idéntico a la fuente (cantidad, suma, borrados, estados) en carga inicial, reintento, día de cambios y recuperación tras una caída (el watermark no se movió). Cambio clave: sesión en UTC. |
 | 15 — Reconciliación y contrato de datos | **PROBADO CON CAMBIOS** | Reconciliación contra `/counts` (vigentes contra vigentes) en vez del total del lote: la de la extensión daba +1165 falso. Borrado físico detectado (+3), frenos ante listas parciales, resuelto marcando. Contrato en código antes de Bronze: el cambio de tipo de `amount` quedó bloqueado. Sin contrato, Spark y Delta lo absorbían en silencio. |
-| 16 — Agente ampliado y evaluación | **EN CURSO** | Escenarios y línea base probados (la línea base sin IA acierta 6/6). Agente sin refuerzo: 6/6; con refuerzo en código: 7/12. El refuerzo agota los pasos, y `gpt-oss` rompe nombres de herramientas en 5 de 23 investigaciones. Corrección propuesta, NO PROBADA (espera aprobación de consumo). |
+| 16 — Agente ampliado y evaluación | **PROBADO CON CAMBIOS** | 6 fallas reales con ids neutros. Línea base sin IA: 6/6. Agente sin refuerzo: 17/18 en 3 corridas; con refuerzo de fuentes, versión 1: 7/12 (se quedaba sin pasos); corregido: 5/6. Se arreglaron `funcs`, `propose_fix` para lotes de fuentes y los nombres rotos de `gpt-oss`. 623 mil tokens en total. |
 
 ---
 
@@ -2645,27 +2645,33 @@ Si redefinís una función con el mismo nombre en un notebook que corre después
 
 ```python
 def _faltantes(batch_id, tools_called, exigir_runbook, exigir_fuentes):
-    """Refuerzos en código: qué herramienta tendría que haber consultado el agente antes de proponer."""
-    if exigir_runbook and "search_runbooks" not in tools_called:
-        return ("Todavía no consultaste search_runbooks. Buscá el runbook de la falla que encontraste "
-                "y después volvé a llamar a propose_fix.")
+    """Refuerzos en código: qué herramientas tendría que haber consultado el agente antes de proponer.
+    Devuelve UN solo mensaje con TODO lo que falta (la primera versión pedía de a una y agotaba los pasos)."""
+    faltan = []
     if exigir_fuentes:
         hay_ingesta = spark.sql("SELECT 1 FROM ops_ingestion_runs WHERE batch_id = :b LIMIT 1",
                                 {"b": batch_id}).first()
-        if hay_ingesta and "get_ingestion_history" not in tools_called:
-            return ("Este lote vino de una fuente externa y no consultaste get_ingestion_history. "
-                    "Revisá cómo salió la extracción y después volvé a llamar a propose_fix.")
-        if hay_ingesta and "get_source_state" not in tools_called:
-            return ("Este lote vino de una fuente externa y no consultaste get_source_state. "
-                    "Revisá la reconciliación con la fuente y después volvé a llamar a propose_fix.")
-    return None
+        if hay_ingesta:
+            faltan += [t for t in ("get_ingestion_history", "get_source_state") if t not in tools_called]
+    if exigir_runbook and "search_runbooks" not in tools_called:
+        faltan.append("search_runbooks")
+    if not faltan:
+        return None
+    return (f"Antes de proponer te falta consultar: {', '.join(faltan)}. Llamalas (podés pedir varias a la vez) "
+            "y después volvé a llamar a propose_fix.")
+
+
+def _nombre_limpio(nombre):
+    """gpt-oss a veces filtra su formato interno en el nombre: 'get_dq_results<|channel|>commentary'.
+    Nos quedamos con lo anterior a '<|'. Medido en la Fase 16: pasó en 5 de 23 investigaciones."""
+    return (nombre or "").split("<|")[0].strip()
 
 
 @mlflow.trace
 def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model: str = None,
-                exigir_runbook: bool = True, exigir_fuentes: bool = True) -> dict:
-    """El bucle de la v1 con dos cambios: `funcs` sale de un registro que incluye las herramientas nuevas
-    (en la extensión faltaban: bug 3.1) y los refuerzos se juntan en _faltantes()."""
+                exigir_runbook: bool = True, exigir_fuentes: bool = False) -> dict:
+    """El bucle de la v1 con tres cambios: `funcs` incluye las herramientas nuevas (en la extensión faltaban:
+    bug 3.1), los refuerzos se juntan en _faltantes() y los nombres rotos se limpian con _nombre_limpio()."""
     model = model or MODEL
     funcs = {
         "get_run_history": tool_get_run_history,
@@ -2683,7 +2689,7 @@ def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"Investigá el lote {batch_id} y proponé una solución."},
     ]
-    tools_called, proposal, nudged, rechazos = [], None, False, 0
+    tools_called, proposal, nudged, rechazos, nombres_rotos = [], None, False, 0, 0
     p_tok = c_tok = 0
     t0 = time.time()
 
@@ -2709,11 +2715,13 @@ def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model
             "role": "assistant",
             "content": _text(msg.content),
             "tool_calls": [{"id": c.id, "type": "function",
-                            "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                            "function": {"name": _nombre_limpio(c.function.name), "arguments": c.function.arguments}}
                            for c in msg.tool_calls],
         })
         for call in msg.tool_calls:
-            name = call.function.name
+            name = _nombre_limpio(call.function.name)
+            if name != call.function.name:
+                nombres_rotos += 1
             tools_called.append(name)
             try:
                 args = json.loads(call.function.arguments or "{}")
@@ -2752,6 +2760,7 @@ def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model
         "tools_called": tools_called,
         "steps": len(tools_called),
         "rechazos": rechazos,
+        "nombres_rotos": nombres_rotos,
         "prompt_tokens": p_tok,
         "completion_tokens": c_tok,
         "duration_s": round(duration, 2),
@@ -2763,9 +2772,12 @@ def investigate(batch_id: str, max_steps: int = 10, dry_run: bool = False, model
 - **`funcs`** incluye las dos herramientas nuevas, y el `assert` compara **lo que se le describe al modelo** (`TOOLS`) con **lo que se puede ejecutar** (`funcs`). Si alguien agrega una herramienta en un lado y se olvida del otro, el notebook falla en el primer uso en lugar de devolver "Herramienta desconocida" en silencio.
 - **`_faltantes()`** junta los refuerzos en un lugar:
   - el de la v1 (consultar runbooks antes de proponer);
-  - el nuevo: si el lote tiene filas en `ops_ingestion_runs` (vino de una fuente) y el agente no miró la extracción y la reconciliación, se rechaza la propuesta con un mensaje que dice qué falta.
-- `rechazos` cuenta cuántas veces se rechazó `propose_fix`. Es la medida de **cuánto trabajo hace el refuerzo**.
+  - el nuevo (`exigir_fuentes`): si el lote tiene filas en `ops_ingestion_runs` (vino de una fuente) y el agente no miró la extracción y la reconciliación, se rechaza la propuesta.
+  - **Todo lo que falta va en un solo mensaje.** La primera versión pedía de a una herramienta por vez y agotaba los pasos. Lo vas a ver en "Qué pasó cuando lo probé".
+- **`_nombre_limpio()`**: a veces `gpt-oss` devuelve el nombre de la herramienta con un pedazo de su formato interno pegado (`get_dq_results<|channel|>commentary`). Se corta en `<|` antes de buscarla en `funcs`. Al historial se le devuelve el nombre limpio, para que el modelo no "aprenda" el nombre roto.
+- `rechazos` y `nombres_rotos` se devuelven en el resultado, para poder **medir** cuánto trabajo hace cada arreglo.
 - `max_steps` sube de 8 a 10: hay dos herramientas más que consultar.
+- **`exigir_fuentes=False` por defecto.** Se decidió con la medición: con el refuerzo apagado acierta igual y gasta menos.
 
 ### Celda 8 — Los seis runbooks nuevos
 
@@ -3042,13 +3054,18 @@ dbutils.notebook.exit(json.dumps(salida, default=str, ensure_ascii=False))
 
 ## 16.3 Evaluar al agente: `16b_evaluar_agente`
 
-**Este notebook sí usa el modelo.** Antes de correrlo, estimá el costo. Yo medí **~13.500 tokens por investigación** con 2 casos de prueba, casi el doble que la v1 (~7.400), porque hay más herramientas y el prompt es más largo.
+**Este notebook sí usa el modelo.** Antes de correrlo, estimá el costo. Una prueba chica (2 casos) me dio **~13.500 tokens por investigación**, casi el doble que la v1 (~7.400): hay más herramientas y el prompt es más largo. Lo que gasté en total en esta fase, medido:
 
-| Corrida | Investigaciones | Tokens estimados |
+| Corrida | Investigaciones | Tokens (medidos) |
 |---|---|---|
-| Prueba chica (2 casos, con refuerzo) | 2 | ~27 mil (medido) |
-| Sin refuerzo × 1 | 6 | ~70 mil |
-| Con refuerzo × 2 + 3 casos de la v1 | 15 | ~200 mil |
+| Prueba chica (con refuerzo, versión 1) | 2 | 26.966 |
+| Sin refuerzo ×1 (versión 1) | 6 | 78.724 |
+| Con refuerzo ×2 + 3 casos v1 (versión 1) | 15 | 240.801 |
+| Sin refuerzo ×2 (versión corregida) | 12 | 146.617 |
+| Con refuerzo ×1 + 3 casos v1 (versión corregida) | 9 | 129.946 |
+| **Total** | **44** | **623.054** |
+
+Para repetirla vos, alcanza con la versión corregida: `CONFIGS=sin`, `REPETICIONES=2` (~150 mil tokens). Ni la v1 ni esta fase toparon con un límite diario de Free Edition.
 
 ### Celda 1
 
@@ -3103,6 +3120,7 @@ for config in CONFIGS:
                 "causa_ok": o["root_cause"] == e_["expected_root_cause"],
                 "accion_ok": o["action"] == e_["expected_action"],
                 "herramientas": ",".join(o["tools_called"]), "rechazos": o["rechazos"],
+                "nombres_rotos": o["nombres_rotos"],
                 "tokens": o["prompt_tokens"] + o["completion_tokens"], "segundos": o["duration_s"],
                 "outcome": o["outcome"], "evidencia": o["evidence"][:300]})
             d = detalle[-1]
@@ -3130,17 +3148,21 @@ def resumen(filas):
             "uso_ingestion_history": round(sum("get_ingestion_history" in f["herramientas"] for f in filas) / n, 3),
             "uso_source_state": round(sum("get_source_state" in f["herramientas"] for f in filas) / n, 3),
             "uso_runbooks": round(sum("search_runbooks" in f["herramientas"] for f in filas) / n, 3),
+            "con_nombre_roto": sum(f["nombres_rotos"] > 0 for f in filas),
+            "sin_propuesta": sum(f["outcome"] != "PROPOSED" for f in filas),
             "tokens_prom": round(sum(f["tokens"] for f in filas) / n),
             "tokens_total": sum(f["tokens"] for f in filas),
             "segundos_prom": round(sum(f["segundos"] for f in filas) / n, 1)}
 
 
 metricas = {c: resumen([d for d in detalle if d["config"] == c]) for c in CONFIGS}
+metricas.update({f"{c}_rep{r}": resumen([d for d in detalle if d["config"] == c and d["rep"] == r])
+                 for c in CONFIGS for r in range(1, REPS + 1) if REPS > 1})
 for c, m in metricas.items():
     print(c, m)
     filas = [(f"v2_fuentes_{c}", MODEL, k, float(v), m["n"], dt.datetime.now(dt.timezone.utc))
              for k, v in m.items() if k not in ("n", "tokens_total")]
-    if m["n"]:
+    if m["n"] and "_rep" not in c:
         spark.createDataFrame(filas, "system string, model string, metric string, value double, n int, ts timestamp") \
              .write.mode("append").saveAsTable("ops_eval_results")
 ```
@@ -3168,8 +3190,8 @@ if REGRESION and not cortado:
                           "esperado": f"{r.expected_root_cause}/{r.expected_action}",
                           "agente": f'{o["root_cause"]}/{o["action"]}',
                           "ok": o["root_cause"] == r.expected_root_cause and o["action"] == r.expected_action,
-                          "herramientas": ",".join(o["tools_called"]),
-                          "tokens": o["prompt_tokens"] + o["completion_tokens"]})
+                          "herramientas": ",".join(o["tools_called"]), "nombres_rotos": o["nombres_rotos"],
+                          "outcome": o["outcome"], "tokens": o["prompt_tokens"] + o["completion_tokens"]})
         print(regresion[-1])
 ```
 
@@ -3200,47 +3222,60 @@ dbutils.notebook.exit(json.dumps({"metricas": metricas, "detalle": detalle, "reg
   - `rate_limited` **no** aparece, y está bien: la extracción terminó bien y los datos están completos. Es un aviso para ajustar el ritmo, no un incidente.
   - `INC-006` tampoco: su última reconciliación dio `OK`.
 
-**El agente (`16b`, `gpt-oss-20b`, `temperature=0`):**
+**El agente (`16b`, `gpt-oss-20b`, `temperature=0`). Fueron dos rondas.**
 
-| Configuración | Casos | Causa y acción correctas | Tokens promedio | Consultó la extracción | Consultó la reconciliación |
-|---|---|---|---|---|---|
-| Prueba chica, con refuerzo | 2 | **2 de 2** | 13.483 | 2 de 2 | 2 de 2 |
-| **Sin refuerzo** de fuentes | 6 | **6 de 6** | 13.121 | 5 de 6 | 3 de 6 |
-| **Con refuerzo** de fuentes (2 repeticiones) | 12 | **7 de 12** | 16.958 | 11 de 12 | 11 de 12 |
-| Regresión v1 (con refuerzo) | 3 | 2 de 3 | 12.437 | — | — |
+#### Ronda 1: la versión que escribí primero
 
-**Consumo total de la fase: 346.491 tokens** en 23 investigaciones. Anticipé de 150 a 300 mil y me pasé. El motivo: cada investigación gastó casi el doble que en la v1 (~13–17 mil contra ~7,4 mil). No apareció ningún límite de cuota.
+| Configuración | Casos | Causa y acción correctas | Tokens promedio | Sin propuesta |
+|---|---|---|---|---|
+| Prueba chica, con refuerzo | 2 | 2 de 2 | 13.483 | 0 |
+| **Sin refuerzo** de fuentes | 6 | **6 de 6** | 13.121 | 0 |
+| **Con refuerzo** de fuentes (2 repeticiones) | 12 | **7 de 12** | 16.958 | **4** |
+| Regresión v1 (3 casos) | 3 | 2 de 3 | 12.437 | 1 |
 
-**El resultado sorprende: el refuerzo en código, que en la v1 salvó la evaluación (de 1/28 a 29/29 en usar runbooks), acá la empeoró.** Así lo investigué:
+**El resultado sorprendió: el refuerzo en código, que en la v1 salvó la evaluación (de 1/28 a 29/29 en usar runbooks), acá la empeoró.** Así lo investigué:
 
 1. **Separé las fallas por tipo.**
    - 4 de los 5 errores con refuerzo son `NO_PROPOSAL`: el agente **nunca llegó a proponer**.
-   - Solo 1 fue un diagnóstico equivocado: el cambio de esquema terminó en `QUARANTINE_BAD_ROWS`, la acción del runbook de "tipos inválidos" de la v1, que se le parece.
+   - Solo 1 fue un diagnóstico equivocado.
 2. **Conté los pasos.** El bucle permite 10 llamadas al modelo.
-   - Sin refuerzo, cada caso tuvo 1 rechazo (el de runbooks).
-   - Con refuerzo, hasta 2. `_faltantes()` avisa **de a una herramienta por vez**: falta la extracción → otra vuelta → falta la reconciliación → otra vuelta → falta el runbook → otra vuelta.
-   - El caso del cambio de esquema de la repetición 2 llegó a 33 mil tokens y se cortó justo después de consultar lo último que le pedía el refuerzo.
+   - `_faltantes()` avisaba **de a una herramienta por vez**: falta la extracción → otra vuelta → falta la reconciliación → otra vuelta → falta el runbook → otra vuelta.
+   - Un caso llegó a 33 mil tokens y se cortó justo después de consultar lo último que le pedía el refuerzo.
 3. **Encontré un segundo culpable en las trazas.** En **5 de las 23 investigaciones**, `gpt-oss` pidió herramientas con el nombre roto, por ejemplo `get_ingestion_history<|channel|>commentary`.
    - Es un pedazo del formato interno del modelo ("harmony") que se filtra en el nombre.
-   - El bucle responde "Herramienta desconocida", y muchas veces el modelo repite la misma llamada bien escrita. Pero cada intento roto **gasta un paso**.
-   - En `auth_expired` (repetición 1) hubo 5 nombres rotos seguidos, y se acabaron los pasos.
-   - **En la v1 ya había pasado y no lo vi:** busqué `<|channel|>` en la evidencia vieja y aparece en las Fases 8 y 8b (por ejemplo `propose_fix<|channel|>commentary,propose_fix` en la 8b), siempre seguido de la llamada bien escrita. Con menos herramientas y menos rechazos sobraban pasos, así que nunca hizo daño.
-4. **Por qué sin refuerzo anduvo tan bien:** las herramientas nuevas tienen nombres y descripciones claras, y la evidencia es explícita ("Token expired", `EXTRA_EN_LAGO`). El modelo las consultó 5 de 6 veces por su cuenta. Cuando no consultó la reconciliación, fue en casos donde no la necesitaba: la causa ya estaba a la vista en la extracción.
+   - El bucle respondía "Herramienta desconocida" y el modelo repetía la llamada. Cada intento roto **gasta un paso**. En un caso hubo 5 seguidos y se acabaron los pasos.
+   - **En la v1 ya había pasado y no lo vi.** Busqué `<|channel|>` en la evidencia vieja y aparece en las Fases 8 y 8b (por ejemplo `propose_fix<|channel|>commentary,propose_fix`), siempre seguido de la llamada bien escrita. Con menos herramientas y menos rechazos sobraban pasos, así que nunca hizo daño.
 
-**Conclusión honesta, por ahora:**
-- **El refuerzo no se usa por defecto.** `exigir_fuentes=True` sigue en el código para poder medirlo, pero agrega rechazos, pasos y tokens.
-- **Un refuerzo no es gratis.** En la v1 resolvía un problema real: el modelo ignoraba la regla. Acá el modelo ya cumplía la regla sin ayuda, así que el refuerzo solo sumó costo y riesgo. **Medí antes de forzar.**
-- **La muestra es chica.** Sin refuerzo hay 1 sola repetición de 6 casos. Con `temperature=0` el resultado igual varía entre repeticiones (lo muestran las dos repeticiones con refuerzo), así que 6 de 6 no prueba que siempre vaya a dar 6 de 6.
+#### La corrección
 
-### ⏸️ Lo que falta (NO PROBADO todavía)
+- `_nombre_limpio()` corta el nombre en `<|`.
+- `_faltantes()` arma **un solo** rechazo con todo lo que falta.
 
-La corrección que propongo, sin probar:
-1. **Normalizar el nombre de la herramienta** antes de buscarla en `funcs`: cortar todo lo que venga desde `<|`. Es una línea, y sacaría el desperdicio de pasos de los nombres rotos.
-2. **Un solo rechazo con todo lo que falta** ("te faltan get_ingestion_history y search_runbooks"), en lugar de uno por herramienta.
-3. Volver a medir: sin refuerzo ×2 y con refuerzo ×1, más la regresión de la v1. Son ~18 investigaciones: **~250 mil tokens** con lo medido.
+Los dos cambios están en la celda 7.
 
-Lo paré acá porque ya me había pasado del consumo anticipado, y la regla del proyecto es avisar antes de gastar más.
+#### Ronda 2: la versión corregida
+
+| Configuración | Casos | Causa y acción correctas | Tokens promedio | Sin propuesta | Con nombre roto |
+|---|---|---|---|---|---|
+| **Sin refuerzo**, repetición 1 | 6 | **6 de 6** | 12.726 | 0 | 1 (limpiado) |
+| **Sin refuerzo**, repetición 2 | 6 | **5 de 6** | 11.710 | 0 | 0 |
+| **Con refuerzo** | 6 | **5 de 6** | 16.686 | 0 | 0 |
+| Regresión v1 (3 casos, con refuerzo) | 3 | **3 de 3** | 9.943 | 0 | 0 |
+
+- **La corrección funcionó para lo que apuntaba:** pasó de 4 casos sin propuesta a **0**, y el único nombre roto se limpió sin gastar un paso.
+- **Sumando las tres corridas sin refuerzo (18 investigaciones), acertó 17.** La regresión de la v1 dio 3 de 3.
+
+**Los dos errores que quedan son de otro tipo, y conviene entenderlos:**
+1. **Cambio de esquema → `QUARANTINE_BAD_ROWS`** (sin refuerzo, repetición 2). La causa estuvo bien (`source_schema_change`), pero la evidencia dice: *"Runbook RB-06 'Tipos de dato inválidos' recommends quarantining bad rows"*. La búsqueda por significado trajo el runbook de la v1 (un `N/A` en `amount`), que se parece mucho al de la v2 ("cambio de tipo"). Es un problema de **runbooks parecidos**, no de razonamiento.
+2. **Borrado físico → `unknown`** (con refuerzo). El agente consultó con SQL `bronze_orders`, que es la tabla del camino **CSV** de la v1. Vio 0 filas para el lote y concluyó: "the transformation step that loads data into bronze did not execute". Las tablas de la v1 son un **distractor**: nada le dice que los lotes de fuentes no pasan por ahí.
+
+**Conclusión:**
+- **Refuerzo de fuentes apagado por defecto** (`exigir_fuentes=False`). Acierta igual (17/18 contra 5/6) y gasta ~4.500 tokens menos por investigación.
+- **Un refuerzo no es gratis.** En la v1 resolvía un problema real: el modelo ignoraba la regla. Acá el modelo consultó la extracción **17 de 18 veces sin ayuda**, así que el refuerzo solo sumaba costo y riesgo. **Medí antes de forzar.**
+- **La línea base sin IA también acierta 6/6.** Para estas seis fallas, con la evidencia bien registrada, el agente no le gana a la regla en precisión. Lo que aporta es otra cosa: explica la evidencia en palabras y no hay que escribirle una regla nueva por cada falla. Ese argumento queda para medirlo en la v3 con casos que **no** estén en las reglas (fallas combinadas).
+- **Con `temperature=0` el resultado igual varía:** el mismo caso de cambio de esquema dio bien en una repetición y mal en la otra. Por eso la v3 evalúa con 3 repeticiones y reporta el rango.
+- **Quedan para la v3 (Fase 22b), medidas con varias repeticiones:** diferenciar mejor RB-06 de RB-15, y aclararle al agente qué tablas son de qué camino.
 
 ---
 
-*Fase 16 en curso: falta probar la corrección (ver "Lo que falta").*
+*Fin de la v2. La v3 sigue en [`PASO_A_PASO_v3.md`](PASO_A_PASO_v3.md).*
