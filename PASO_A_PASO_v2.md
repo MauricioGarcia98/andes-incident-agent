@@ -24,7 +24,7 @@
 | 11 — Base PostgreSQL en Neon | **PROBADO CON CAMBIOS** | Postgres 17 en Neon, usuario propio con permisos mínimos y credencial en secretos de Databricks, rotada para que nadie la vea. Encontré y arreglé un bug del mutador (perdía altas en silencio). |
 | 12 — API simulada con fallas | **PROBADO CON CAMBIOS** | Clase `FuenteAPI` que imita a `requests.Session` sobre la base de Neon: paginación, token, 5 modos de falla. 18/18 pruebas en dos corridas. Las fallas se guardan en un archivo del volumen (no en memoria) para que las vea cualquier notebook. |
 | 13 — Ingesta robusta | **PROBADO CON CAMBIOS** | Recolector con reintentos, backoff, `Retry-After` y verificación del total, contra los 5 modos de falla (7 escenarios). Bronze cuadra con la fuente (1240 filas, suma de importes idéntica) y es idempotente. Guarda todos los códigos HTTP (la extensión guardaba solo el último). |
-| 14 — Incremental con watermark | Pendiente | |
+| 14 — Incremental con watermark | **PROBADO CON CAMBIOS** | Watermark con margen de 10 min + `MERGE` con deduplicación y condición de fecha. Silver idéntico a la fuente (cantidad, suma, borrados, estados) en carga inicial, reintento, día de cambios y recuperación tras una caída (el watermark no se movió). Cambio clave: sesión en UTC. |
 | 15 — Reconciliación y contrato de datos | Pendiente | |
 | 16 — Agente ampliado y evaluación | Pendiente | |
 
@@ -1648,4 +1648,345 @@ dbutils.notebook.exit(json.dumps({"recolector": resultados, "carga": carga, "con
 
 ---
 
-*Continúa en la Fase 14 (en preparación).*
+# Fase 14 — Ingesta incremental con watermark y MERGE
+
+**Objetivo:** traer **solo lo que cambió** desde la última corrida, y que un reintento no duplique ni pierda nada.
+
+**Por qué:** es la habilidad que separa a un Jr de un Jr+.
+- Traer todo siempre funciona con 1240 filas y es inviable con 50 millones.
+- Hacerlo mal es peor que no hacerlo: **perdés datos en silencio**.
+
+### Cómo funciona, en cuatro ideas
+
+1. **El watermark** (marca de agua) es "hasta qué momento ya traje". Se guarda en la tabla `ops_source_watermarks`.
+2. En cada corrida se pide `updated_since = watermark` y, si todo salió bien, el watermark **avanza** al mayor `updated_at` traído.
+3. **El watermark avanza solo si la carga terminó bien.** Si falla, se queda donde estaba y la próxima corrida pide lo mismo otra vez. Esto se llama **reproceso seguro**.
+4. Como se van a traer filas repetidas (idea 5), Silver no hace `append`: hace **`MERGE` por clave primaria** (un *upsert*). Una fila que llega dos veces **se actualiza**, no se duplica.
+
+**5. El margen de seguridad (*lookback*).** Los relojes no están perfectamente sincronizados, y una transacción puede confirmarse unos segundos después de su `updated_at`. Para no perder esas filas, se pide desde `watermark - 10 minutos`. Se traen algunos repetidos (el `MERGE` los absorbe) a cambio de no perder nada. En esta prueba pasa algo real: las altas del mutador llevan la hora de **Databricks** y los cambios, la hora de **Neon**. Son dos relojes distintos.
+
+### 🔧 Cambios respecto de la extensión
+
+| Tema | Extensión | Esta guía | Por qué |
+|---|---|---|---|
+| Ciclo | `run_incremental` cargaba un lote ya extraído, que se subía aparte | `ciclo_incremental` hace todo: watermark → recolectar → Bronze → `MERGE` → watermark | En modo directo no hay paso manual en el medio |
+| Zona horaria | No la mencionaba | `spark.sql.session.timeZone = UTC` y `_utc()` | Spark devuelve las fechas **sin zona**. Si la sesión no está en UTC, el `updated_since` sale corrido horas: perdés o repetís datos |
+| `MERGE` | Devolvía solo el total de Silver | Devuelve `actualizadas` e `insertadas` | Para poder comprobar qué hizo cada corrida |
+| `utcnow()` | `dt.datetime.utcnow()` | `dt.datetime.now(dt.timezone.utc)` | `utcnow()` está obsoleto en Python (lo vimos en el Job de la v1) |
+
+## 14.1 El notebook `14_incremental`
+
+### Celda 1
+
+```text
+%run ./13a_ingesta_bronze
+```
+
+### Celda 2 — El watermark
+
+```python
+# Las marcas de tiempo vuelven de Spark a Python SIN zona horaria, en la zona de la sesión.
+# Fijamos UTC para que el watermark que le pasamos a la API signifique lo mismo que en la fuente.
+spark.conf.set("spark.sql.session.timeZone", "UTC")
+
+spark.sql("""CREATE TABLE IF NOT EXISTS ops_source_watermarks (
+    fuente STRING, watermark TIMESTAMP, batch_id STRING, actualizado_en TIMESTAMP)""")
+
+LOOKBACK_MIN = 10          # margen de seguridad: se pide desde (watermark - 10 minutos)
+ORIGEN = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
+
+
+def _utc(valor):
+    """Spark devuelve datetime sin zona (en la zona de la sesión, que fijamos en UTC): le ponemos la zona."""
+    return valor.replace(tzinfo=dt.timezone.utc) if valor.tzinfo is None else valor
+
+
+def leer_watermark(fuente):
+    """El watermark tal cual está guardado (o None si nunca se cargó)."""
+    fila = spark.sql("SELECT watermark FROM ops_source_watermarks WHERE fuente = :f", {"f": fuente}).first()
+    return _utc(fila["watermark"]) if fila and fila["watermark"] is not None else None
+
+
+def get_watermark(fuente):
+    """Desde dónde pedir: el watermark menos el margen. Sin watermark, desde el origen (carga inicial)."""
+    wm = leer_watermark(fuente)
+    return ORIGEN if wm is None else wm - dt.timedelta(minutes=LOOKBACK_MIN)
+
+
+def set_watermark(fuente, nuevo, batch_id):
+    """Avanza el watermark. Nunca lo retrocede."""
+    actual = leer_watermark(fuente)
+    nuevo = _utc(nuevo)
+    if actual is not None and nuevo <= actual:
+        return f"watermark de {fuente} sin cambios ({actual.isoformat()})"
+    spark.sql("DELETE FROM ops_source_watermarks WHERE fuente = :f", {"f": fuente})
+    spark.createDataFrame([(fuente, nuevo, batch_id, dt.datetime.now(dt.timezone.utc))],
+                          "fuente string, watermark timestamp, batch_id string, actualizado_en timestamp") \
+        .write.mode("append").saveAsTable("ops_source_watermarks")
+    return f"watermark de {fuente} -> {nuevo.isoformat()}"
+```
+
+**Cómo leerla:**
+- `spark.conf.set("spark.sql.session.timeZone", "UTC")`: la sesión trabaja en UTC. Comprobado en la prueba: queda en `UTC`.
+- `_utc()`: le pone la etiqueta de zona a una fecha que vino sin zona. **No cambia la hora**: dice en qué zona está.
+- `get_watermark()`:
+  - sin watermark, arranca desde 1970: la **carga inicial** trae todo;
+  - con watermark, le resta el margen de 10 minutos.
+- `set_watermark()`: **nunca retrocede**. Si una corrida no trajo nada más nuevo, no se mueve.
+  - Retroceder significaría reprocesar de más.
+  - Adelantarlo de más significaría **perder datos para siempre**, que es mucho peor.
+- Se borra y se vuelve a insertar la fila: una forma simple de "actualizar" una tabla con una fila por fuente.
+
+### Celda 3 — Silver con `MERGE`
+
+```python
+from pyspark.sql.window import Window
+
+
+def merge_silver_orders(batch_id):
+    """Inserta o actualiza silver_orders_src por clave primaria. Repetir el mismo lote NO duplica,
+    y una versión vieja NO pisa una más nueva."""
+    spark.sql("""CREATE TABLE IF NOT EXISTS silver_orders_src (
+        order_id STRING, customer_id STRING, store_id STRING, order_ts TIMESTAMP,
+        status STRING, amount DECIMAL(12,2), is_deleted BOOLEAN, updated_at TIMESTAMP,
+        batch_id STRING, merged_at TIMESTAMP)""")
+
+    # Si el mismo pedido viene dos veces en el lote, nos quedamos con su versión más reciente.
+    (spark.table("bronze_orders_src").where(F.col("batch_id") == F.lit(batch_id))
+        .withColumn("_rn", F.row_number().over(Window.partitionBy("order_id").orderBy(F.col("updated_at").desc())))
+        .where(F.col("_rn") == 1).drop("_rn")
+        .createOrReplaceTempView("cambios"))
+
+    m = spark.sql("""
+        MERGE INTO silver_orders_src AS destino
+        USING cambios AS origen
+          ON destino.order_id = origen.order_id
+        WHEN MATCHED AND origen.updated_at > destino.updated_at THEN UPDATE SET
+          destino.customer_id = origen.customer_id, destino.store_id = origen.store_id,
+          destino.order_ts = origen.order_ts, destino.status = origen.status,
+          destino.amount = origen.amount, destino.is_deleted = origen.is_deleted,
+          destino.updated_at = origen.updated_at, destino.batch_id = origen.batch_id,
+          destino.merged_at = current_timestamp()
+        WHEN NOT MATCHED THEN INSERT (order_id, customer_id, store_id, order_ts, status,
+                                      amount, is_deleted, updated_at, batch_id, merged_at)
+          VALUES (origen.order_id, origen.customer_id, origen.store_id, origen.order_ts,
+                  origen.status, origen.amount, origen.is_deleted, origen.updated_at,
+                  origen.batch_id, current_timestamp())
+    """).first()
+    return {"actualizadas": m["num_updated_rows"], "insertadas": m["num_inserted_rows"]}
+```
+
+**Cómo leerla, parte por parte:**
+- **`row_number()` sobre una ventana (`Window`):** dentro de un mismo lote puede venir el mismo pedido dos veces (por ejemplo, si se modificó dos veces). `partitionBy("order_id").orderBy(updated_at desc)` numera las versiones de cada pedido, y `_rn == 1` se queda con **la más reciente**. Sin esto, el `MERGE` falla (lo comprobamos en el paso 6 de la prueba).
+- **`MERGE INTO ... USING ... ON`:** el upsert de Delta. Compara por `order_id` y decide fila por fila.
+- **`WHEN MATCHED AND origen.updated_at > destino.updated_at`:** actualiza **solo si lo que llega es más nuevo**. Esta condición evita que un reproceso de datos viejos pise una versión más nueva. Pasa de verdad, y es muy difícil de detectar después (paso 4 de la prueba).
+- **`WHEN NOT MATCHED THEN INSERT`:** si el pedido no existía, lo inserta.
+- `num_updated_rows` / `num_inserted_rows`: lo que Delta informa que hizo. Igual que en la v1 con `num_affected_rows`.
+
+### Celda 4 — El ciclo completo
+
+```python
+def ciclo_incremental(batch_id, fuente="orders"):
+    """Un ciclo completo: watermark -> recolectar lo nuevo -> Bronze -> MERGE en Silver -> avanzar el watermark.
+    Si la extracción no salió bien, NO carga y el watermark NO avanza (la próxima corrida vuelve a pedir lo mismo)."""
+    desde = get_watermark(fuente)
+    resumen = recolectar(batch_id, updated_since=desde.isoformat(), fuentes=((fuente, f"/{fuente}"),))
+    carga = ingestar_lote(batch_id)
+    estado = resumen[fuente]["estado"]
+    if estado != "SUCCESS":
+        return {"batch_id": batch_id, "estado": "SKIPPED_BY_INGESTION", "extraccion": estado,
+                "desde": desde.isoformat(), "watermark": str(leer_watermark(fuente))}
+
+    merge = merge_silver_orders(batch_id)
+    maximo = spark.sql("SELECT max(updated_at) AS m FROM bronze_orders_src WHERE batch_id = :b",
+                       {"b": batch_id}).first()["m"]
+    mensaje = set_watermark(fuente, maximo, batch_id) if maximo is not None else "lote vacío: watermark sin cambios"
+    return {"batch_id": batch_id, "estado": "SUCCESS", "desde": desde.isoformat(),
+            "filas_traidas": carga["filas_cargadas"].get("bronze_orders_src", 0), **merge,
+            "silver_total": spark.table("silver_orders_src").count(), "watermark": mensaje}
+```
+
+**Cómo leerla:**
+- **Primero mira cómo salió la extracción.** Si fue `INCOMPLETE` o `SOURCE_DOWN`, **no carga y no mueve el watermark**. Es el mismo cortacircuitos de la v1, aplicado a la primera milla: mejor no cargar que cargar la mitad y marcar el trabajo como hecho.
+- El watermark se mueve **al final**, y solo si todo salió bien.
+- Esta versión trae solo `orders`. Los clientes, con su historial de cambios (SCD tipo 2), son parte de la v3.
+
+**Estructura del notebook `14_incremental`:** 4 celdas (`%run` · watermark · `MERGE` · ciclo). Solo define.
+
+## 14.2 La prueba que tenés que hacer (y mostrar): `14b_probar_incremental`
+
+Esta secuencia demuestra que la ingesta es **correcta** (Silver dice lo mismo que la fuente) e **idempotente**. Es la mejor captura de todo el proyecto.
+
+### Celda 1
+
+```text
+%run ./14_incremental
+```
+
+### Celda 2 — Arranque limpio y el comparador
+
+```python
+# 0) Arranque limpio de lo que crea esta fase (no toca nada de la v1).
+ADMIN = dbutils.secrets.get(SCOPE, "api_admin_token")
+activar_caos("off", admin_token=ADMIN)
+spark.sql("DELETE FROM ops_source_watermarks WHERE fuente = 'orders'")
+spark.sql("DROP TABLE IF EXISTS silver_orders_src")
+for t in ("bronze_orders_src", "bronze_raw_api", "ops_ingestion_runs"):
+    spark.sql(f"DELETE FROM {t} WHERE batch_id LIKE 'INC-%'")
+os.makedirs(RAW, exist_ok=True)
+for f in dbutils.fs.ls(RAW):                      # solo los lotes INC de una corrida anterior de esta prueba
+    if f.name.startswith("INC-"):
+        dbutils.fs.rm(f.path, True)
+print("zona horaria de la sesión:", spark.conf.get("spark.sql.session.timeZone"))
+
+
+def comparar_con_fuente():
+    """¿Silver dice lo mismo que la base? Cantidad, suma de importes, borrados lógicos, estados y fecha máxima."""
+    with conectar() as con:
+        n, suma, borr, maxi = con.execute(
+            "SELECT count(*), sum(amount), count(*) FILTER (WHERE is_deleted), max(updated_at) FROM orders").fetchone()
+        est = dict(con.execute("SELECT status, count(*) FROM orders GROUP BY status").fetchall())
+    s = spark.table("silver_orders_src")
+    a = s.agg(F.count("*").alias("n"), F.sum("amount").alias("suma"),
+              F.sum(F.col("is_deleted").cast("int")).alias("borr"), F.max("updated_at").alias("maxi")).first()
+    est_l = {r["status"]: r["count"] for r in s.groupBy("status").count().collect()}
+    fuente = {"filas": n, "suma": str(suma), "borrados": borr, "estados": est}
+    lago = {"filas": a["n"], "suma": str(a["suma"]), "borrados": a["borr"], "estados": est_l}
+    return {"iguales": fuente == lago, "fuente": fuente, "lago": lago,
+            "max_fuente": maxi.isoformat(), "watermark": str(leer_watermark("orders"))}
+
+
+pasos = {}
+```
+
+- Borra solo lo que crea esta fase (el watermark de `orders`, `silver_orders_src` y los lotes `INC-`), así la prueba se puede repetir.
+- `comparar_con_fuente()` es **la prueba de verdad**: compara Silver contra la base en **cinco** dimensiones (cantidad, suma de importes, borrados lógicos, reparto por estado y fecha máxima). Que coincida el total no alcanza: podés tener el mismo total con importes viejos.
+
+### Celdas 3 a 8 — Los seis pasos
+
+```python
+# 1) Carga inicial: sin watermark, trae todo.
+pasos["1_inicial"] = {"ciclo": ciclo_incremental("INC-001"), "control": comparar_con_fuente()}
+print(pasos["1_inicial"])
+```
+
+```python
+# 2) Reintentos: (a) exactamente el mismo lote otra vez; (b) otra corrida sin cambios en la fuente.
+total_antes = spark.table("silver_orders_src").count()
+re_merge = merge_silver_orders("INC-001")
+pasos["2a_mismo_lote"] = {"merge": re_merge, "total_antes": total_antes,
+                          "total_despues": spark.table("silver_orders_src").count()}
+pasos["2b_sin_cambios"] = {"ciclo": ciclo_incremental("INC-002"), "control": comparar_con_fuente()}
+print(pasos["2a_mismo_lote"], pasos["2b_sin_cambios"]["ciclo"])
+```
+
+```python
+# 3) Un día de actividad en la fuente y la corrida incremental que lo trae.
+pasos["3_dia"] = {"mutar": mutar(seed=2), "ciclo": ciclo_incremental("INC-003"), "control": comparar_con_fuente()}
+print(pasos["3_dia"])
+```
+
+```python
+# 4) Datos viejos no pisan nuevos: volver a aplicar el lote INICIAL (versiones viejas) después del día 2.
+pasos["4_viejos"] = {"merge": merge_silver_orders("INC-001"), "control": comparar_con_fuente()}
+print(pasos["4_viejos"])
+```
+
+```python
+# 5) Fuente caída: la carga se saltea y el watermark NO avanza. La corrida siguiente se pone al día.
+wm_antes = str(leer_watermark("orders"))
+m5 = mutar(seed=3)
+activar_caos("server_error", 10, admin_token=ADMIN)
+caida = ciclo_incremental("INC-004")
+activar_caos("off", admin_token=ADMIN)
+atrasado = comparar_con_fuente()
+pasos["5_caida"] = {"mutar": m5, "ciclo": caida, "watermark_antes": wm_antes,
+                    "watermark_despues": str(leer_watermark("orders")),
+                    "lago_atrasado": {"iguales": atrasado["iguales"], "filas_fuente": atrasado["fuente"]["filas"],
+                                      "filas_lago": atrasado["lago"]["filas"]}}
+pasos["5_recupera"] = {"ciclo": ciclo_incremental("INC-005"), "control": comparar_con_fuente()}
+print(pasos["5_caida"], pasos["5_recupera"])
+```
+
+```python
+# 6) ¿Para qué el row_number()? Un MERGE con el mismo pedido dos veces en el origen, sin deduplicar.
+#    Se prueba en una tabla temporal que se borra al final: silver_orders_src no se toca.
+spark.sql("DROP TABLE IF EXISTS _tmp_merge_prueba")
+spark.sql("CREATE TABLE _tmp_merge_prueba AS SELECT * FROM silver_orders_src LIMIT 5")
+una = spark.table("_tmp_merge_prueba").limit(1)
+(una.withColumn("updated_at", F.col("updated_at") + F.expr("INTERVAL 1 MINUTE"))
+    .unionByName(una.withColumn("updated_at", F.col("updated_at") + F.expr("INTERVAL 2 MINUTES")))
+    .createOrReplaceTempView("origen_duplicado"))
+try:
+    spark.sql("""MERGE INTO _tmp_merge_prueba d USING origen_duplicado o ON d.order_id = o.order_id
+                 WHEN MATCHED THEN UPDATE SET d.updated_at = o.updated_at""").collect()
+    sin_dedup = "el MERGE pasó (inesperado)"
+except Exception as e:
+    sin_dedup = f"{type(e).__name__}: " + str(e).split("\n")[0][:220]
+spark.sql("DROP TABLE IF EXISTS _tmp_merge_prueba")
+pasos["6_sin_dedup"] = sin_dedup
+print(sin_dedup)
+```
+
+En la celda 8, `INTERVAL 1 MINUTE` le suma un minuto a la fecha: así armamos dos versiones "nuevas" del mismo pedido, como si se hubiera modificado dos veces.
+
+### Celda 9 — Resumen
+
+```python
+dbutils.notebook.exit(json.dumps(pasos, default=str, ensure_ascii=False))
+```
+
+**Estructura del notebook `14b_probar_incremental`:** 9 celdas (`%run` · arranque · inicial · reintentos · día · viejos · caída · sin deduplicar · resumen).
+
+### Resultado real (200 s, una corrida)
+
+| Paso | Qué pasó | Silver = fuente |
+|---|---|---|
+| 1. Carga inicial | Desde 1970: 1240 filas traídas, 1240 insertadas. Watermark → `02:59:34` | ✅ 1240 filas, suma 239970.46, 5 borrados |
+| 2a. El mismo lote otra vez | 0 actualizadas, 0 insertadas; total 1240 → 1240 | ✅ |
+| 2b. Otra corrida sin cambios en la fuente | Pidió desde `02:49:34` (watermark − 10 min): trajo **72** filas, que son los cambios del último `mutar()`, dentro del margen. 0 actualizadas, 0 insertadas. Watermark **sin cambios** | ✅ |
+| 3. Un día de actividad (`mutar(seed=2)`) | 140 filas traídas (las 72 del margen + las nuevas): **40 insertadas, 31 actualizadas**. Watermark → `09:02:15` | ✅ 1280 filas, suma 249229.43, 10 borrados; `created` 262, `paid` 320 |
+| 4. Reaplicar el lote **inicial** (versiones viejas) | 0 actualizadas: **ninguna versión vieja pisó una nueva** | ✅ |
+| 5a. `mutar(seed=3)` + fuente caída (500 ×10) | `SKIPPED_BY_INGESTION`; watermark igual antes y después (`09:02:15`) | ❌ **a propósito:** lago 1280, fuente 1320 |
+| 5b. La corrida siguiente, sin fallas | Pidió desde el mismo punto: 140 filas, 40 insertadas, 32 actualizadas. Watermark → `09:02:41` | ✅ 1320 filas, suma 258594.71, 15 borrados |
+| 6. `MERGE` sin deduplicar | `[DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE] Cannot perform Merge as multiple source rows matched...` | (tabla temporal, borrada) |
+
+**Cómo leer los números del paso 3:**
+- El mutador hizo 40 altas, 30 cambios y 5 bajas lógicas, pero solo hubo **31** actualizaciones.
+- **¿Por qué?** Los cambios eligen al azar pedidos en estado `created`, y las 40 altas **recién creadas** también están en `created`. Cuando un cambio cae sobre un alta, en Silver ese pedido **se inserta** directamente con su última versión: no hay nada que actualizar.
+- **La prueba de que esta explicación es correcta** no es la cuenta: es que Silver quedó idéntico a la fuente en las cinco dimensiones.
+
+> **Tus horas van a ser otras** (dependen de cuándo corriste cada cosa), y si corriste `11b` o la prueba más de una vez, también los totales. Lo que no puede fallar: **`iguales: true`** en todos los pasos salvo el 5a, y el watermark igual antes y después de la caída.
+
+### 🧪 Qué pasó cuando lo probé
+
+**Funcionó al primer intento.** Las decisiones que lo hicieron posible se tomaron **antes** de correr, y vale la pena contarlas:
+
+- **La zona horaria.** Leyendo el código de la extensión vi que el watermark hacía un viaje de ida y vuelta: Postgres (con zona) → JSON → Spark (`timestamp`) → Python (**sin zona**) → la API. La extensión no fijaba la zona de la sesión. Si el workspace estuviera en otra zona, el `updated_since` saldría corrido horas, y el error sería silencioso. Se arregló con una línea y se verificó: la sesión quedó en `UTC` y el primer watermark (`02:59:34.172256`) coincide al microsegundo con el `max(updated_at)` de la fuente.
+- **Comparar en cinco dimensiones, no solo el total.** Un `MERGE` roto que no actualice (por ejemplo, con la condición de fecha al revés) deja **el mismo total** pero estados e importes viejos. Por eso el comparador mira también la suma, los borrados y el reparto por estado.
+- **El costo del margen de seguridad, medido:** cada corrida vuelve a traer los cambios de los últimos 10 minutos (72 filas en el paso 2b). Es el precio de no perder nada; con un `MERGE` bien hecho no cambia el resultado.
+
+### Errores comunes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `Cannot perform Merge as multiple source rows matched` | El lote trae el mismo `order_id` dos veces | Es lo que resuelve el `row_number()`: verificá que esté |
+| Las filas se duplican en cada corrida | Se escribió con `append` en vez de `MERGE` | Silver tiene que usar `merge_silver_orders` |
+| No trae nada nuevo nunca | El watermark quedó adelantado | Mirá `SELECT * FROM ops_source_watermarks`. Para recargar todo, borrá esa fila |
+| Faltan filas de los últimos minutos | Margen de seguridad en cero y relojes desfasados | Subí `LOOKBACK_MIN` |
+| El watermark sale corrido unas horas | La sesión no está en UTC | La primera línea de la celda 2 |
+| El total coincide pero los estados no | El `MERGE` no actualiza (falta el `WHEN MATCHED` o la condición está al revés) | Usá `comparar_con_fuente()`, no solo `count()` |
+| El watermark avanzó aunque la carga falló | Se movió antes de terminar | Se mueve **al final**, solo con `SUCCESS` |
+
+**Qué aprendiste:**
+- Ingesta incremental con watermark, y por qué solo avanza cuando todo salió bien.
+- El margen de seguridad por relojes desfasados, y lo que cuesta.
+- `MERGE`/upsert para la idempotencia.
+- Deduplicar dentro del lote con funciones de ventana.
+- La condición que impide que lo viejo pise lo nuevo.
+- La trampa de la zona horaria.
+- Comparar contra la fuente en varias dimensiones, no solo el total.
+
+---
+
+*Continúa en la Fase 15 (en preparación).*

@@ -1,0 +1,244 @@
+{
+ "14b_probar_incremental": {
+  "estado": "SUCCESS",
+  "segundos": 200,
+  "1_inicial": {
+   "ciclo": {
+    "batch_id": "INC-001",
+    "estado": "SUCCESS",
+    "desde": "1970-01-01T00:00:00+00:00",
+    "filas_traidas": 1240,
+    "actualizadas": 0,
+    "insertadas": 1240,
+    "silver_total": 1240,
+    "watermark": "watermark de orders -> 2026-12-18T02:59:34.172256+00:00"
+   },
+   "control": {
+    "iguales": true,
+    "fuente": {
+     "filas": 1240,
+     "suma": "239970.46",
+     "borrados": 5,
+     "estados": {
+      "created": 252,
+      "paid": 290,
+      "cancelled": 233,
+      "shipped": 254,
+      "delivered": 211
+     }
+    },
+    "lago": {
+     "filas": 1240,
+     "suma": "239970.46",
+     "borrados": 5,
+     "estados": {
+      "paid": 290,
+      "shipped": 254,
+      "cancelled": 233,
+      "created": 252,
+      "delivered": 211
+     }
+    },
+    "max_fuente": "2026-12-18T02:59:34.172256+00:00",
+    "watermark": "2026-12-18 02:59:34.172256+00:00"
+   }
+  },
+  "2a_mismo_lote": {
+   "merge": {
+    "actualizadas": 0,
+    "insertadas": 0
+   },
+   "total_antes": 1240,
+   "total_despues": 1240
+  },
+  "2b_sin_cambios": {
+   "ciclo": {
+    "batch_id": "INC-002",
+    "estado": "SUCCESS",
+    "desde": "2026-12-18T02:49:34.172256+00:00",
+    "filas_traidas": 72,
+    "actualizadas": 0,
+    "insertadas": 0,
+    "silver_total": 1240,
+    "watermark": "watermark de orders sin cambios (2026-12-18T02:59:34.172256+00:00)"
+   },
+   "control": {
+    "iguales": true,
+    "fuente": {
+     "filas": 1240,
+     "suma": "239970.46",
+     "borrados": 5,
+     "estados": {
+      "created": 252,
+      "paid": 290,
+      "cancelled": 233,
+      "shipped": 254,
+      "delivered": 211
+     }
+    },
+    "lago": {
+     "filas": 1240,
+     "suma": "239970.46",
+     "borrados": 5,
+     "estados": {
+      "paid": 290,
+      "shipped": 254,
+      "cancelled": 233,
+      "created": 252,
+      "delivered": 211
+     }
+    },
+    "max_fuente": "2026-12-18T02:59:34.172256+00:00",
+    "watermark": "2026-12-18 02:59:34.172256+00:00"
+   }
+  },
+  "3_dia": {
+   "mutar": {
+    "altas_pedidas": 40,
+    "altas_insertadas": 40,
+    "cambios": 30,
+    "bajas_logicas": 5,
+    "bajas_fisicas": []
+   },
+   "ciclo": {
+    "batch_id": "INC-003",
+    "estado": "SUCCESS",
+    "desde": "2026-12-18T02:49:34.172256+00:00",
+    "filas_traidas": 140,
+    "actualizadas": 31,
+    "insertadas": 40,
+    "silver_total": 1280,
+    "watermark": "watermark de orders -> 2026-12-18T09:02:15.090931+00:00"
+   },
+   "control": {
+    "iguales": true,
+    "fuente": {
+     "filas": 1280,
+     "suma": "249229.43",
+     "borrados": 10,
+     "estados": {
+      "created": 262,
+      "paid": 320,
+      "cancelled": 233,
+      "shipped": 254,
+      "delivered": 211
+     }
+    },
+    "lago": {
+     "filas": 1280,
+     "suma": "249229.43",
+     "borrados": 10,
+     "estados": {
+      "shipped": 254,
+      "cancelled": 233,
+      "created": 262,
+      "paid": 320,
+      "delivered": 211
+     }
+    },
+    "max_fuente": "2026-12-18T09:02:15.090931+00:00",
+    "watermark": "2026-12-18 09:02:15.090931+00:00"
+   }
+  },
+  "4_viejos": {
+   "merge": {
+    "actualizadas": 0,
+    "insertadas": 0
+   },
+   "control": {
+    "iguales": true,
+    "fuente": {
+     "filas": 1280,
+     "suma": "249229.43",
+     "borrados": 10,
+     "estados": {
+      "created": 262,
+      "paid": 320,
+      "cancelled": 233,
+      "shipped": 254,
+      "delivered": 211
+     }
+    },
+    "lago": {
+     "filas": 1280,
+     "suma": "249229.43",
+     "borrados": 10,
+     "estados": {
+      "shipped": 254,
+      "cancelled": 233,
+      "created": 262,
+      "paid": 320,
+      "delivered": 211
+     }
+    },
+    "max_fuente": "2026-12-18T09:02:15.090931+00:00",
+    "watermark": "2026-12-18 09:02:15.090931+00:00"
+   }
+  },
+  "5_caida": {
+   "mutar": {
+    "altas_pedidas": 40,
+    "altas_insertadas": 40,
+    "cambios": 30,
+    "bajas_logicas": 5,
+    "bajas_fisicas": []
+   },
+   "ciclo": {
+    "batch_id": "INC-004",
+    "estado": "SKIPPED_BY_INGESTION",
+    "extraccion": "SOURCE_DOWN",
+    "desde": "2026-12-18T08:52:15.090931+00:00",
+    "watermark": "2026-12-18 09:02:15.090931+00:00"
+   },
+   "watermark_antes": "2026-12-18 09:02:15.090931+00:00",
+   "watermark_despues": "2026-12-18 09:02:15.090931+00:00",
+   "lago_atrasado": {
+    "iguales": false,
+    "filas_fuente": 1320,
+    "filas_lago": 1280
+   }
+  },
+  "5_recupera": {
+   "ciclo": {
+    "batch_id": "INC-005",
+    "estado": "SUCCESS",
+    "desde": "2026-12-18T08:52:15.090931+00:00",
+    "filas_traidas": 140,
+    "actualizadas": 32,
+    "insertadas": 40,
+    "silver_total": 1320,
+    "watermark": "watermark de orders -> 2026-12-18T09:02:41.399811+00:00"
+   },
+   "control": {
+    "iguales": true,
+    "fuente": {
+     "filas": 1320,
+     "suma": "258594.71",
+     "borrados": 15,
+     "estados": {
+      "created": 272,
+      "paid": 350,
+      "cancelled": 233,
+      "shipped": 254,
+      "delivered": 211
+     }
+    },
+    "lago": {
+     "filas": 1320,
+     "suma": "258594.71",
+     "borrados": 15,
+     "estados": {
+      "shipped": 254,
+      "cancelled": 233,
+      "created": 272,
+      "paid": 350,
+      "delivered": 211
+     }
+    },
+    "max_fuente": "2026-12-18T09:02:41.399811+00:00",
+    "watermark": "2026-12-18 09:02:41.399811+00:00"
+   }
+  },
+  "6_sin_dedup": "UnsupportedOperationException: [DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE] Cannot perform Merge as multiple source rows matched and attempted to modify the same"
+ }
+}

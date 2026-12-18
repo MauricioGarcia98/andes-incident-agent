@@ -337,3 +337,16 @@ No todo falló, y también hay que entender por qué. El generador, el pipeline 
 ### D36. Mail de falla del Job confirmado (v1, Fase 10.3)
 - Nahuel recibió el aviso por correo de las corridas que fallaron a propósito con `GATE=1.01` el 17/12. El Job no tiene horario ni otras corridas que pudieran mandarlo.
 - El paso deja de ser `REQUIERE UI`.
+
+### D37. Sesión de Spark en UTC para el watermark (Fase 14)
+- **Riesgo encontrado leyendo el código:** el watermark viaja Postgres (con zona) → JSON → Spark → Python (sin zona) → API. Si la sesión no está en UTC, `updated_since` se corre horas y se pierden o repiten datos sin ningún error.
+- **Arreglo:** `spark.conf.set("spark.sql.session.timeZone", "UTC")` y `_utc()`.
+- **Verificado:** el primer watermark coincide al microsegundo con el `max(updated_at)` de la fuente.
+
+### D38. Un solo ciclo incremental en modo directo (Fase 14)
+- `ciclo_incremental` = watermark → recolectar → Bronze → `MERGE` → watermark.
+- En la extensión, la extracción y la carga estaban separadas por un paso manual (subir JSON), propio del modo puente.
+
+### D39. Comparar contra la fuente en cinco dimensiones (Fase 14)
+- Cantidad, suma de importes, borrados lógicos, reparto por estado y fecha máxima.
+- **Por qué:** un `MERGE` que no actualiza deja el mismo total con estados e importes viejos. Mirar solo el conteo no lo detecta.
