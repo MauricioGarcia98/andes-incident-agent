@@ -88,5 +88,26 @@
   "pipeline": "COMPLETED",
   "app": "RUNNING (deployment SUCCEEDED)",
   "dashboard": "ACTIVE"
+ },
+ "pruebas_de_interfaz_nahuel_2026_12_19": {
+  "alerta_correo": "recibido, TRIGGERED, 2026-12-18 11:40 GMT-03:00",
+  "dashboard_dev": "15 widgets con datos; 26 pendientes, 7 investigaciones, 7001 tokens promedio, 7 reconciliaciones con diferencia",
+  "dashboard_prod": "página Agente sin datos (correcto); widgets de evaluaciones con error: falta ops_eval_results en prod",
+  "genie": "4 preguntas libres respondidas con datos; no inventó contexto de la empresa",
+  "app": {
+   "apps_estaban_detenidas": true,
+   "motivo_vacio_rechazado": true,
+   "aprobada": "f0c8d7b6 RECONCILE_DELETES",
+   "job_aplicar": {
+    "run": 175389411475701,
+    "estado": "SUCCESS",
+    "segundos": 92,
+    "corre_como": "identidad técnica",
+    "marcados": 3,
+    "reconciliacion_despues": "OK 1389=1389"
+   },
+   "estado_final": "APPLIED",
+   "pendientes_despues": 25
+  }
  }
 }

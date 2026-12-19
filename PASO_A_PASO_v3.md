@@ -28,7 +28,7 @@
 | 20 — Clientes con historia (SCD2) | B | **PROBADO** | 5 mudanzas → 5 versiones cerradas; un reintento no duplica; una segunda mudanza deja la historia completa (La Plata → Córdoba → Salta). La versión vigente coincide con la fuente en los 300 clientes. |
 | 21 — Contrato de datos en YAML | B | **PROBADO** | Un único `contracts/orders.yml` lo usan el pipeline declarativo **y** el control de la ingesta. Bloquea el cambio de tipo y los valores fuera de dominio. |
 | 22 — Permisos, evaluación seria, monitoreo | C | **PROBADO CON CAMBIOS** | Prompt versionado en MLflow; caso nuevo con dos fallas a la vez; evaluación con 3 repeticiones por versión (prompt v1: 7/9 en los 3 casos que comparten; prompt v2: **25/27 (92,6 %)**, rango 88,9–100 %; se adoptó la v2); vista de monitoreo diario y alerta SQL que **saltó por un motivo real**. Identidad técnica `andes-job-runner` con permisos mínimos: los dos jobs corren con ella en dev y prod, y la prueba de permisos da **9/9**. Leer el registro de prompts exige `MANAGE`, así que el job lee una copia publicada de solo lectura. **Prod** (22.7): primera corrida SUCCESS y reconciliación OK. |
-| 23 — Dashboard, Genie, App, README | D | **PROBADO** (verlos con tus ojos: **REQUIERE UI**) | Dashboard AI/BI de 2 páginas y 15 widgets, desde el bundle. Genie respondió bien **5 de 5** preguntas de prueba. App de aprobaciones en `RUNNING`: probé su lógica de punta a punta con una propuesta de prueba. |
+| 23 — Dashboard, Genie, App, README | D | **PROBADO** (también por Nahuel en la interfaz) | Dashboard AI/BI de 2 páginas y 15 widgets, desde el bundle. Genie respondió bien **5 de 5** preguntas de prueba y las preguntas libres de Nahuel. **Nahuel aprobó en la App una propuesta real** (`RECONCILE_DELETES`): el job, con la identidad técnica, la aplicó en 92 s y la reconciliación pasó a **OK**. Pendiente menor: los widgets de evaluaciones en el dashboard de prod. |
 
 ---
 
@@ -2330,6 +2330,8 @@ resources:
 - Buscá en tu correo un mensaje de Databricks con el asunto de la alerta, alrededor de las 11:40 (hora de Argentina) del 18-12-2026.
 - Contame si llegó, o si quedó en spam.
 
+**✅ Resultado (Nahuel, 19-12):** llegó. Asunto "Databricks SQL Alert: [dev …] Agente de incidentes: calidad o costo fuera de rango (TRIGGERED)", corrida 2026-12-18 11:40 GMT-03:00, condición `FIRST ROW(problemas) 1.0 > 0.0`.
+
 ## 22.7 Prod: el mismo bundle, otro esquema
 
 Con tu aprobación, levanté el entorno de producción: el esquema `workspace.andes_incident_prod`, con **el mismo código** que dev. Lo único que cambia son las variables del target `prod` en `databricks.yml`: esquema, límite de 6 investigaciones por corrida y nombre fijo de la App.
@@ -2681,6 +2683,12 @@ databricks bundle deploy
 3. Página **Datos**: ventas diarias, ingestas, pipeline CSV, reconciliación.
 4. Contame si algún widget dice "error" o aparece vacío.
 
+**✅ Resultado (Nahuel, 19-12), dashboard de dev:** los 15 widgets con datos.
+- Página **Agente**: 26 propuestas pendientes, 7 investigaciones, 7001 tokens promedio y 7 reconciliaciones con diferencia. Las 10 versiones evaluadas tienen su barra; por ejemplo, `v3_promptv1_rbv1` 0,78 y `v3_promptv2_rbv2` ≈ 0,93, que coinciden con 22.4.
+- Página **Datos**: ventas, ingestas (customers y orders con `SUCCESS`, `SOURCE_DOWN` e `INCOMPLETE`), pipeline CSV y reconciliación (EXTRA +3 en los lotes recientes).
+
+**⚠️ En el dashboard de prod** ("Andes · Operación del agente", sin prefijo), la página Agente muestra "No hay datos", y eso es correcto: prod no tiene propuestas todavía. Pero los dos widgets de evaluaciones dicen **"No se puede renderizar la visualización"**. Causa: las evaluaciones se corren solo en dev, y en prod no existe la tabla `ops_eval_results`. Pendiente: crearla vacía en prod (desde `17b`), para que muestre "No hay datos" en vez de error.
+
 ## 23.2 Genie: preguntarle a los datos en castellano
 
 **Para quién:** alguien que tiene una pregunta puntual ("¿qué tienda vendió más?") y no sabe SQL.
@@ -2890,6 +2898,14 @@ Antes de preguntar, calculé las respuestas correctas con SQL escrito por mí.
 2. Hacele una pregunta que **no** esté en la tabla, por ejemplo "¿qué causa raíz aparece más en las propuestas?".
    - Ojo: hay **empate** entre 5 causas con 4 cada una. Fijate si Genie lo dice o elige una sola.
 3. Contame qué respondió.
+
+**✅ Resultado (Nahuel, 19-12):** preguntas libres en castellano, todas respondidas con datos reales.
+- "¿Qué datos tenés?": nombró las propuestas, la auditoría, las evaluaciones, la reconciliación, las ventas, los clientes y las ingestas.
+- "¿Sabés de la empresa?": dijo que solo tiene los datos sintéticos de Andes Retail, sin contexto externo. Es lo correcto: no inventó.
+- "¿Qué fuentes externas hay?": `orders` y `customers`.
+- "Historial de ejecuciones": 24 ingestas, con una tabla y un gráfico armados solo.
+
+No se probó la pregunta del empate. Un detalle: a `ops_ingestion_runs` la llama "ejecuciones de pipeline". Se mejora agregando esa aclaración en las instrucciones del espacio.
 
 ## 23.3 La App de aprobaciones
 
@@ -3417,6 +3433,20 @@ print(texto)
    - El job va a marcar los 3 pedidos como borrados y a reconciliar de nuevo: el estado debería pasar a **OK**.
 5. Contame qué viste y si algo falló. Si pasó a OK, cerramos el último cabo suelto de la v2.
 
+**✅ Resultado (Nahuel, 19-12): la prueba más importante del proyecto, hecha por una persona.**
+1. Las Apps estaban **detenidas**, y no las apagué yo. Lo más probable es que Free Edition las apague por inactividad, pero no lo verifiqué: **NO PROBADO**. Nahuel tocó **Iniciar**: "Iniciando" y después, la App abierta.
+2. La App mostró "Esperando tu decisión: **26**" y "Revisás como <TU_CORREO>". El autorizado OBO funcionó.
+3. **Prueba negativa:** guardar sin motivo → "el comentario tiene que explicar el motivo (mínimo 10 caracteres)". No se guardó nada.
+4. **Decisión real:** aprobó `f0c8d7b6` (S-20261218-03, `RECONCILE_DELETES`) con el motivo "Verifiqué que la fuente borró esas 3 filas". La cuenta bajó a **25**, y en "Aplicar lo aprobado" apareció la propuesta con `reviewed_by` = su correo.
+5. **"Aplicar aprobadas ahora"** → "Job lanzado (run …)". Lo verifiqué yo por API:
+   - el job corrió **como la identidad técnica** (Fase 22a): **SUCCESS en 92 s**;
+   - marcó 3 pedidos como borrados (`O000155`, `O000526`, `O000812`);
+   - reconciliación después: **OK, fuente 1389 = lago 1389, diferencia 0**;
+   - la propuesta quedó `APPLIED`, y en el dashboard la barra `hard_delete` pasó a verde.
+6. Al terminar, apagó las dos Apps (Detener).
+
+Es la primera vez que corre la acción `RECONCILE_DELETES` con la identidad de permisos mínimos, y funcionó sin tocar ningún permiso. El circuito completo quedó probado: el agente propone, una persona decide con nombre y motivo, la máquina ejecuta y el control confirma.
+
 ## 23.4 README final
 
 El `README.md` resume las tres versiones, cómo empezar y dónde está cada guía.
@@ -3443,8 +3473,9 @@ El `README.md` resume las tres versiones, cómo empezar y dónde está cada guí
 | Permisos sobre el modelo de lenguaje | En Free Edition los endpoints fundacionales no tienen permisos configurables | Límite de la plataforma |
 | Ver el error original de `CREATE ... IF NOT EXISTS` y `saveAsTable(overwrite)` como la identidad | Los cambié antes de correr | NO PROBADO (22.1, paso 5) |
 | Secretos de GitHub para el deploy desde CI | Son clics en GitHub | REQUIERE UI (18.4) |
-| Ver el dashboard, Genie y la App con tus ojos | No puedo abrir la interfaz | REQUIERE UI (23.1 a 23.3) |
-| Resolver el EXTRA +3 del lago | Es una decisión humana, por diseño | Aprobarlo en la App (23.3) |
+| ~~Ver el dashboard, Genie y la App~~ | **Hecho por Nahuel** (19-12) | — |
+| Widgets de evaluaciones en el dashboard de prod | Prod no tiene `ops_eval_results` | Crear la tabla vacía en prod |
+| ~~Resolver el EXTRA +3 del lago~~ | **Aprobado por Nahuel en la App** y aplicado: reconciliación OK | — |
 
 ## Qué aprendí en la v3
 
