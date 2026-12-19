@@ -2338,7 +2338,7 @@ Con tu aprobación, levanté el entorno de producción: el esquema `workspace.an
 
 **Paso 1 — Preparar el esquema vacío (lo corre una persona, una sola vez).** La identidad técnica no puede crear esquemas ni volúmenes, y está bien que no pueda. Por eso el arranque lo hace la dueña:
 
-**`notebooks/17b_preparar_entorno.py`** (34 líneas)
+**`notebooks/17b_preparar_entorno.py`** (40 líneas)
 
 ```python
 # Databricks notebook source
@@ -2370,9 +2370,15 @@ n_runbooks = cargar_runbooks_fuentes()            # los 9 de la v1 + los 6 de fu
 usar_runbooks("v2")                               # la versión adoptada en la Fase 22b
 registrar_prompts()                               # el prompt v1 y v2 en el registro de ESTE esquema
 publicados = [publicar_prompt(v) for v in (1, 2)] # y su copia para el job (Fase 22a)
+# Tablas y vistas que leen el dashboard y la alerta aunque el entorno no tenga evaluaciones todavía.
+# Sin ellas, los widgets de evaluaciones y la alerta de prod daban ERROR (lo vio Nahuel, 19-12).
+# Mismo esquema que 08_eval; las evaluaciones se corren en dev, así que en prod queda vacía.
+spark.sql("""CREATE TABLE IF NOT EXISTS ops_eval_results
+             (system STRING, model STRING, metric STRING, value DOUBLE, n INT, ts TIMESTAMP)""")
+dbutils.notebook.run("./22c_monitoreo", 600, {"schema": SCHEMA})   # crea la vista ops_agent_monitoreo_diario
 tablas = sorted(r.tableName for r in spark.sql(f"SHOW TABLES IN {CATALOG}.{SCHEMA}").collect())
 salida = {"esquema": f"{CATALOG}.{SCHEMA}", "runbooks": n_runbooks, "prompts_publicados": publicados, "tablas": tablas,
-          "volumen_landing": "landing" in [r[1] for r in spark.sql(f"SHOW VOLUMES IN {CATALOG}.{SCHEMA}").collect()]}
+          "vista_monitoreo": spark.catalog.tableExists("ops_agent_monitoreo_diario"), "volumen_landing": "landing" in [r[1] for r in spark.sql(f"SHOW VOLUMES IN {CATALOG}.{SCHEMA}").collect()]}
 print(salida)
 dbutils.notebook.exit(json.dumps(salida))
 ```
@@ -2413,6 +2419,25 @@ Se crearon los 3 jobs, el pipeline, el dashboard, la alerta y la App, con sus pe
 > **🤔 Dos Apps encendidas.** Free Edition aceptó tener la de dev y la de prod corriendo a la vez. Una App encendida consume aunque nadie la use. Si no la vas a usar, apagala: `databricks apps stop andes-aprobaciones`.
 
 > **Costo de cada corrida de prod:** solo gasta modelo de lenguaje si hay lotes con problema: unos 13 mil tokens por investigación, con un máximo de 6 por corrida (unos 80 mil en el peor caso). La primera corrida gastó 0. Si le activás el horario, ese es el techo diario.
+
+### Lo que encontró Nahuel (19-12) y cómo se arregló
+
+Mirando el dashboard de prod, Nahuel vio que los dos widgets de evaluaciones decían **"No se puede renderizar la visualización"**. Al investigar apareció otra falla que nadie había visto: la **alerta de prod** había quedado en **`ERROR`** en su evaluación de las 8:07.
+
+**Causa:** las dos cosas leen objetos que en prod no existían.
+- `ops_eval_results`: se crea la primera vez que corre una evaluación, y las evaluaciones se corren solo en dev.
+- `ops_agent_monitoreo_diario`: es la vista de 22.5, que no estaba en el arranque.
+
+En dev existían por la historia de las pruebas. Es la misma lección que la reconciliación OK de prod: **un entorno nuevo muestra lo que el viejo tapaba con su historia**.
+
+**Arreglo:** `17b_preparar_entorno` ahora crea `ops_eval_results` vacía, con el mismo esquema que `08_eval`, y la vista (corre `22c_monitoreo` con `dbutils.notebook.run`). Después se reaplicaron los permisos mínimos (17 órdenes): la identidad técnica sigue **sin** acceso a las evaluaciones.
+
+**Verificación:**
+- `17b` volvió a correr sobre prod: **SUCCESS en 178 s**, con la tabla y la vista creadas.
+- La consulta de la alerta en prod devuelve `problemas = 0`: en la próxima evaluación diaria tiene que pasar de `ERROR` a OK.
+- La consulta del widget de evaluaciones corre sin error y vuelve vacía.
+
+**REQUIERE UI:** recargá el dashboard de prod. Los widgets de evaluaciones tienen que decir "No hay datos" en vez de error.
 
 ---
 
@@ -2687,7 +2712,7 @@ databricks bundle deploy
 - Página **Agente**: 26 propuestas pendientes, 7 investigaciones, 7001 tokens promedio y 7 reconciliaciones con diferencia. Las 10 versiones evaluadas tienen su barra; por ejemplo, `v3_promptv1_rbv1` 0,78 y `v3_promptv2_rbv2` ≈ 0,93, que coinciden con 22.4.
 - Página **Datos**: ventas, ingestas (customers y orders con `SUCCESS`, `SOURCE_DOWN` e `INCOMPLETE`), pipeline CSV y reconciliación (EXTRA +3 en los lotes recientes).
 
-**⚠️ En el dashboard de prod** ("Andes · Operación del agente", sin prefijo), la página Agente muestra "No hay datos", y eso es correcto: prod no tiene propuestas todavía. Pero los dos widgets de evaluaciones dicen **"No se puede renderizar la visualización"**. Causa: las evaluaciones se corren solo en dev, y en prod no existe la tabla `ops_eval_results`. Pendiente: crearla vacía en prod (desde `17b`), para que muestre "No hay datos" en vez de error.
+**⚠️ En el dashboard de prod** ("Andes · Operación del agente", sin prefijo), la página Agente muestra "No hay datos", y eso es correcto: prod no tiene propuestas todavía. Pero los dos widgets de evaluaciones dicen **"No se puede renderizar la visualización"**. Causa: las evaluaciones se corren solo en dev, y en prod no existe la tabla `ops_eval_results`. **Arreglado (19-12):** ver 22.7, "Lo que encontró Nahuel".
 
 ## 23.2 Genie: preguntarle a los datos en castellano
 
@@ -3474,7 +3499,7 @@ El `README.md` resume las tres versiones, cómo empezar y dónde está cada guí
 | Ver el error original de `CREATE ... IF NOT EXISTS` y `saveAsTable(overwrite)` como la identidad | Los cambié antes de correr | NO PROBADO (22.1, paso 5) |
 | Secretos de GitHub para el deploy desde CI | Son clics en GitHub | REQUIERE UI (18.4) |
 | ~~Ver el dashboard, Genie y la App~~ | **Hecho por Nahuel** (19-12) | — |
-| Widgets de evaluaciones en el dashboard de prod | Prod no tiene `ops_eval_results` | Crear la tabla vacía en prod |
+| ~~Widgets de evaluaciones y alerta de prod~~ | **Arreglado**: `17b` crea `ops_eval_results` y la vista de monitoreo (22.7) | Recargar el dashboard de prod para confirmarlo |
 | ~~Resolver el EXTRA +3 del lago~~ | **Aprobado por Nahuel en la App** y aplicado: reconciliación OK | — |
 
 ## Qué aprendí en la v3
