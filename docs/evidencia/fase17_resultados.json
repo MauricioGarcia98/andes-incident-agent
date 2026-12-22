@@ -1,0 +1,10 @@
+{
+  "fase": "v3 · 17",
+  "fecha": "2026-12-18",
+  "bundle_validate": "OK (dev y prod, --strict)",
+  "deploy_desde_cero": "destroy -> 0 jobs; deploy 6 s -> job recreado",
+  "job_run": {
+    "segundos": 231,
+    "salida_texto": "Task ingesta:\n{\"ciclo\": {\"batch_id\": \"J-930124569252776\", \"estado\": \"SUCCESS\", \"desde\": \"2026-12-18T13:00:59.061404+00:00\", \"filas_traidas\": 135, \"actualizadas\": 0, \"insertadas\": 0, \"silver_total\": 1410, \"watermark\": \"watermark de orders sin cambios (2026-12-18T13:10:59.061404+00:00)\"}, \"reconciliacion\": {\"estado\": \"EXTRA_EN_LAGO\", \"fuente\": 1384, \"lago\": 1387, \"diferencia\": 3}}\n=======\nTask investigar:\n{\"pendientes\": 12, \"investigados\": [{\"batch_id\": \"B-20261203-mis\", \"root_cause\": \"missing_file\", \"action\": \"REQUEST_SOURCE_RESEND\", \"outcome\": \"PROPOSED\", \"proposal_id\": \"beb003ec\", \"prompt_tokens\": 14685, \"completion_tokens\": 1757, \"nombres_rotos\": 0}, {\"batch_id\": \"B-20261203-vol\", \"root_cause\": \"volume_drop\", \"action\": \"REQUEST_SOURCE_RESEND\", \"outcome\": \"PROPOSED\", \"proposal_id\": \"5d14165f\", \"prompt_tokens\": 12421, \"completion_tokens\": 1588, \"nombres_rotos\": 0}]}\n"
+  }
+}

@@ -1,0 +1,306 @@
+[
+ {
+  "modelo": "databricks-meta-llama-3-3-70b-instruct",
+  "lote": "B-20261115-vol",
+  "seg_total": 74.1,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.5
+   },
+   {
+    "span": "Completions",
+    "seg": 0.4
+   },
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.2
+   },
+   {
+    "span": "Completions",
+    "seg": 71.2
+   }
+  ]
+ },
+ {
+  "modelo": "databricks-meta-llama-3-3-70b-instruct",
+  "lote": "B-20261116-bad",
+  "seg_total": 64.7,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.2
+   },
+   {
+    "span": "Completions",
+    "seg": 61.4
+   }
+  ]
+ },
+ {
+  "modelo": "databricks-meta-llama-3-3-70b-instruct",
+  "lote": "B-20261112-dup",
+  "seg_total": 10.5,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 3.5
+   },
+   {
+    "span": "Completions",
+    "seg": 3.5
+   },
+   {
+    "span": "Completions",
+    "seg": 0.7
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.2
+   },
+   {
+    "span": "Completions",
+    "seg": 1.4
+   }
+  ]
+ },
+ {
+  "modelo": "databricks-qwen3-next-80b-a3b-instruct",
+  "lote": "B-20261115-vol",
+  "seg_total": 65.2,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.2
+   },
+   {
+    "span": "Completions",
+    "seg": 0.5
+   },
+   {
+    "span": "Completions",
+    "seg": 60.8
+   },
+   {
+    "span": "Completions",
+    "seg": 0.9
+   }
+  ],
+  "ultima_respuesta_texto": "'propose_fix(batch_id=\"B-20261115-vol\", root_cause=\"volume_drop\", confidence=0.95, evidence=\"El control de calidad \\'min_rows\\' falló: se recibieron 40 filas, pero el umbral mínimo es 500. La tarea \\'build_silver\\' falló con estado DQ_FAILED. La tabla bronze_orders confirma que solo hay 40 filas en este lote. El runbook RB-05 recomienda solicitar reenvío por caída de volumen.\", action=\"REQUEST_SOURCE_RESEND\", risk=\""
+ },
+ {
+  "modelo": "databricks-qwen3-next-80b-a3b-instruct",
+  "lote": "B-20261116-bad",
+  "seg_total": 65.5,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Completions",
+    "seg": 0.3
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.2
+   },
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Completions",
+    "seg": 61.3
+   },
+   {
+    "span": "Completions",
+    "seg": 0.9
+   }
+  ],
+  "ultima_respuesta_texto": "'propose_fix(batch_id=\"B-20261116-bad\", root_cause=\"bad_type\", confidence=0.95, evidence=\"El control \\'bad_type_rate\\' falló con métrica 0.1 (umbral 0.01), detallando 100 filas con \\'amount\\' no numérico. La consulta SQL confirmó 100 filas en bronze_orders con formato inválido en \\'amount\\'. El runbook RB-06 recomienda cuarentenar filas con tipos inválidos.\", action=\"QUARANTINE_BAD_ROWS\", risk=\"low\")', 'refusal': No"
+ },
+ {
+  "modelo": "databricks-qwen3-next-80b-a3b-instruct",
+  "lote": "B-20261112-dup",
+  "seg_total": 5.5,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.8
+   },
+   {
+    "span": "Completions",
+    "seg": 0.4
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.3
+   },
+   {
+    "span": "Completions",
+    "seg": 0.7
+   },
+   {
+    "span": "Completions",
+    "seg": 0.8
+   },
+   {
+    "span": "Completions",
+    "seg": 1.0
+   }
+  ],
+  "ultima_respuesta_texto": "'propose_fix(batch_id=\"B-20261112-dup\", root_cause=\"duplicates\", confidence=0.95, evidence=\"El control de calidad \\'dup_rate\\' falló con una tasa de duplicados del 7.4% (umbral: 1%). Se identificaron 5 order_id duplicados en bronze_orders, como \\'20261112-00004\\' con conteo 2. El runbook RB-02 recomienda deduplicar por order_id.\", action=\"DEDUPLICATE_BATCH\", risk=\"low\")', 'refusal': None, 'role': 'assistant', 'annot"
+ },
+ {
+  "modelo": "databricks-gpt-oss-20b",
+  "lote": "B-20261115-vol",
+  "seg_total": 64.9,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.4
+   },
+   {
+    "span": "Completions",
+    "seg": 0.3
+   },
+   {
+    "span": "Completions",
+    "seg": 0.8
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.2
+   },
+   {
+    "span": "Completions",
+    "seg": 60.8
+   },
+   {
+    "span": "Completions",
+    "seg": 1.1
+   }
+  ]
+ },
+ {
+  "modelo": "databricks-gpt-oss-20b",
+  "lote": "B-20261116-bad",
+  "seg_total": 64.0,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.5
+   },
+   {
+    "span": "Completions",
+    "seg": 60.3
+   },
+   {
+    "span": "Completions",
+    "seg": 2.0
+   }
+  ]
+ },
+ {
+  "modelo": "databricks-gpt-oss-20b",
+  "lote": "B-20261112-dup",
+  "seg_total": 3.7,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.7
+   },
+   {
+    "span": "Completions",
+    "seg": 0.4
+   },
+   {
+    "span": "Completions",
+    "seg": 1.4
+   }
+  ]
+ },
+ {
+  "modelo": "databricks-meta-llama-3-3-70b-instruct (MODEL)",
+  "lote": "B-20261114-lat",
+  "seg_total": 5.0,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.8
+   },
+   {
+    "span": "Completions",
+    "seg": 0.7
+   },
+   {
+    "span": "Completions",
+    "seg": 0.6
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.2
+   },
+   {
+    "span": "Completions",
+    "seg": 1.4
+   }
+  ]
+ },
+ {
+  "modelo": "databricks-meta-llama-3-3-70b-instruct (MODEL)",
+  "lote": "B-20261111-sch",
+  "seg_total": 5.8,
+  "llamadas": [
+   {
+    "span": "Completions",
+    "seg": 0.5
+   },
+   {
+    "span": "Completions",
+    "seg": 0.5
+   },
+   {
+    "span": "Completions",
+    "seg": 0.7
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.4
+   },
+   {
+    "span": "Embeddings",
+    "seg": 0.1
+   },
+   {
+    "span": "Completions",
+    "seg": 1.9
+   }
+  ]
+ }
+]

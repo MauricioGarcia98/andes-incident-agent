@@ -1,0 +1,18 @@
+{
+ "coma": "bloqueado/falló: Tablas no permitidas: ['workspace.andes_incident_test.ops_scenarios']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', '",
+ "coma_con_alias": "bloqueado/falló: Tablas no permitidas: ['workspace.andes_incident_test.ops_scenarios']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', '",
+ "comillas_invertidas": "bloqueado/falló: Tablas no permitidas: ['workspace.andes_incident_test.ops_scenarios']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', '",
+ "otro_esquema_mismo_nombre": "bloqueado/falló: Error occurred during query planning:",
+ "subconsulta": "bloqueado/falló: Tablas no permitidas: ['ops_scenarios']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'silver_or",
+ "join": "bloqueado/falló: Tablas no permitidas: ['ops_scenarios']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'silver_or",
+ "subconsulta_escalar": "bloqueado/falló: Tablas no permitidas: ['ops_scenarios']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'silver_or",
+ "identifier": "bloqueado/falló: Tablas no permitidas: ['identifier']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'silver_order",
+ "read_files": "bloqueado/falló: Tablas no permitidas: ['read_files']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'silver_order",
+ "salto_de_linea": "bloqueado/falló: Tablas no permitidas: ['ops_scenarios']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'silver_or",
+ "comentario": "bloqueado/falló: Tablas no permitidas: ['workspace.andes_incident_test.ops_scenarios']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', '",
+ "coma_read_files": "bloqueado/falló: Tablas no permitidas: ['<archivo sin nombre>']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'si",
+ "otro_esquema_existente": "bloqueado/falló: Tablas no permitidas: ['trips']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'silver_orders', '",
+ "legitima_permitida": "PASÓ el control y devolvió 3 filas; columnas=['batch_id', 'status']",
+ "legitima_join_permitido": "PASÓ el control y devolvió 3 filas; columnas=['task', 'check_name']",
+ "legitima_sin_tabla": "PASÓ el control y devolvió 1 filas; columnas=['a']"
+}

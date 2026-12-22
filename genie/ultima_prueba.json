@@ -1,0 +1,98 @@
+[
+  {
+    "pregunta": "¿Cuántas propuestas están pendientes de aprobación?",
+    "esperado": "21",
+    "estado": "MessageStatus.COMPLETED",
+    "segundos": 14.0,
+    "sql": "SELECT count(*) AS pendientes FROM workspace.andes_incident_test.ops_incident_proposals WHERE status = 'PENDING_APPROVAL'",
+    "filas": [
+      [
+        "21"
+      ]
+    ],
+    "texto": "Hay **21 propuestas** con status = 'PENDING_APPROVAL', es decir, pendientes de aprobación. Este es el total actual de propuestas en esa condición según los datos consultados."
+  },
+  {
+    "pregunta": "¿Qué tienda vendió más en total y cuánto?",
+    "esperado": "S03 39180.91",
+    "estado": "MessageStatus.COMPLETED",
+    "segundos": 18.9,
+    "sql": "WITH ventas_por_tienda AS (\n  SELECT \n    `store_id`, \n    SUM(`ventas`) AS total_ventas\n  FROM `workspace`.`andes_incident_test`.`ldp_gold_ventas_diarias`\n  WHERE `store_id` IS NOT NULL AND `ventas` IS NOT NULL\n  GROUP BY `store_id`\n)\nSELECT \n  `store_id`, \n  `total_ventas`\nFROM (\n  SELECT \n    `store_id`, \n    `total_ventas`,\n    RANK() OVER (ORDER BY `total_ventas` DESC) AS rnk\n  FROM ventas_por_tienda\n)\nWHERE rnk = 1",
+    "filas": [
+      [
+        "S03",
+        "39180.91"
+      ]
+    ],
+    "texto": "La tienda que vendió más en total fue **S03** con un monto de **39180.91**. No hay otras tiendas con un total de ventas superior en los datos analizados."
+  },
+  {
+    "pregunta": "¿Cuántos tokens consumió el agente en total?",
+    "esperado": "156267",
+    "estado": "MessageStatus.COMPLETED",
+    "segundos": 13.2,
+    "sql": "SELECT SUM(prompt_tokens + completion_tokens) AS tokens_totales FROM `workspace`.`andes_incident_test`.`ops_agent_audit` WHERE prompt_tokens IS NOT NULL AND completion_tokens IS NOT NULL",
+    "filas": [
+      [
+        "156267"
+      ]
+    ],
+    "texto": "El agente consumió un total de **156,267 tokens** según los registros disponibles. Este valor corresponde a la suma de los tokens utilizados en prompts y completions."
+  },
+  {
+    "pregunta": "¿Qué lotes tienen diferencia en la reconciliación?",
+    "esperado": "J-930124569252776, S-20261218-03, INC-006",
+    "estado": "MessageStatus.COMPLETED",
+    "segundos": 12.5,
+    "sql": "SELECT `batch_id`, `fuente`, `total_fuente`, `total_lago`, `diferencia`, `estado`, `verificado_en` FROM `workspace`.`andes_incident_test`.`ops_reconciliation` WHERE `estado` IS NOT NULL AND `estado` <> 'OK'",
+    "filas": [
+      [
+        "J-930124569252776",
+        "orders",
+        "1384",
+        "1387",
+        "3",
+        "EXTRA_EN_LAGO",
+        "2026-12-18T14:19:25.784Z"
+      ],
+      [
+        "S-20261218-03",
+        "orders",
+        "1384",
+        "1387",
+        "3",
+        "EXTRA_EN_LAGO",
+        "2026-12-18T13:11:29.019Z"
+      ],
+      [
+        "INC-006",
+        "orders",
+        "1302",
+        "1305",
+        "3",
+        "EXTRA_EN_LAGO",
+        "2026-12-18T12:43:14.108Z"
+      ]
+    ],
+    "texto": "Los lotes con diferencia en la reconciliación son:\n- **J-930124569252776** (fuente: orders, diferencia: 3)\n- **S-20261218-03** (fuente: orders, diferencia: 3)\n- **INC-006** (fuente: orders, diferencia: 3)\nTodos los lotes presentan una diferencia de 3 y el estado es \"EXTRA_EN_LAGO\"."
+  },
+  {
+    "pregunta": "¿En qué ciudades vivió el cliente C00078, en orden?",
+    "esperado": "La Plata → Córdoba → Salta",
+    "estado": "MessageStatus.COMPLETED",
+    "segundos": 13.6,
+    "sql": "SELECT ldp_dim_customers.city\nFROM workspace.andes_incident_test.ldp_dim_customers\nWHERE ldp_dim_customers.customer_id = 'C00078'\n  AND ldp_dim_customers.city IS NOT NULL\n  AND ldp_dim_customers.__START_AT IS NOT NULL\nORDER BY ldp_dim_customers.__START_AT ASC",
+    "filas": [
+      [
+        "La Plata"
+      ],
+      [
+        "Córdoba"
+      ],
+      [
+        "Salta"
+      ]
+    ],
+    "texto": "El cliente **C00078** vivió en las ciudades de **La Plata**, **Córdoba** y **Salta**, en ese orden. Estos datos reflejan el historial completo de ciudades registradas para este cliente."
+  }
+]

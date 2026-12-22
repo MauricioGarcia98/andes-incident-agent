@@ -1,0 +1,619 @@
+{
+  "chat": {
+    "databricks-gpt-oss-20b": {
+      "hola_max10": {
+        "seg": 0.9,
+        "tokens": 119,
+        "finish": "length",
+        "texto": "",
+        "tool_calls": []
+      },
+      "hola_max300": {
+        "seg": 0.5,
+        "tokens": 153,
+        "finish": "stop",
+        "texto": "hola",
+        "tool_calls": []
+      },
+      "tools_auto": {
+        "seg": 0.3,
+        "tokens": 180,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_required": {
+        "seg": 0.5,
+        "tokens": 180,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_forzada": {
+        "seg": 1.6,
+        "tokens": 180,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "agente_paso1": {
+        "seg": 0.7,
+        "tokens": 257,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "consultar_lote",
+            "args": "{\"batch_id\":\"B-0007\"}"
+          }
+        ],
+        "args_correctos": true
+      },
+      "agente_paso2": {
+        "seg": 2.0,
+        "tokens": 556,
+        "finish": "stop",
+        "texto": "El lote **B‑0007** no cumplió con los controles de calidad de datos.  \n- **Tarea**: `dq_checks` (verificación de calidad de datos).  \n- **Resultado**: `FAIL`.  ",
+        "tool_calls": []
+      }
+    },
+    "databricks-gpt-oss-120b": {
+      "hola_max10": {
+        "seg": 0.3,
+        "tokens": 119,
+        "finish": "length",
+        "texto": "",
+        "tool_calls": []
+      },
+      "hola_max300": {
+        "seg": 1.1,
+        "tokens": 150,
+        "finish": "stop",
+        "texto": "hola",
+        "tool_calls": []
+      },
+      "tools_auto": {
+        "seg": 0.7,
+        "tokens": 194,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_required": {
+        "seg": 0.8,
+        "tokens": 194,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_forzada": {
+        "seg": 1.9,
+        "tokens": 193,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "agente_paso1": {
+        "seg": 0.7,
+        "tokens": 261,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "consultar_lote",
+            "args": "{\n  \"batch_id\": \"B-0007\"\n}"
+          }
+        ],
+        "args_correctos": true
+      },
+      "agente_paso2": {
+        "seg": 8.4,
+        "tokens": 827,
+        "finish": "stop",
+        "texto": "**Resultado de la investigación del lote B‑0007**\n\n| Campo | Valor |\n|-------|-------|\n| **Batch ID** | B‑0007 |\n| **Tarea** | dq_checks (controles de calidad d",
+        "tool_calls": []
+      }
+    },
+    "databricks-meta-llama-3-3-70b-instruct": {
+      "hola_max10": {
+        "seg": 0.3,
+        "tokens": 47,
+        "finish": "stop",
+        "texto": "hola",
+        "tool_calls": []
+      },
+      "hola_max300": {
+        "seg": 0.2,
+        "tokens": 47,
+        "finish": "stop",
+        "texto": "hola",
+        "tool_calls": []
+      },
+      "tools_auto": {
+        "seg": 0.7,
+        "tokens": 683,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_required": {
+        "seg": 0.4,
+        "tokens": 654,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_forzada": {
+        "seg": 0.5,
+        "tokens": 654,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "agente_paso1": {
+        "seg": 0.5,
+        "tokens": 866,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "consultar_lote",
+            "args": "{\"batch_id\": \"B-0007\"}"
+          }
+        ],
+        "args_correctos": true
+      },
+      "agente_paso2": {
+        "seg": 1.9,
+        "tokens": 1026,
+        "finish": "stop",
+        "texto": "El lote B-0007 falló debido a que el chequeo de calidad \"dup_rate\" (probablemente relacionado con la tasa de duplicados) obtuvo un valor de 0.05, lo que supera ",
+        "tool_calls": []
+      }
+    },
+    "databricks-llama-4-maverick": {
+      "hola_max10": {
+        "seg": 0.6,
+        "tokens": 22,
+        "finish": "stop",
+        "texto": "hola",
+        "tool_calls": []
+      },
+      "hola_max300": {
+        "seg": 0.4,
+        "tokens": 22,
+        "finish": "stop",
+        "texto": "hola",
+        "tool_calls": []
+      },
+      "tools_auto": {
+        "seg": 0.4,
+        "tokens": 404,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_required": {
+        "seg": 0.9,
+        "tokens": 353,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_forzada": {
+        "seg": 0.7,
+        "tokens": 335,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{\n    }"
+          }
+        ]
+      },
+      "agente_paso1": {
+        "seg": 0.5,
+        "tokens": 515,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "consultar_lote",
+            "args": "{\"batch_id\": \"B-0007\"}"
+          }
+        ],
+        "args_correctos": true
+      },
+      "agente_paso2": {
+        "seg": 1.4,
+        "tokens": 653,
+        "finish": "stop",
+        "texto": "El lote B-0007 falló debido a que la tasa de duplicados (dup_rate) superó el umbral permitido. La métrica dup_rate fue de 0.05, mientras que el umbral estableci",
+        "tool_calls": []
+      }
+    },
+    "databricks-qwen3-next-80b-a3b-instruct": {
+      "hola_max10": {
+        "seg": 0.3,
+        "tokens": 20,
+        "finish": "stop",
+        "texto": "hola",
+        "tool_calls": []
+      },
+      "hola_max300": {
+        "seg": 0.2,
+        "tokens": 20,
+        "finish": "stop",
+        "texto": "hola",
+        "tool_calls": []
+      },
+      "tools_auto": {
+        "seg": 0.3,
+        "tokens": 171,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_required": {
+        "seg": 0.3,
+        "tokens": 170,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_forzada": {
+        "error": "BadRequestError: Error code: 400 - Model output is not in expected format, adjust parameters or prompt and try again.\n",
+        "seg": 6.5
+      },
+      "agente_paso1": {
+        "seg": 0.4,
+        "tokens": 320,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "consultar_lote",
+            "args": "{\"batch_id\": \"B-0007\"}"
+          }
+        ],
+        "args_correctos": true
+      },
+      "agente_paso2": {
+        "seg": 0.6,
+        "tokens": 464,
+        "finish": "stop",
+        "texto": "El lote B-0007 falló en la verificación de calidad de datos (dq_checks) debido a una tasa de duplicados (dup_rate) del 5% (0.05), que supera el umbral permitido",
+        "tool_calls": []
+      }
+    },
+    "databricks-qwen35-122b-a10b": {
+      "hola_max10": {
+        "seg": 0.4,
+        "tokens": 29,
+        "finish": "length",
+        "texto": [
+          {
+            "type": "reasoning",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "Thinking Process:\n\n1.  **Analyze"
+              }
+            ]
+          }
+        ],
+        "tool_calls": []
+      },
+      "hola_max300": {
+        "seg": 3.8,
+        "tokens": 254,
+        "finish": "stop",
+        "texto": [
+          {
+            "type": "reasoning",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "Thinking Process:\n\n1.  **Analyze the Request:**\n    *   Input: \"Respondé solo con la palabra: hola\" (Respond only with the word: hola).\n    *   Language: Spanish.\n    *   Constraint: \"Solo con la palabra\" (Only with the word).\n    *   Target word: \"hola\".\n\n2.  **Determine the Output:**\n    *   The user wants exactly the word \"hola\".\n    *   No punctuation, no extra text, no explanations.\n\n3.  **Verify Constraints:**\n    *   Must be Spanish (implied by the prompt).\n    *   Must be exactly \"hola\".\n\n4.  **Final Decision:**\n    *   Output: hola\n\n5.  **Execution:**\n    *   Write \"hola\".\n\n6.  **Review against safety guidelines:**\n    *   No sensitive content.\n    *   No policy violations.\n    *   Simple compliance task.\n\n7.  **Final Output Generation:**\n    *   hola"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "hola"
+          }
+        ],
+        "tool_calls": []
+      },
+      "tools_auto": {
+        "seg": 1.6,
+        "tokens": 342,
+        "finish": "tool_calls",
+        "texto": [
+          {
+            "type": "reasoning",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "The user is asking \"What time is it?\" in Spanish and specifically asking me to use the tool. I have a function called \"obtener_hora\" that returns the current time. I should call this function to get the current time."
+              }
+            ]
+          }
+        ],
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_required": {
+        "seg": 1.4,
+        "tokens": 341,
+        "finish": "tool_calls",
+        "texto": [
+          {
+            "type": "reasoning",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "The user is asking \"What time is it?\" in Spanish and specifically asking me to use the tool. I have a function called \"obtener_hora\" that returns the current time. I should call this function to get the current time."
+              }
+            ]
+          }
+        ],
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_forzada": {
+        "seg": 1.6,
+        "tokens": 331,
+        "finish": "tool_calls",
+        "texto": [
+          {
+            "type": "reasoning",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "The user is asking \"What time is it?\" in Spanish and specifically asking me to use the tool. I have a function called \"obtener_hora\" that returns the current time. I should call this function to get the current time."
+              }
+            ]
+          }
+        ],
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{\n  \t}"
+          }
+        ]
+      },
+      "agente_paso1": {
+        "seg": 2.2,
+        "tokens": 504,
+        "finish": "tool_calls",
+        "texto": [
+          {
+            "type": "reasoning",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "El usuario quiere que investigue el lote B-0007 para ver qué falló. Tengo una herramienta llamada \"consultar_lote\" que me permite obtener las ejecuciones y controles de calidad de un lote. Necesito usar esta herramienta con el batch_id \"B-0007\"."
+              }
+            ]
+          }
+        ],
+        "tool_calls": [
+          {
+            "name": "consultar_lote",
+            "args": "{\"batch_id\": \"B-0007\"}"
+          }
+        ],
+        "args_correctos": true
+      },
+      "agente_paso2": {
+        "seg": 6.7,
+        "tokens": 930,
+        "finish": "stop",
+        "texto": [
+          {
+            "type": "reasoning",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "Los resultados muestran que el lote B-0007 falló. Veo que:\n- La tarea era \"dq_checks\" (controles de calidad de datos)\n- El estado es \"FAIL\" (falló)\n- El control específico que falló fue \"dup_rate\" (tasa de duplicados)\n- El métrico fue 0.05 (5%)\n- El umbral era 0.0 (0%)\n\nEsto significa que el lote falló porque tenía una tasa de duplicados del 5%, cuando el umbral permitido era 0% (cero duplicados permitidos)."
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "El lote **B-0007** falló en los controles de calidad de datos. Aquí están los detalles:\n\n| Parámetro | Valor |\n|-----------|-------|\n| **Tarea** | dq_checks (controles de calidad de datos) |\n| **Estado** | FAIL (falló) |\n| **Control** | dup_rate (tasa de duplicados) |\n| **Métrica** | 0.05 (5%) |\n| **Umbral** | 0.0 (0%) |\n\n**¿Qué falló?**\n\nEl lote falló porque detectó una **tasa de duplicados del 5%**, cuando el umbral permitido era **0%** (cero duplicados). Esto significa que el 5% de los registros en este lote son duplicados, lo cual no cumple con los estándares de calidad de datos establecidos.\n\n**Recomendación:** Se debe investigar la fuente de datos para identificar por qué se están generando registros duplicados y corregir el proceso de ingesta antes de reprocesar el lote."
+          }
+        ],
+        "tool_calls": []
+      }
+    },
+    "databricks-gemma-3-12b": {
+      "hola_max10": {
+        "seg": 0.2,
+        "tokens": 20,
+        "finish": "stop",
+        "texto": "Hola\n",
+        "tool_calls": []
+      },
+      "hola_max300": {
+        "seg": 0.2,
+        "tokens": 20,
+        "finish": "stop",
+        "texto": "Hola\n",
+        "tool_calls": []
+      },
+      "tools_auto": {
+        "seg": 0.3,
+        "tokens": 443,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_required": {
+        "seg": 0.6,
+        "tokens": 529,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "tools_forzada": {
+        "seg": 0.3,
+        "tokens": 505,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "obtener_hora",
+            "args": "{}"
+          }
+        ]
+      },
+      "agente_paso1": {
+        "seg": 0.3,
+        "tokens": 657,
+        "finish": "tool_calls",
+        "texto": "",
+        "tool_calls": [
+          {
+            "name": "consultar_lote",
+            "args": "{\"batch_id\": \"B-0007\"}"
+          }
+        ],
+        "args_correctos": true
+      },
+      "agente_paso2": {
+        "seg": 0.9,
+        "tokens": 787,
+        "finish": "stop",
+        "texto": "El lote B-0007 falló en la tarea de controles de calidad (dq_checks). Específicamente, la verificación \"dup_rate\" falló con una métrica de 0.05, superando el um",
+        "tool_calls": []
+      }
+    }
+  },
+  "tokens_chat_totales": 16701,
+  "embeddings": {
+    "databricks-gte-large-en": {
+      "dim": 1024,
+      "aciertos": "4/5",
+      "seg": 8.8,
+      "detalle": {
+        "order_id repetidos": "top1=RB-02 (0.756) top2=RB-03 (0.656) esperado=RB-02",
+        "archivo no encontrado": "top1=RB-09 (0.692) top2=RB-04 (0.668) esperado=RB-09",
+        "el monto viene con texto N/A": "top1=RB-06 (0.734) top2=RB-03 (0.707) esperado=RB-06",
+        "llegaron menos filas que siempre": "top1=RB-05 (0.666) top2=RB-02 (0.648) esperado=RB-05",
+        "cambiaron los nombres de las columnas": "top1=RB-05 (0.720) top2=RB-01 (0.711) esperado=RB-01"
+      }
+    },
+    "databricks-bge-large-en": {
+      "dim": 1024,
+      "aciertos": "4/5",
+      "seg": 8.8,
+      "detalle": {
+        "order_id repetidos": "top1=RB-02 (0.805) top2=RB-03 (0.746) esperado=RB-02",
+        "archivo no encontrado": "top1=RB-09 (0.748) top2=RB-01 (0.685) esperado=RB-09",
+        "el monto viene con texto N/A": "top1=RB-06 (0.722) top2=RB-09 (0.679) esperado=RB-06",
+        "llegaron menos filas que siempre": "top1=RB-08 (0.668) top2=RB-05 (0.659) esperado=RB-05",
+        "cambiaron los nombres de las columnas": "top1=RB-01 (0.782) top2=RB-05 (0.713) esperado=RB-01"
+      }
+    },
+    "databricks-qwen3-embedding-0-6b": {
+      "dim": 1024,
+      "aciertos": "5/5",
+      "seg": 8.7,
+      "detalle": {
+        "order_id repetidos": "top1=RB-02 (0.755) top2=RB-03 (0.623) esperado=RB-02",
+        "archivo no encontrado": "top1=RB-09 (0.694) top2=RB-04 (0.612) esperado=RB-09",
+        "el monto viene con texto N/A": "top1=RB-06 (0.737) top2=RB-04 (0.565) esperado=RB-06",
+        "llegaron menos filas que siempre": "top1=RB-05 (0.561) top2=RB-04 (0.536) esperado=RB-05",
+        "cambiaron los nombres de las columnas": "top1=RB-01 (0.663) top2=RB-03 (0.509) esperado=RB-01"
+      }
+    }
+  },
+  "eventos_429": [],
+  "pausa_entre_llamadas_s": 4
+}

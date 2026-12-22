@@ -1,0 +1,11 @@
+# Fase 23a: dashboard AI/BI de operación del agente.
+# El JSON lo genera tools/build_dashboard.py. Las consultas no llevan catálogo ni
+# esquema: dataset_catalog / dataset_schema los completan según el target (dev/prod).
+resources:
+  dashboards:
+    andes_operacion:
+      display_name: "Andes · Operación del agente"
+      file_path: ../dashboards/andes_operacion.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema}

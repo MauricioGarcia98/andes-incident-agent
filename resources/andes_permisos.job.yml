@@ -1,0 +1,14 @@
+# Fase 22a: prueba de permisos mínimos. Corre como la identidad técnica e intenta cosas prohibidas.
+resources:
+  jobs:
+    andes_probar_permisos:
+      name: andes-probar-permisos
+      run_as:
+        service_principal_name: ${var.job_runner}
+      parameters:
+        - name: schema
+          default: ${var.schema}
+      tasks:
+        - task_key: probar
+          notebook_task:
+            notebook_path: ../notebooks/22d_probar_permisos.py

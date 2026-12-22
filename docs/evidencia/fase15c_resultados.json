@@ -1,0 +1,77 @@
+{
+ "antes": {
+  "silver": 1415,
+  "silver_borrados": 26,
+  "fuente": 1409,
+  "fuente_vigentes": 1389,
+  "watermark": "2026-12-18 14:37:21.789133+00:00"
+ },
+ "1_campo_nuevo": {
+  "ciclo": {
+   "batch_id": "T15C-1",
+   "estado": "BLOCKED_BY_CONTROL",
+   "control": "verificar_contrato",
+   "detalle": "contrato_campos_extra: Campos que el contrato no conoce: ['discount_code']",
+   "desde": "2026-12-18T14:27:21.789133+00:00",
+   "watermark": "2026-12-18 14:37:21.789133+00:00"
+  },
+  "filas_en_bronze": 0,
+  "fallas": [
+   {
+    "check_name": "contrato_campos_extra",
+    "detail": "Campos que el contrato no conoce: ['discount_code']"
+   }
+  ],
+  "despues": {
+   "silver": 1415,
+   "silver_borrados": 26,
+   "fuente": 1409,
+   "fuente_vigentes": 1389,
+   "watermark": "2026-12-18 14:37:21.789133+00:00"
+  }
+ },
+ "2_alta_vieja": {
+  "pedido": "O001416",
+  "ciclo": {
+   "batch_id": "T15C-2",
+   "estado": "SUCCESS",
+   "desde": "2026-12-18T14:27:21.789133+00:00",
+   "filas_traidas": 5,
+   "actualizadas": 0,
+   "insertadas": 0,
+   "silver_total": 1415,
+   "watermark": "watermark de orders sin cambios (2026-12-18T14:37:21.789133+00:00)"
+  },
+  "reconciliar": {
+   "estado": "FALTAN_EN_LAGO",
+   "fuente": 1390,
+   "lago": 1389,
+   "diferencia": -1
+  }
+ },
+ "3_respaldo": {
+  "filas_traidas": 1410,
+  "merge": {
+   "actualizadas": 0,
+   "insertadas": 1
+  },
+  "reconciliar": {
+   "estado": "OK",
+   "fuente": 1390,
+   "lago": 1390,
+   "diferencia": 0
+  }
+ },
+ "4_despues_de_limpiar": {
+  "silver": 1415,
+  "silver_borrados": 26,
+  "fuente": 1409,
+  "fuente_vigentes": 1389,
+  "watermark": "2026-12-18 14:37:21.789133+00:00"
+ },
+ "quedo_como_estaba": true,
+ "_corrida": {
+  "estado": "SUCCESS",
+  "segundos": 158
+ }
+}

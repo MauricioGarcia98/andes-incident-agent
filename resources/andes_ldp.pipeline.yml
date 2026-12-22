@@ -1,0 +1,15 @@
+resources:
+  pipelines:
+    andes_ldp:
+      name: andes-ldp-v3
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      serverless: true
+      continuous: false             # se corre a pedido (o como tarea del Job), no está prendido siempre
+      root_path: ../pipelines/andes_ldp
+      libraries:
+        - glob:
+            include: ../pipelines/andes_ldp/transformations/**
+      configuration:
+        andes.raiz: ${workspace.file_path}
+        andes.raw: /Volumes/${var.catalog}/${var.schema}/landing/raw

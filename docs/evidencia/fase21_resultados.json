@@ -1,0 +1,22 @@
+{
+  "fase": "v3 · 21",
+  "segundos": 94,
+  "salida": {
+    "INC-008": {
+      "ok": true,
+      "detalle": "19 controles en PASS (contrato v1)"
+    },
+    "S-20261218-04": {
+      "ok": false,
+      "detalle": "contrato_amount_tipo: amount llegó como string; el contrato espera ['bigint', 'double']"
+    },
+    "INC-007": {
+      "ok": false,
+      "detalle": "contrato_amount_tipo: amount llegó como string; el contrato espera ['bigint', 'double']"
+    },
+    "valores_fabricados": {
+      "ok": false,
+      "detalle": "contrato_status_valores: 1 filas no cumplen; contrato_amount_minimo: 1 filas no cumplen"
+    }
+  }
+}

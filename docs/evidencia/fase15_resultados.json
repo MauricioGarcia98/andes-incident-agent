@@ -1,0 +1,174 @@
+{
+  "fase": "v2 · 15",
+  "fecha": "2026-12-18",
+  "notebook": "15b_probar_reconciliacion",
+  "duracion_s": 177,
+  "estado": "SUCCESS",
+  "salida": {
+    "amount_al_empezar": "numeric",
+    "watermark_al_empezar": "2026-12-18 09:02:41.399811+00:00",
+    "1_reconciliar_inicial": {
+      "estado": "OK",
+      "fuente": 1305,
+      "lago": 1305,
+      "diferencia": 0
+    },
+    "2_calculo_extension": {
+      "total_lago": 1320,
+      "total_del_lote_INC-005": 140,
+      "diferencia": 1180,
+      "diagnostico_que_daria": "EXTRA_EN_LAGO"
+    },
+    "3_borrado_fisico": {
+      "mutar": {
+        "altas_pedidas": 0,
+        "altas_insertadas": 0,
+        "cambios": 0,
+        "bajas_logicas": 0,
+        "bajas_fisicas": [
+          "O001297",
+          "O000263",
+          "O000948"
+        ]
+      },
+      "eran_vigentes_en_lago": [
+        "O000263",
+        "O000948",
+        "O001297"
+      ],
+      "ciclo": {
+        "batch_id": "INC-006",
+        "estado": "SUCCESS",
+        "desde": "2026-12-18T08:52:41.399811+00:00",
+        "filas_traidas": 139,
+        "actualizadas": 0,
+        "insertadas": 0,
+        "silver_total": 1320,
+        "watermark": "watermark de orders sin cambios (2026-12-18T09:02:41.399811+00:00)"
+      },
+      "reconciliar": {
+        "estado": "EXTRA_EN_LAGO",
+        "fuente": 1302,
+        "lago": 1305,
+        "diferencia": 3
+      }
+    },
+    "4_frenos": {
+      "a_lista_incompleta": "IngestaIncompleta: /orders: la fuente informó 1317 filas y recibí 1217 en 7 páginas",
+      "b_lista_recortada": {
+        "marcados": 0,
+        "rechazado": "habría que marcar 305 de 1305 (23%); máximo permitido 5%"
+      },
+      "borrados_en_lago_antes": 15,
+      "borrados_en_lago_despues": 15
+    },
+    "5_resolver": {
+      "candidatos": [
+        "O000263",
+        "O000948",
+        "O001297"
+      ],
+      "coinciden_con_los_borrados": true,
+      "marcar": {
+        "marcados": 3,
+        "ids": [
+          "O000263",
+          "O000948",
+          "O001297"
+        ]
+      },
+      "reconciliar": {
+        "estado": "OK",
+        "fuente": 1302,
+        "lago": 1302,
+        "diferencia": 0
+      }
+    },
+    "6_contrato": {
+      "tipo_en_fuente": "character varying",
+      "mutar": {
+        "altas_pedidas": 5,
+        "altas_insertadas": 5,
+        "cambios": 0,
+        "bajas_logicas": 0,
+        "bajas_fisicas": []
+      },
+      "ciclo_con_contrato": {
+        "batch_id": "INC-007",
+        "estado": "BLOCKED_BY_CONTROL",
+        "control": "verificar_contrato",
+        "detalle": "contrato_amount_tipo: amount llegó como string; el contrato espera ['bigint', 'double']",
+        "desde": "2026-12-18T08:52:41.399811+00:00",
+        "watermark": "2026-12-18 09:02:41.399811+00:00"
+      },
+      "watermark_antes": "2026-12-18 09:02:41.399811+00:00",
+      "watermark_despues": "2026-12-18 09:02:41.399811+00:00",
+      "silver_antes": 1320,
+      "silver_despues": 1320,
+      "dq_results": [
+        {
+          "check_name": "contrato_amount_tipo",
+          "status": "FAIL",
+          "detail": "amount llegó como string; el contrato espera ['bigint', 'double']"
+        }
+      ],
+      "sin_contrato_tipo_leido": "string",
+      "sin_contrato_cast_decimal": {
+        "filas": 144,
+        "nulos_tras_cast": 0
+      },
+      "sin_contrato_escritura_bronze": "pasó; amount quedó como double",
+      "tipo_restaurado": "numeric"
+    },
+    "7_recuperacion": {
+      "ciclo": {
+        "batch_id": "INC-008",
+        "estado": "SUCCESS",
+        "desde": "2026-12-18T08:52:41.399811+00:00",
+        "filas_traidas": 144,
+        "actualizadas": 0,
+        "insertadas": 5,
+        "silver_total": 1325,
+        "watermark": "watermark de orders -> 2026-12-18T12:43:30.890591+00:00"
+      },
+      "contrato": 10,
+      "reconciliar": {
+        "estado": "OK",
+        "fuente": 1307,
+        "lago": 1307,
+        "diferencia": 0
+      },
+      "vigentes_lago": 1307
+    },
+    "historial_reconciliacion": [
+      {
+        "batch_id": "INC-005",
+        "total_fuente": 1305,
+        "total_lago": 1305,
+        "diferencia": 0,
+        "estado": "OK"
+      },
+      {
+        "batch_id": "INC-006",
+        "total_fuente": 1302,
+        "total_lago": 1305,
+        "diferencia": 3,
+        "estado": "EXTRA_EN_LAGO"
+      },
+      {
+        "batch_id": "INC-006",
+        "total_fuente": 1302,
+        "total_lago": 1302,
+        "diferencia": 0,
+        "estado": "OK"
+      },
+      {
+        "batch_id": "INC-008",
+        "total_fuente": 1307,
+        "total_lago": 1307,
+        "diferencia": 0,
+        "estado": "OK"
+      }
+    ]
+  }
+}

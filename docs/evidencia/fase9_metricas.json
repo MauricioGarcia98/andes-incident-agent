@@ -1,0 +1,206 @@
+{
+ "consumo_por_dia": [
+  {
+   "dia": "2026-12-17",
+   "incidentes": 12,
+   "segundos_promedio": 16.8,
+   "herramientas_promedio": 3.1,
+   "tokens_totales": 42069,
+   "pct_con_propuesta": 100.0
+  }
+ ],
+ "propuestas_por_estado": [
+  {
+   "root_cause": "bad_type",
+   "status": "APPLIED",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "bad_type",
+   "status": "PENDING_APPROVAL",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "duplicates",
+   "status": "APPLIED",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "duplicates",
+   "status": "PENDING_APPROVAL",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "late_data",
+   "status": "PENDING_APPROVAL",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "late_data",
+   "status": "REJECTED",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "null_keys",
+   "status": "APPLIED",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "null_keys",
+   "status": "PENDING_APPROVAL",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "schema_drift",
+   "status": "ACKNOWLEDGED",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "schema_drift",
+   "status": "PENDING_APPROVAL",
+   "cantidad": 1
+  },
+  {
+   "root_cause": "volume_drop",
+   "status": "PENDING_APPROVAL",
+   "cantidad": 2
+  }
+ ],
+ "tiempo_revision": [
+  {
+   "root_cause": "schema_drift",
+   "action": "REQUEST_SOURCE_RESEND",
+   "status": "ACKNOWLEDGED",
+   "minutos_hasta_revision": 8.1
+  },
+  {
+   "root_cause": "duplicates",
+   "action": "DEDUPLICATE_BATCH",
+   "status": "APPLIED",
+   "minutos_hasta_revision": 6.8
+  },
+  {
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS",
+   "status": "APPLIED",
+   "minutos_hasta_revision": 5.6
+  },
+  {
+   "root_cause": "late_data",
+   "action": "QUARANTINE_BAD_ROWS",
+   "status": "REJECTED",
+   "minutos_hasta_revision": 5.6
+  },
+  {
+   "root_cause": "bad_type",
+   "action": "QUARANTINE_BAD_ROWS",
+   "status": "APPLIED",
+   "minutos_hasta_revision": 5.2
+  }
+ ],
+ "evaluaciones": [
+  {
+   "ts": "2026-12-17 20:07:49.945172",
+   "system": "neutral_con_refuerzo",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "root_cause_correct",
+   "value": 1.0,
+   "n": 12
+  },
+  {
+   "ts": "2026-12-17 20:07:49.945169",
+   "system": "neutral_con_refuerzo",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "action_correct",
+   "value": 1.0,
+   "n": 12
+  },
+  {
+   "ts": "2026-12-17 19:58:55.716986",
+   "system": "neutral_sin_refuerzo",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "root_cause_correct",
+   "value": 1.0,
+   "n": 12
+  },
+  {
+   "ts": "2026-12-17 19:58:55.716985",
+   "system": "neutral_sin_refuerzo",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "action_correct",
+   "value": 0.917,
+   "n": 12
+  },
+  {
+   "ts": "2026-12-17 19:38:01.342093",
+   "system": "agente_databricks-meta-llama-3-3-70b-instruct",
+   "model": "databricks-meta-llama-3-3-70b-instruct",
+   "metric": "action_correct",
+   "value": 1.0,
+   "n": 10
+  },
+  {
+   "ts": "2026-12-17 19:38:01.342090",
+   "system": "agente_databricks-meta-llama-3-3-70b-instruct",
+   "model": "databricks-meta-llama-3-3-70b-instruct",
+   "metric": "root_cause_correct",
+   "value": 1.0,
+   "n": 10
+  },
+  {
+   "ts": "2026-12-17 19:33:19.884627",
+   "system": "agente_databricks-gpt-oss-20b",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "action_correct",
+   "value": 0.7,
+   "n": 10
+  },
+  {
+   "ts": "2026-12-17 19:33:19.884624",
+   "system": "agente_databricks-gpt-oss-20b",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "root_cause_correct",
+   "value": 1.0,
+   "n": 10
+  },
+  {
+   "ts": "2026-12-17 19:29:55.943333",
+   "system": "agente",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "action_correct",
+   "value": 0.893,
+   "n": 28
+  },
+  {
+   "ts": "2026-12-17 19:29:55.943328",
+   "system": "agente",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "root_cause_correct",
+   "value": 1.0,
+   "n": 28
+  },
+  {
+   "ts": "2026-12-17 19:19:50.010138",
+   "system": "baseline_sin_ia",
+   "model": "-",
+   "metric": "action_correct",
+   "value": 0.857,
+   "n": 28
+  },
+  {
+   "ts": "2026-12-17 19:19:50.010135",
+   "system": "baseline_sin_ia",
+   "model": "-",
+   "metric": "root_cause_correct",
+   "value": 0.857,
+   "n": 28
+  }
+ ],
+ "promedios_audit": {
+  "p": 3030.3333333333335,
+  "c": 475.4166666666667,
+  "n": 12,
+  "s": 16.8497341076533,
+  "mediana": 6.691211819648743
+ }
+}

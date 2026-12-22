@@ -1,0 +1,95 @@
+# job:214359569057384:investigate_failures: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+--- celda 3 [finished]
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-5459431876443124-1998131164:19: DeprecationWarning: get_open_ai_client() is deprecated. Please install the databricks-openai package and use 'from databricks_openai import DatabricksOpenAI' instead. See https://api-docs.databricks.com/python/databricks-ai-bridge/latest/databricks_openai.html for more information.
+  client = w.serving_endpoints.get_open_ai_client()
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-5459431876443124-1998131164:19: DeprecationWarning: get_open_ai_client() is deprecated. Please install the databricks-openai package and use 'from databricks_openai import DatabricksOpenAI' instead. See https://api-docs.databricks.com/python/databricks-ai-bridge/latest/databricks_openai.html for more information.
+  client = w.serving_endpoints.get_open_ai_client()
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+
+--- celda 9 [finished]
+
+--- celda 10 [finished]
+
+--- celda 11 [finished]
+
+--- celda 12 [finished]
+
+--- celda 13 [finished]
+
+--- celda 14 [finished]
+
+--- celda 15 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-5459431876443124-1998131164:19: DeprecationWarning: get_open_ai_client() is deprecated. Please install the databricks-openai package and use 'from databricks_openai import DatabricksOpenAI' instead. See https://api-docs.databricks.com/python/databricks-ai-bridge/latest/databricks_openai.html for more information.
+  client = w.serving_endpoints.get_open_ai_client()
+--- celda 16 [finished]
+
+--- celda 17 [finished]
+
+--- celda 18 [finished]
+
+--- celda 19 [finished]
+
+--- celda 20 [finished]
+
+--- celda 21 [finished]
+
+--- celda 22 [finished]
+
+--- celda 23 [finished]
+
+--- celda 24 [finished]
+
+--- celda 25 [finished]
+
+--- celda 26 [finished]
+16 lotes fallados sin propuesta
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013267-804918463:31: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "PENDING_APPROVAL", dt.datetime.utcnow(), None, None, None)]
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013272-1591947624:73: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.utcnow(), duration, len(tools_called),
+B-20261123-sch -> schema_drift | REQUEST_SOURCE_RESEND | PROPOSED
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013267-804918463:31: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "PENDING_APPROVAL", dt.datetime.utcnow(), None, None, None)]
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013272-1591947624:73: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.utcnow(), duration, len(tools_called),
+B-20261124-dup -> duplicates | DEDUPLICATE_BATCH | PROPOSED
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013267-804918463:31: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "PENDING_APPROVAL", dt.datetime.utcnow(), None, None, None)]
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013272-1591947624:73: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.utcnow(), duration, len(tools_called),
+B-20261125-nul -> null_keys | QUARANTINE_BAD_ROWS | PROPOSED
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013267-804918463:31: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "PENDING_APPROVAL", dt.datetime.utcnow(), None, None, None)]
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013272-1591947624:73: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.utcnow(), duration, len(tools_called),
+B-20261126-lat -> late_data | ESCALATE_TO_HUMAN | PROPOSED
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013267-804918463:31: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "PENDING_APPROVAL", dt.datetime.utcnow(), None, None, None)]
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013272-1591947624:73: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.utcnow(), duration, len(tools_called),
+B-20261127-vol -> volume_drop | REQUEST_SOURCE_RESEND | PROPOSED
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013267-804918463:31: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "PENDING_APPROVAL", dt.datetime.utcnow(), None, None, None)]
+/home/spark-016b6334-eafa-4a40-b3ef-99/.ipykernel/81/command-6187178176013272-1591947624:73: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  row = [(str(uuid.uuid4())[:8], batch_id, dt.datetime.utcnow(), duration, len(tools_called),
+B-20261128-bad -> bad_type | QUARANTINE_BAD_ROWS | PROPOSED

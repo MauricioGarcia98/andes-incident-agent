@@ -1,0 +1,326 @@
+{
+ "sin_refuerzo": {
+  "used_runbooks": 0.083,
+  "action_correct": 0.917,
+  "root_cause_correct": 1.0,
+  "avg_tokens": 3498
+ },
+ "con_refuerzo": {
+  "action_correct": 1.0,
+  "root_cause_correct": 1.0,
+  "used_runbooks": 1.0,
+  "avg_tokens": 7836
+ },
+ "detalle": [
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261217-07",
+   "caso": "dup_2%",
+   "esperado": "duplicates/DEDUPLICATE_BATCH",
+   "agente": "duplicates/DEDUPLICATE_BATCH",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3372,
+   "segundos": 3.94
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261217-07",
+   "caso": "dup_2%",
+   "esperado": "duplicates/DEDUPLICATE_BATCH",
+   "agente": "duplicates/DEDUPLICATE_BATCH",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3415,
+   "segundos": 3.18
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261219-09",
+   "caso": "nulos_0.5%",
+   "esperado": "null_keys/QUARANTINE_BAD_ROWS",
+   "agente": "null_keys/QUARANTINE_BAD_ROWS",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3352,
+   "segundos": 3.04
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261218-08",
+   "caso": "dup_15%",
+   "esperado": "duplicates/DEDUPLICATE_BATCH",
+   "agente": "duplicates/DEDUPLICATE_BATCH",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3371,
+   "segundos": 63.27
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261221-11",
+   "caso": "tipos_2%",
+   "esperado": "bad_type/QUARANTINE_BAD_ROWS",
+   "agente": "bad_type/QUARANTINE_BAD_ROWS",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3372,
+   "segundos": 3.3
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261220-10",
+   "caso": "nulos_5%",
+   "esperado": "null_keys/QUARANTINE_BAD_ROWS",
+   "agente": "null_keys/QUARANTINE_BAD_ROWS",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3328,
+   "segundos": 124.73
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261222-12",
+   "caso": "tipos_25%",
+   "esperado": "bad_type/QUARANTINE_BAD_ROWS",
+   "agente": "bad_type/QUARANTINE_BAD_ROWS",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix<|channel|>commentary,propose_fix",
+   "tokens": 5004,
+   "segundos": 67.45
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261224-14",
+   "caso": "atraso_10d",
+   "esperado": "late_data/ESCALATE_TO_HUMAN",
+   "agente": "late_data/ESCALATE_TO_HUMAN",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,search_runbooks,propose_fix",
+   "tokens": 4988,
+   "segundos": 10.28
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261225-15",
+   "caso": "volumen_450",
+   "esperado": "volume_drop/REQUEST_SOURCE_RESEND",
+   "agente": "volume_drop/REQUEST_SOURCE_RESEND",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3391,
+   "segundos": 3.51
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261223-13",
+   "caso": "atraso_3d",
+   "esperado": "late_data/ESCALATE_TO_HUMAN",
+   "agente": "late_data/REQUEST_SOURCE_RESEND",
+   "ok": false,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3359,
+   "segundos": 67.06
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261226-16",
+   "caso": "volumen_100",
+   "esperado": "volume_drop/REQUEST_SOURCE_RESEND",
+   "agente": "volume_drop/REQUEST_SOURCE_RESEND",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3370,
+   "segundos": 64.3
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261228-18",
+   "caso": "esquema_renombra_id",
+   "esperado": "schema_drift/REQUEST_SOURCE_RESEND",
+   "agente": "schema_drift/REQUEST_SOURCE_RESEND",
+   "ok": true,
+   "herramientas": "get_run_history,propose_fix",
+   "tokens": 2063,
+   "segundos": 3.52
+  },
+  {
+   "refuerzo": "sin",
+   "batch_id": "R-20261227-17",
+   "caso": "esquema_falta_store",
+   "esperado": "schema_drift/REQUEST_SOURCE_RESEND",
+   "agente": "schema_drift/REQUEST_SOURCE_RESEND",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix",
+   "tokens": 3093,
+   "segundos": 64.58
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261217-07",
+   "caso": "dup_2%",
+   "esperado": "duplicates/DEDUPLICATE_BATCH",
+   "agente": "duplicates/DEDUPLICATE_BATCH",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 6850,
+   "segundos": 5.0
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261218-08",
+   "caso": "dup_15%",
+   "esperado": "duplicates/DEDUPLICATE_BATCH",
+   "agente": "duplicates/DEDUPLICATE_BATCH",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 6831,
+   "segundos": 64.77
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261217-07",
+   "caso": "dup_2%",
+   "esperado": "duplicates/DEDUPLICATE_BATCH",
+   "agente": "duplicates/DEDUPLICATE_BATCH",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 7206,
+   "segundos": 65.79
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261219-09",
+   "caso": "nulos_0.5%",
+   "esperado": "null_keys/QUARANTINE_BAD_ROWS",
+   "agente": "null_keys/QUARANTINE_BAD_ROWS",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 9055,
+   "segundos": 67.01
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261220-10",
+   "caso": "nulos_5%",
+   "esperado": "null_keys/QUARANTINE_BAD_ROWS",
+   "agente": "null_keys/QUARANTINE_BAD_ROWS",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,run_readonly_sql,propose_fix,search_runbooks,propose_fix",
+   "tokens": 8775,
+   "segundos": 68.44
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261221-11",
+   "caso": "tipos_2%",
+   "esperado": "bad_type/QUARANTINE_BAD_ROWS",
+   "agente": "bad_type/QUARANTINE_BAD_ROWS",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 7061,
+   "segundos": 66.19
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261222-12",
+   "caso": "tipos_25%",
+   "esperado": "bad_type/QUARANTINE_BAD_ROWS",
+   "agente": "bad_type/QUARANTINE_BAD_ROWS",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 6923,
+   "segundos": 125.86
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261223-13",
+   "caso": "atraso_3d",
+   "esperado": "late_data/ESCALATE_TO_HUMAN",
+   "agente": "late_data/ESCALATE_TO_HUMAN",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 6855,
+   "segundos": 125.11
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261224-14",
+   "caso": "atraso_10d",
+   "esperado": "late_data/ESCALATE_TO_HUMAN",
+   "agente": "late_data/ESCALATE_TO_HUMAN",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,search_runbooks,propose_fix",
+   "tokens": 5208,
+   "segundos": 64.55
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261226-16",
+   "caso": "volumen_100",
+   "esperado": "volume_drop/REQUEST_SOURCE_RESEND",
+   "agente": "volume_drop/REQUEST_SOURCE_RESEND",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 6749,
+   "segundos": 64.57
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261225-15",
+   "caso": "volumen_450",
+   "esperado": "volume_drop/REQUEST_SOURCE_RESEND",
+   "agente": "volume_drop/REQUEST_SOURCE_RESEND",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 6964,
+   "segundos": 125.55
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261228-18",
+   "caso": "esquema_renombra_id",
+   "esperado": "schema_drift/REQUEST_SOURCE_RESEND",
+   "agente": "schema_drift/REQUEST_SOURCE_RESEND",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 6179,
+   "segundos": 69.57
+  },
+  {
+   "refuerzo": "con",
+   "batch_id": "R-20261227-17",
+   "caso": "esquema_falta_store",
+   "esperado": "schema_drift/REQUEST_SOURCE_RESEND",
+   "agente": "schema_drift/REQUEST_SOURCE_RESEND",
+   "ok": true,
+   "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+   "tokens": 17217,
+   "segundos": 131.19
+  }
+ ],
+ "combo": {
+  "R-20261230-20 exigir=False": {
+   "root_cause": "duplicates",
+   "action": "QUARANTINE_BAD_ROWS",
+   "evidence": "DQ check 'dup_rate' failed: metric 0.0485 > threshold 0.01 (980 distinct order_id out of 1030). DQ check 'null_key_rate' failed: metric 0.019 > threshold 0.001 (20 rows with null order_id).",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix"
+   ]
+  },
+  "R-20261230-20 exigir=True": {
+   "root_cause": "null_keys",
+   "action": "QUARANTINE_BAD_ROWS",
+   "evidence": "El chequeo de claves nulas (null_key_rate) falló con un 1.90% de filas con order_id nulo (metric 0.01904761904761905) frente al umbral 0.001. Además, el chequeo de duplicados (dup_rate) falló con un 4.85% de filas duplicadas (metric 0.04854368932038833) frente al umbral 0.01.",
+   "tools_called": [
+    "get_run_history",
+    "get_dq_results",
+    "propose_fix",
+    "search_runbooks",
+    "propose_fix"
+   ]
+  }
+ }
+}

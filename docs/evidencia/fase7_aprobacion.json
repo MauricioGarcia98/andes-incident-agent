@@ -1,0 +1,135 @@
+{
+ "antes": {
+  "B-20261112-dup": {
+   "silver": 0,
+   "cuarentena": 0,
+   "gold": 0
+  },
+  "B-20261113-nul": {
+   "silver": 0,
+   "cuarentena": 30,
+   "gold": 0
+  },
+  "B-20261116-bad": {
+   "silver": 0,
+   "cuarentena": 100,
+   "gold": 0
+  },
+  "B-20261111-sch": {
+   "silver": 0,
+   "cuarentena": 0,
+   "gold": 0
+  },
+  "B-20261114-lat": {
+   "silver": 0,
+   "cuarentena": 0,
+   "gold": 0
+  }
+ },
+ "despues": {
+  "B-20261112-dup": {
+   "silver": 1000,
+   "cuarentena": 0,
+   "gold": 8
+  },
+  "B-20261113-nul": {
+   "silver": 970,
+   "cuarentena": 30,
+   "gold": 8
+  },
+  "B-20261116-bad": {
+   "silver": 900,
+   "cuarentena": 100,
+   "gold": 8
+  },
+  "B-20261111-sch": {
+   "silver": 0,
+   "cuarentena": 0,
+   "gold": 0
+  },
+  "B-20261114-lat": {
+   "silver": 0,
+   "cuarentena": 0,
+   "gold": 0
+  }
+ },
+ "estados": {
+  "B-20261114-lat": "REJECTED",
+  "B-20261111-sch": "ACKNOWLEDGED",
+  "B-20261113-nul": "APPLIED",
+  "B-20261116-bad": "APPLIED",
+  "B-20261112-dup": "APPLIED"
+ },
+ "despues_2": {
+  "B-20261112-dup": {
+   "silver": 1000,
+   "cuarentena": 0,
+   "gold": 8
+  },
+  "B-20261113-nul": {
+   "silver": 970,
+   "cuarentena": 30,
+   "gold": 8
+  },
+  "B-20261116-bad": {
+   "silver": 900,
+   "cuarentena": 100,
+   "gold": 8
+  },
+  "B-20261111-sch": {
+   "silver": 0,
+   "cuarentena": 0,
+   "gold": 0
+  },
+  "B-20261114-lat": {
+   "silver": 0,
+   "cuarentena": 0,
+   "gold": 0
+  }
+ },
+ "idempotente": true,
+ "runs_forzados": [
+  {
+   "batch_id": "B-20261112-dup",
+   "task": "build_gold",
+   "status": "SUCCESS",
+   "rows_in": 1000,
+   "rows_out": 8
+  },
+  {
+   "batch_id": "B-20261112-dup",
+   "task": "build_silver",
+   "status": "SUCCESS",
+   "rows_in": 1080,
+   "rows_out": 1000
+  },
+  {
+   "batch_id": "B-20261113-nul",
+   "task": "build_gold",
+   "status": "SUCCESS",
+   "rows_in": 970,
+   "rows_out": 8
+  },
+  {
+   "batch_id": "B-20261113-nul",
+   "task": "build_silver",
+   "status": "SUCCESS",
+   "rows_in": 1000,
+   "rows_out": 970
+  },
+  {
+   "batch_id": "B-20261116-bad",
+   "task": "build_gold",
+   "status": "SUCCESS",
+   "rows_in": 900,
+   "rows_out": 8
+  },
+  {
+   "batch_id": "B-20261116-bad",
+   "task": "build_silver",
+   "status": "SUCCESS",
+   "rows_in": 1000,
+   "rows_out": 900
+  }
+ ]
+}

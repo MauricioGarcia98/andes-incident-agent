@@ -1,0 +1,13 @@
+{
+  "fase": "v3 · 18",
+  "pytest_local": "36 passed in 0.10s",
+  "mutaciones": {
+    "watermark que retrocede": "1 failed",
+    "resta de la reconciliación al revés": "2 failed"
+  },
+  "github_actions": {
+    "run": "ci",
+    "tests": "success (22 s)",
+    "bundle_dev": "skipped (push, sin PR ni secretos)"
+  }
+}

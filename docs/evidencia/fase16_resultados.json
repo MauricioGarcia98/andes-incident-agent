@@ -1,0 +1,1154 @@
+{
+  "fase": "v2 · 16",
+  "fecha": "2026-12-18",
+  "modelo": "databricks-gpt-oss-20b",
+  "16a_escenarios": {
+    "segundos": 220,
+    "salida": {
+      "runbooks": 15,
+      "actividad_previa": {
+        "altas_pedidas": 80,
+        "altas_insertadas": 80,
+        "cambios": 60,
+        "bajas_logicas": 5,
+        "bajas_fisicas": []
+      },
+      "lotes": {
+        "source_down": "S-20261218-01",
+        "auth_expired": "S-20261218-06",
+        "partial_page": "S-20261218-02",
+        "rate_limited": "S-20261218-05",
+        "source_schema_change": "S-20261218-04",
+        "hard_delete": "S-20261218-03"
+      },
+      "escenarios": {
+        "source_down": {
+          "batch_id": "S-20261218-01",
+          "preparacion": null,
+          "ciclo_estado": "SKIPPED_BY_INGESTION",
+          "ciclo": {
+            "extraccion": "SOURCE_DOWN"
+          },
+          "reconciliacion": null
+        },
+        "auth_expired": {
+          "batch_id": "S-20261218-06",
+          "preparacion": null,
+          "ciclo_estado": "SKIPPED_BY_INGESTION",
+          "ciclo": {
+            "extraccion": "SOURCE_DOWN"
+          },
+          "reconciliacion": null
+        },
+        "partial_page": {
+          "batch_id": "S-20261218-02",
+          "preparacion": null,
+          "ciclo_estado": "SKIPPED_BY_INGESTION",
+          "ciclo": {
+            "extraccion": "INCOMPLETE"
+          },
+          "reconciliacion": null
+        },
+        "rate_limited": {
+          "batch_id": "S-20261218-05",
+          "preparacion": null,
+          "ciclo_estado": "SUCCESS",
+          "ciclo": {
+            "filas_traidas": 134,
+            "actualizadas": 50,
+            "insertadas": 80
+          },
+          "reconciliacion": {
+            "estado": "OK",
+            "fuente": 1382,
+            "lago": 1382,
+            "diferencia": 0
+          }
+        },
+        "source_schema_change": {
+          "batch_id": "S-20261218-04",
+          "preparacion": {
+            "altas_pedidas": 5,
+            "altas_insertadas": 5,
+            "cambios": 0,
+            "bajas_logicas": 0,
+            "bajas_fisicas": []
+          },
+          "ciclo_estado": "BLOCKED_BY_CONTROL",
+          "ciclo": {
+            "control": "verificar_contrato",
+            "detalle": "contrato_amount_tipo: amount llegó como string; el contrato espera ['bigint', 'double']"
+          },
+          "reconciliacion": null
+        },
+        "source_schema_change_tipo_antes_de_restaurar": "character varying",
+        "hard_delete": {
+          "batch_id": "S-20261218-03",
+          "preparacion": {
+            "altas_pedidas": 0,
+            "altas_insertadas": 0,
+            "cambios": 0,
+            "bajas_logicas": 0,
+            "bajas_fisicas": [
+              "O000526",
+              "O000812",
+              "O000155"
+            ]
+          },
+          "ciclo_estado": "SUCCESS",
+          "ciclo": {
+            "filas_traidas": 135,
+            "actualizadas": 0,
+            "insertadas": 5
+          },
+          "reconciliacion": {
+            "estado": "EXTRA_EN_LAGO",
+            "fuente": 1384,
+            "lago": 1387,
+            "diferencia": 3
+          }
+        }
+      },
+      "evidencia": {
+        "S-20261218-01": {
+          "falla": "source_down",
+          "ingesta": [
+            {
+              "fuente": "orders",
+              "estado": "SOURCE_DOWN",
+              "filas": 0,
+              "reintentos": 4,
+              "http_status": 500,
+              "codigos_http": "500,500,500,500,500",
+              "error_message": "HTTP 500 en /orders tras 5 intentos"
+            }
+          ],
+          "reconciliacion": [],
+          "contrato_fail": [],
+          "run_history": 0
+        },
+        "S-20261218-06": {
+          "falla": "auth_expired",
+          "ingesta": [
+            {
+              "fuente": "orders",
+              "estado": "SOURCE_DOWN",
+              "filas": 0,
+              "reintentos": 0,
+              "http_status": 401,
+              "codigos_http": "401",
+              "error_message": "HTTP 401 no reintentable en /orders: {\"detail\": \"Token expired\"}"
+            }
+          ],
+          "reconciliacion": [],
+          "contrato_fail": [],
+          "run_history": 0
+        },
+        "S-20261218-02": {
+          "falla": "partial_page",
+          "ingesta": [
+            {
+              "fuente": "orders",
+              "estado": "INCOMPLETE",
+              "filas": 100,
+              "reintentos": 0,
+              "http_status": 200,
+              "codigos_http": "200",
+              "error_message": "/orders: la fuente informó 134 filas y recibí 100 en 1 páginas"
+            }
+          ],
+          "reconciliacion": [],
+          "contrato_fail": [],
+          "run_history": 0
+        },
+        "S-20261218-05": {
+          "falla": "rate_limited",
+          "ingesta": [
+            {
+              "fuente": "orders",
+              "estado": "SUCCESS",
+              "filas": 134,
+              "reintentos": 3,
+              "http_status": 200,
+              "codigos_http": "429,429,429,200",
+              "error_message": null
+            }
+          ],
+          "reconciliacion": [
+            {
+              "estado": "OK",
+              "diferencia": 0
+            }
+          ],
+          "contrato_fail": [],
+          "run_history": 0
+        },
+        "S-20261218-04": {
+          "falla": "source_schema_change",
+          "ingesta": [
+            {
+              "fuente": "orders",
+              "estado": "SUCCESS",
+              "filas": 135,
+              "reintentos": 0,
+              "http_status": 200,
+              "codigos_http": "200",
+              "error_message": null
+            }
+          ],
+          "reconciliacion": [],
+          "contrato_fail": [
+            "contrato_amount_tipo"
+          ],
+          "run_history": 0
+        },
+        "S-20261218-03": {
+          "falla": "hard_delete",
+          "ingesta": [
+            {
+              "fuente": "orders",
+              "estado": "SUCCESS",
+              "filas": 135,
+              "reintentos": 0,
+              "http_status": 200,
+              "codigos_http": "200",
+              "error_message": null
+            }
+          ],
+          "reconciliacion": [
+            {
+              "estado": "EXTRA_EN_LAGO",
+              "diferencia": 3
+            }
+          ],
+          "contrato_fail": [],
+          "run_history": 0
+        }
+      },
+      "baseline": {
+        "S-20261218-01": [
+          "source_down",
+          "RETRY_INGESTION"
+        ],
+        "S-20261218-06": [
+          "auth_expired",
+          "ROTATE_CREDENTIALS"
+        ],
+        "S-20261218-02": [
+          "partial_page",
+          "RETRY_INGESTION"
+        ],
+        "S-20261218-05": [
+          "rate_limited",
+          "REDUCE_INGESTION_RATE"
+        ],
+        "S-20261218-04": [
+          "source_schema_change",
+          "REQUEST_SOURCE_RESEND"
+        ],
+        "S-20261218-03": [
+          "hard_delete",
+          "RECONCILE_DELETES"
+        ]
+      },
+      "baseline_aciertos": 6,
+      "pendientes": [
+        "B-20261203-mis",
+        "B-20261203-vol",
+        "B-20261204-bad",
+        "B-20261204-mis",
+        "INC-004",
+        "INC-007",
+        "S-20261218-01",
+        "S-20261218-02",
+        "S-20261218-03",
+        "S-20261218-04",
+        "S-20261218-06"
+      ],
+      "pendientes_S": [
+        "S-20261218-01",
+        "S-20261218-02",
+        "S-20261218-03",
+        "S-20261218-04",
+        "S-20261218-06"
+      ],
+      "estado_fuente": {
+        "clientes": 300,
+        "pedidos": 1404,
+        "pedidos_borrados_logicos": 20,
+        "items": 2986,
+        "ultimo_cambio": "2026-12-18 13:10:59.061404+00:00",
+        "por_estado": {
+          "cancelled": 232,
+          "created": 299,
+          "delivered": 211,
+          "paid": 409,
+          "shipped": 253
+        }
+      },
+      "watermark": "2026-12-18 13:10:59.061404+00:00"
+    }
+  },
+  "16b_humo": {
+    "segundos": 158,
+    "params": {
+      "CONFIGS": "con",
+      "REPETICIONES": 1,
+      "CASOS": "S-20261218-03,S-20261218-06"
+    },
+    "salida": {
+      "metricas": {
+        "con": {
+          "n": 2,
+          "causa": 1.0,
+          "accion": 1.0,
+          "ambas": 1.0,
+          "uso_ingestion_history": 1.0,
+          "uso_source_state": 1.0,
+          "uso_runbooks": 1.0,
+          "tokens_prom": 13483,
+          "tokens_total": 26966,
+          "segundos_prom": 42.7
+        }
+      },
+      "detalle": [
+        {
+          "config": "con",
+          "rep": 1,
+          "batch_id": "S-20261218-03",
+          "falla": "hard_delete",
+          "esperado": "hard_delete/RECONCILE_DELETES",
+          "agente": "hard_delete/RECONCILE_DELETES",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks,propose_fix",
+          "rechazos": 1,
+          "tokens": 15856,
+          "segundos": 75.06,
+          "outcome": "PROPOSED",
+          "evidencia": "get_source_state report shows total_lago 1387 vs total_fuente 1384, diferencia 3, estado \"EXTRA_EN_LAGO\" indicating 3 orders present in lake but not in source, likely due to physical deletion in source that ingestion cannot detect. Ingestion history shows SUCCESS with 135 rows, confirming extraction"
+        },
+        {
+          "config": "con",
+          "rep": 1,
+          "batch_id": "S-20261218-06",
+          "falla": "auth_expired",
+          "esperado": "auth_expired/ROTATE_CREDENTIALS",
+          "agente": "auth_expired/ROTATE_CREDENTIALS",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks,propose_fix",
+          "rechazos": 1,
+          "tokens": 11110,
+          "segundos": 10.28,
+          "outcome": "PROPOSED",
+          "evidencia": "get_ingestion_history shows estado SOURCE_DOWN, http_status 401, error_message 'Token expired', reintentos 0, indicating expired credentials. search_runbooks returned RB-12 with safe_action ROTATE_CREDENTIALS."
+        }
+      ],
+      "regresion": [],
+      "cortado_por_cuota": null
+    }
+  },
+  "16b_sin_refuerzo": {
+    "segundos": 610,
+    "params": {
+      "CONFIGS": "sin",
+      "REPETICIONES": 1
+    },
+    "salida": {
+      "metricas": {
+        "sin": {
+          "n": 6,
+          "causa": 1.0,
+          "accion": 1.0,
+          "ambas": 1.0,
+          "uso_ingestion_history": 0.833,
+          "uso_source_state": 0.5,
+          "uso_runbooks": 1.0,
+          "tokens_prom": 13121,
+          "tokens_total": 78724,
+          "segundos_prom": 90.1
+        }
+      },
+      "detalle": [
+        {
+          "config": "sin",
+          "rep": 1,
+          "batch_id": "S-20261218-01",
+          "falla": "source_down",
+          "esperado": "source_down/RETRY_INGESTION",
+          "agente": "source_down/RETRY_INGESTION",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,get_source_state,propose_fix",
+          "rechazos": 1,
+          "tokens": 11988,
+          "segundos": 18.56,
+          "outcome": "PROPOSED",
+          "evidencia": "get_ingestion_history: fuente 'orders' estado 'SOURCE_DOWN', filas 0, reintentos 4, http_status 500, codigos_http '500,500,500,500,500', error_message 'HTTP 500 en /orders tras 5 intentos'"
+        },
+        {
+          "config": "sin",
+          "rep": 1,
+          "batch_id": "S-20261218-02",
+          "falla": "partial_page",
+          "esperado": "partial_page/RETRY_INGESTION",
+          "agente": "partial_page/RETRY_INGESTION",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,get_source_state,search_runbooks,propose_fix",
+          "rechazos": 1,
+          "tokens": 11491,
+          "segundos": 70.12,
+          "outcome": "PROPOSED",
+          "evidencia": "Ingestión de la fuente \"orders\" reportó estado INCOMPLETE con 100 filas en 1 página, mientras la fuente indicó 134 filas. Código HTTP 200 y mensaje: \"/orders: la fuente informó 134 filas y recibí 100 en 1 páginas\"."
+        },
+        {
+          "config": "sin",
+          "rep": 1,
+          "batch_id": "S-20261218-03",
+          "falla": "hard_delete",
+          "esperado": "hard_delete/RECONCILE_DELETES",
+          "agente": "hard_delete/RECONCILE_DELETES",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history<|channel|>commentary,get_ingestion_history,get_source_state,propose_fix,search_runbooks,search_runbooks,search_runbooks,propose_fix",
+          "rechazos": 1,
+          "tokens": 22745,
+          "segundos": 130.91,
+          "outcome": "PROPOSED",
+          "evidencia": "get_source_state returned reconciliaciones: total_fuente 1384, total_lago 1387, diferencia 3, estado 'EXTRA_EN_LAGO', detalle 'El lago tiene 3 pedidos vigentes de más: probable borrado físico en la fuente, que la ingesta incremental no puede ver.'"
+        },
+        {
+          "config": "sin",
+          "rep": 1,
+          "batch_id": "S-20261218-04",
+          "falla": "source_schema_change",
+          "esperado": "source_schema_change/REQUEST_SOURCE_RESEND",
+          "agente": "source_schema_change/REQUEST_SOURCE_RESEND",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+          "rechazos": 1,
+          "tokens": 9319,
+          "segundos": 66.34,
+          "outcome": "PROPOSED",
+          "evidencia": "contrato_amount_tipo FAIL: amount came as string; contract expects ['bigint', 'double']"
+        },
+        {
+          "config": "sin",
+          "rep": 1,
+          "batch_id": "S-20261218-05",
+          "falla": "rate_limited",
+          "esperado": "rate_limited/REDUCE_INGESTION_RATE",
+          "agente": "rate_limited/REDUCE_INGESTION_RATE",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+          "rechazos": 1,
+          "tokens": 13765,
+          "segundos": 127.59,
+          "outcome": "PROPOSED",
+          "evidencia": "get_ingestion_history returned codigos_http '429,429,429,200' indicating the source throttled the requests, causing 3 retries before success."
+        },
+        {
+          "config": "sin",
+          "rep": 1,
+          "batch_id": "S-20261218-06",
+          "falla": "auth_expired",
+          "esperado": "auth_expired/ROTATE_CREDENTIALS",
+          "agente": "auth_expired/ROTATE_CREDENTIALS",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+          "rechazos": 1,
+          "tokens": 9416,
+          "segundos": 126.89,
+          "outcome": "PROPOSED",
+          "evidencia": "get_ingestion_history muestra estado SOURCE_DOWN con http_status 401 y error_message indicando 'Token expired'. No reintentos fueron realizados, lo que confirma que la credencial está vencida. search_runbooks devuelve el runbook RB-12 'Credencial vencida o inválida' con safe_action ROTATE_CREDENTIAL"
+        }
+      ],
+      "regresion": [],
+      "cortado_por_cuota": null
+    }
+  },
+  "16b_con_refuerzo": {
+    "segundos": 1302,
+    "params": {
+      "CONFIGS": "con",
+      "REPETICIONES": 2,
+      "REGRESION": 3
+    },
+    "salida": {
+      "metricas": {
+        "con": {
+          "n": 12,
+          "causa": 0.667,
+          "accion": 0.583,
+          "ambas": 0.583,
+          "uso_ingestion_history": 0.917,
+          "uso_source_state": 0.917,
+          "uso_runbooks": 0.833,
+          "tokens_prom": 16958,
+          "tokens_total": 203491,
+          "segundos_prom": 85.5
+        }
+      },
+      "detalle": [
+        {
+          "config": "con",
+          "rep": 1,
+          "batch_id": "S-20261218-01",
+          "falla": "source_down",
+          "esperado": "source_down/RETRY_INGESTION",
+          "agente": "source_down/RETRY_INGESTION",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history<|channel|>commentary,get_ingestion_history,propose_fix,search_runbooks,get_source_state,propose_fix",
+          "rechazos": 1,
+          "tokens": 16282,
+          "segundos": 134.01,
+          "outcome": "PROPOSED",
+          "evidencia": "Ingestión de la fuente \"orders\" reportó estado SOURCE_DOWN con 4 reintentos y códigos HTTP 500 (\"500,500,500,500,500\"). El mensaje de error indica \"HTTP 500 en /orders tras 5 intentos\"."
+        },
+        {
+          "config": "con",
+          "rep": 1,
+          "batch_id": "S-20261218-02",
+          "falla": "partial_page",
+          "esperado": "partial_page/RETRY_INGESTION",
+          "agente": "partial_page/RETRY_INGESTION",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix,get_source_state,propose_fix",
+          "rechazos": 2,
+          "tokens": 14238,
+          "segundos": 130.32,
+          "outcome": "PROPOSED",
+          "evidencia": "El historial de ingestión indica estado INCOMPLETE: la fuente \"orders\" reportó 134 filas pero se recibieron 100 en 1 página (http_status 200). El mensaje de error confirma la discrepancia. No hay reconciliaciones pendientes en get_source_state, lo que sugiere que la extracción parcial no se ha recon"
+        },
+        {
+          "config": "con",
+          "rep": 1,
+          "batch_id": "S-20261218-03",
+          "falla": "hard_delete",
+          "esperado": "hard_delete/RECONCILE_DELETES",
+          "agente": "unknown/ESCALATE_TO_HUMAN",
+          "causa_ok": false,
+          "accion_ok": false,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks",
+          "rechazos": 1,
+          "tokens": 16354,
+          "segundos": 67.99,
+          "outcome": "NO_PROPOSAL",
+          "evidencia": ""
+        },
+        {
+          "config": "con",
+          "rep": 1,
+          "batch_id": "S-20261218-04",
+          "falla": "source_schema_change",
+          "esperado": "source_schema_change/REQUEST_SOURCE_RESEND",
+          "agente": "source_schema_change/QUARANTINE_BAD_ROWS",
+          "causa_ok": true,
+          "accion_ok": false,
+          "herramientas": "get_run_history,get_dq_results,propose_fix,get_ingestion_history,search_runbooks,propose_fix,get_source_state,propose_fix",
+          "rechazos": 2,
+          "tokens": 18882,
+          "segundos": 132.03,
+          "outcome": "PROPOSED",
+          "evidencia": "El chequeo contrato_amount_tipo falló: \"amount llegó como string; el contrato espera ['bigint', 'double']\". La ingestión fue exitosa (estado SUCCESS, 135 filas)."
+        },
+        {
+          "config": "con",
+          "rep": 1,
+          "batch_id": "S-20261218-05",
+          "falla": "rate_limited",
+          "esperado": "rate_limited/REDUCE_INGESTION_RATE",
+          "agente": "unknown/ESCALATE_TO_HUMAN",
+          "causa_ok": false,
+          "accion_ok": false,
+          "herramientas": "get_run_history,get_dq_results<|channel|>commentary,get_dq_results<|channel|>commentary",
+          "rechazos": 0,
+          "tokens": 8261,
+          "segundos": 129.46,
+          "outcome": "NO_PROPOSAL",
+          "evidencia": ""
+        },
+        {
+          "config": "con",
+          "rep": 1,
+          "batch_id": "S-20261218-06",
+          "falla": "auth_expired",
+          "esperado": "auth_expired/ROTATE_CREDENTIALS",
+          "agente": "unknown/ESCALATE_TO_HUMAN",
+          "causa_ok": false,
+          "accion_ok": false,
+          "herramientas": "get_run_history,get_dq_results<|channel|>commentary,get_dq_results,get_ingestion_history<|channel|>commentary,get_ingestion_history<|channel|>commentary,get_ingestion_history<|channel|>commentary,get_source_state<|channel|>commentary,propose_fix,get_ingestion_history",
+          "rechazos": 1,
+          "tokens": 16502,
+          "segundos": 13.58,
+          "outcome": "NO_PROPOSAL",
+          "evidencia": ""
+        },
+        {
+          "config": "con",
+          "rep": 2,
+          "batch_id": "S-20261218-01",
+          "falla": "source_down",
+          "esperado": "source_down/RETRY_INGESTION",
+          "agente": "source_down/RETRY_INGESTION",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,search_runbooks,propose_fix,get_source_state,propose_fix",
+          "rechazos": 1,
+          "tokens": 11830,
+          "segundos": 69.89,
+          "outcome": "PROPOSED",
+          "evidencia": "El historial de ingestión indica que la fuente 'orders' reportó estado SOURCE_DOWN con 5 intentos fallidos y códigos HTTP 500 (\"500,500,500,500,500\"). El mensaje de error confirma \"HTTP 500 en /orders tras 5 intentos\". La reconciliación con la fuente no muestra discrepancias, lo que sugiere que el p"
+        },
+        {
+          "config": "con",
+          "rep": 2,
+          "batch_id": "S-20261218-02",
+          "falla": "partial_page",
+          "esperado": "partial_page/RETRY_INGESTION",
+          "agente": "partial_page/RETRY_INGESTION",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,search_runbooks,propose_fix,get_source_state,propose_fix",
+          "rechazos": 1,
+          "tokens": 11568,
+          "segundos": 8.44,
+          "outcome": "PROPOSED",
+          "evidencia": "Ingestión de la fuente 'orders' reportó estado INCOMPLETE: 100 filas en 1 página, pero la fuente indicó 134 filas. No se realizaron reintentos (reintentos: 0)."
+        },
+        {
+          "config": "con",
+          "rep": 2,
+          "batch_id": "S-20261218-03",
+          "falla": "hard_delete",
+          "esperado": "hard_delete/RECONCILE_DELETES",
+          "agente": "hard_delete/RECONCILE_DELETES",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks,search_runbooks,search_runbooks,propose_fix",
+          "rechazos": 1,
+          "tokens": 22111,
+          "segundos": 70.07,
+          "outcome": "PROPOSED",
+          "evidencia": "get_source_state shows total_lago 1387 > total_fuente 1384, diferencia 3, estado EXTRA_EN_LAGO, indicating hard delete. Ingestion history shows SUCCESS with 135 rows, confirming extraction was complete."
+        },
+        {
+          "config": "con",
+          "rep": 2,
+          "batch_id": "S-20261218-04",
+          "falla": "source_schema_change",
+          "esperado": "source_schema_change/REQUEST_SOURCE_RESEND",
+          "agente": "unknown/ESCALATE_TO_HUMAN",
+          "causa_ok": false,
+          "accion_ok": false,
+          "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,get_ingestion_history,propose_fix,get_source_state",
+          "rechazos": 2,
+          "tokens": 33433,
+          "segundos": 123.23,
+          "outcome": "NO_PROPOSAL",
+          "evidencia": ""
+        },
+        {
+          "config": "con",
+          "rep": 2,
+          "batch_id": "S-20261218-05",
+          "falla": "rate_limited",
+          "esperado": "rate_limited/REDUCE_INGESTION_RATE",
+          "agente": "rate_limited/REDUCE_INGESTION_RATE",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,search_runbooks,propose_fix,get_source_state,propose_fix",
+          "rechazos": 2,
+          "tokens": 20242,
+          "segundos": 77.27,
+          "outcome": "PROPOSED",
+          "evidencia": "get_ingestion_history: estado SUCCESS, reintentos 3, codigos_http '429,429,429,200'"
+        },
+        {
+          "config": "con",
+          "rep": 2,
+          "batch_id": "S-20261218-06",
+          "falla": "auth_expired",
+          "esperado": "auth_expired/ROTATE_CREDENTIALS",
+          "agente": "auth_expired/ROTATE_CREDENTIALS",
+          "causa_ok": true,
+          "accion_ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix,get_source_state,propose_fix",
+          "rechazos": 2,
+          "tokens": 13788,
+          "segundos": 69.42,
+          "outcome": "PROPOSED",
+          "evidencia": "get_ingestion_history muestra estado SOURCE_DOWN con http_status 401 y error_message 'Token expired' sin reintentos, indicando credencial vencida. search_runbooks devuelve RB-12 con safe_action ROTATE_CREDENTIALS. get_source_state no reporta reconciliaciones, confirmando que la fuente no recibió dat"
+        }
+      ],
+      "regresion": [
+        {
+          "batch_id": "B-20261116-bad",
+          "falla": "bad_type",
+          "esperado": "bad_type/QUARANTINE_BAD_ROWS",
+          "agente": "bad_type/QUARANTINE_BAD_ROWS",
+          "ok": true,
+          "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+          "tokens": 9093
+        },
+        {
+          "batch_id": "B-20261112-dup",
+          "falla": "duplicates",
+          "esperado": "duplicates/DEDUPLICATE_BATCH",
+          "agente": "unknown/ESCALATE_TO_HUMAN",
+          "ok": false,
+          "herramientas": "get_run_history,get_dq_results,propose_fix<|channel|>commentary,propose_fix,search_runbooks,get_ingestion_history",
+          "tokens": 16301
+        },
+        {
+          "batch_id": "B-20261114-lat",
+          "falla": "late_data",
+          "esperado": "late_data/ESCALATE_TO_HUMAN",
+          "agente": "late_data/ESCALATE_TO_HUMAN",
+          "ok": true,
+          "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+          "tokens": 11916
+        }
+      ],
+      "cortado_por_cuota": null
+    }
+  },
+  "ronda2_corregida": {
+    "cambios": "_nombre_limpio + un solo rechazo con todo lo faltante",
+    "16b_sin_refuerzo": {
+      "segundos": 724,
+      "params": {
+        "CONFIGS": "sin",
+        "REPETICIONES": 2
+      },
+      "salida": {
+        "metricas": {
+          "sin": {
+            "n": 12,
+            "causa": 1.0,
+            "accion": 0.917,
+            "ambas": 0.917,
+            "uso_ingestion_history": 1.0,
+            "uso_source_state": 0.417,
+            "uso_runbooks": 1.0,
+            "con_nombre_roto": 1,
+            "sin_propuesta": 0,
+            "tokens_prom": 12218,
+            "tokens_total": 146617,
+            "segundos_prom": 53.1
+          },
+          "sin_rep1": {
+            "n": 6,
+            "causa": 1.0,
+            "accion": 1.0,
+            "ambas": 1.0,
+            "uso_ingestion_history": 1.0,
+            "uso_source_state": 0.5,
+            "uso_runbooks": 1.0,
+            "con_nombre_roto": 1,
+            "sin_propuesta": 0,
+            "tokens_prom": 12726,
+            "tokens_total": 76354,
+            "segundos_prom": 52.4
+          },
+          "sin_rep2": {
+            "n": 6,
+            "causa": 1.0,
+            "accion": 0.833,
+            "ambas": 0.833,
+            "uso_ingestion_history": 1.0,
+            "uso_source_state": 0.333,
+            "uso_runbooks": 1.0,
+            "con_nombre_roto": 0,
+            "sin_propuesta": 0,
+            "tokens_prom": 11710,
+            "tokens_total": 70263,
+            "segundos_prom": 53.8
+          }
+        },
+        "detalle": [
+          {
+            "config": "sin",
+            "rep": 1,
+            "batch_id": "S-20261218-01",
+            "falla": "source_down",
+            "esperado": "source_down/RETRY_INGESTION",
+            "agente": "source_down/RETRY_INGESTION",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,search_runbooks,search_runbooks,propose_fix",
+            "rechazos": 0,
+            "nombres_rotos": 0,
+            "tokens": 12324,
+            "segundos": 22.69,
+            "outcome": "PROPOSED",
+            "evidencia": "get_ingestion_history shows estado SOURCE_DOWN, 5 intentos, códigos HTTP 500, error_message 'HTTP 500 en /orders tras 5 intentos'."
+          },
+          {
+            "config": "sin",
+            "rep": 1,
+            "batch_id": "S-20261218-02",
+            "falla": "partial_page",
+            "esperado": "partial_page/RETRY_INGESTION",
+            "agente": "partial_page/RETRY_INGESTION",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 1,
+            "tokens": 11431,
+            "segundos": 15.21,
+            "outcome": "PROPOSED",
+            "evidencia": "get_ingestion_history muestra estado INCOMPLETE con 100 filas recibidas frente a 134 reportados por la fuente, sin reintentos y http_status 200: \"/orders: la fuente informó 134 filas y recibí 100 en 1 páginas\""
+          },
+          {
+            "config": "sin",
+            "rep": 1,
+            "batch_id": "S-20261218-03",
+            "falla": "hard_delete",
+            "esperado": "hard_delete/RECONCILE_DELETES",
+            "agente": "hard_delete/RECONCILE_DELETES",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 16259,
+            "segundos": 69.0,
+            "outcome": "PROPOSED",
+            "evidencia": "El estado de reconciliación indica \"EXTRA_EN_LAGO\" con una diferencia de 3 pedidos, lo que sugiere que el lago contiene 3 pedidos más que la fuente, probablemente por un borrado físico que la ingesta incremental no detectó. (ver get_source_state)"
+          },
+          {
+            "config": "sin",
+            "rep": 1,
+            "batch_id": "S-20261218-04",
+            "falla": "source_schema_change",
+            "esperado": "source_schema_change/REQUEST_SOURCE_RESEND",
+            "agente": "source_schema_change/REQUEST_SOURCE_RESEND",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 13855,
+            "segundos": 129.22,
+            "outcome": "PROPOSED",
+            "evidencia": "El control contrato_amount_tipo falló con metric 1.0: \"amount llegó como string; el contrato espera ['bigint', 'double']\". El runbook RB-01 indica que en caso de cambio de esquema se debe solicitar reenvío de la fuente."
+          },
+          {
+            "config": "sin",
+            "rep": 1,
+            "batch_id": "S-20261218-05",
+            "falla": "rate_limited",
+            "esperado": "rate_limited/REDUCE_INGESTION_RATE",
+            "agente": "rate_limited/REDUCE_INGESTION_RATE",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 13223,
+            "segundos": 72.28,
+            "outcome": "PROPOSED",
+            "evidencia": "Ingestión de la fuente 'orders' reportó estado SUCCESS con 134 filas, 1 página y 3 reintentos. Los códigos HTTP recibidos fueron '429,429,429,200', indicando que la fuente limitó la tasa antes de permitir la extracción. Runbook RB-11 sugiere bajar el tamaño de página o la frecuencia y respetar el en"
+          },
+          {
+            "config": "sin",
+            "rep": 1,
+            "batch_id": "S-20261218-06",
+            "falla": "auth_expired",
+            "esperado": "auth_expired/ROTATE_CREDENTIALS",
+            "agente": "auth_expired/ROTATE_CREDENTIALS",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 9262,
+            "segundos": 5.71,
+            "outcome": "PROPOSED",
+            "evidencia": "Ingestión de la fuente \"orders\" reportó estado SOURCE_DOWN con código HTTP 401 y mensaje \"Token expired\" sin reintentos, indicando credencial vencida."
+          },
+          {
+            "config": "sin",
+            "rep": 2,
+            "batch_id": "S-20261218-01",
+            "falla": "source_down",
+            "esperado": "source_down/RETRY_INGESTION",
+            "agente": "source_down/RETRY_INGESTION",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,search_runbooks,propose_fix",
+            "rechazos": 0,
+            "nombres_rotos": 0,
+            "tokens": 7926,
+            "segundos": 126.76,
+            "outcome": "PROPOSED",
+            "evidencia": "El historial de ingestión indica que la fuente \"orders\" devolvió estado \"SOURCE_DOWN\" con 5 intentos y códigos HTTP 500 repetidos: \"HTTP 500 en /orders tras 5 intentos\". No se registraron filas ni páginas, y se agotaron 4 reintentos."
+          },
+          {
+            "config": "sin",
+            "rep": 2,
+            "batch_id": "S-20261218-02",
+            "falla": "partial_page",
+            "esperado": "partial_page/RETRY_INGESTION",
+            "agente": "partial_page/RETRY_INGESTION",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 9574,
+            "segundos": 19.84,
+            "outcome": "PROPOSED",
+            "evidencia": "El historial de ingestión indica estado INCOMPLETE: la fuente 'orders' informó 134 filas pero se recibieron 100 en 1 página (http_status 200, codigos_http 200). No se realizaron reintentos. El runbook RB-13 (Extracción incompleta) recomienda reintentar la extracción completa."
+          },
+          {
+            "config": "sin",
+            "rep": 2,
+            "batch_id": "S-20261218-03",
+            "falla": "hard_delete",
+            "esperado": "hard_delete/RECONCILE_DELETES",
+            "agente": "hard_delete/RECONCILE_DELETES",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 14436,
+            "segundos": 16.61,
+            "outcome": "PROPOSED",
+            "evidencia": "Reconciliación: total_fuente 1384, total_lago 1387, diferencia 3, estado EXTRA_EN_LAGO; detalle: 'El lago tiene 3 pedidos vigentes de más: probable borrado físico en la fuente, que la ingesta incremental no puede ver.' Ingestión: estado SUCCESS, 135 filas, 1 página, 0 reintentos, http_status 200. DQ"
+          },
+          {
+            "config": "sin",
+            "rep": 2,
+            "batch_id": "S-20261218-04",
+            "falla": "source_schema_change",
+            "esperado": "source_schema_change/REQUEST_SOURCE_RESEND",
+            "agente": "source_schema_change/QUARANTINE_BAD_ROWS",
+            "causa_ok": true,
+            "accion_ok": false,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 13665,
+            "segundos": 13.15,
+            "outcome": "PROPOSED",
+            "evidencia": "DQ check contrato_amount_tipo FAIL: amount arrived as string; contract expects ['bigint', 'double']. Runbook RB-06 \"Tipos de dato inválidos\" recommends quarantining bad rows."
+          },
+          {
+            "config": "sin",
+            "rep": 2,
+            "batch_id": "S-20261218-05",
+            "falla": "rate_limited",
+            "esperado": "rate_limited/REDUCE_INGESTION_RATE",
+            "agente": "rate_limited/REDUCE_INGESTION_RATE",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 13616,
+            "segundos": 67.42,
+            "outcome": "PROPOSED",
+            "evidencia": "Ingestión de la fuente \"orders\" reportó estado SUCCESS con 134 filas, 1 página y 3 reintentos. Los códigos HTTP recibidos fueron 429, 429, 429 y 200, indicando que la fuente limitó la tasa antes de aceptar la solicitud final. Referencia runbook RB-11: \"La fuente nos está limitando (rate limit)\"."
+          },
+          {
+            "config": "sin",
+            "rep": 2,
+            "batch_id": "S-20261218-06",
+            "falla": "auth_expired",
+            "esperado": "auth_expired/ROTATE_CREDENTIALS",
+            "agente": "auth_expired/ROTATE_CREDENTIALS",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,get_source_state,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 11046,
+            "segundos": 79.2,
+            "outcome": "PROPOSED",
+            "evidencia": "Ingestion history shows SOURCE_DOWN with HTTP 401 and message 'Token expired', no retries attempted. Runbook RB-12 confirms credential rotation is the safe action."
+          }
+        ],
+        "regresion": [],
+        "cortado_por_cuota": null
+      }
+    },
+    "16b_con_refuerzo": {
+      "segundos": 555,
+      "params": {
+        "CONFIGS": "con",
+        "REPETICIONES": 1,
+        "REGRESION": 3
+      },
+      "salida": {
+        "metricas": {
+          "con": {
+            "n": 6,
+            "causa": 0.833,
+            "accion": 0.833,
+            "ambas": 0.833,
+            "uso_ingestion_history": 1.0,
+            "uso_source_state": 1.0,
+            "uso_runbooks": 1.0,
+            "con_nombre_roto": 0,
+            "sin_propuesta": 0,
+            "tokens_prom": 16686,
+            "tokens_total": 100116,
+            "segundos_prom": 57.2
+          }
+        },
+        "detalle": [
+          {
+            "config": "con",
+            "rep": 1,
+            "batch_id": "S-20261218-01",
+            "falla": "source_down",
+            "esperado": "source_down/RETRY_INGESTION",
+            "agente": "source_down/RETRY_INGESTION",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,get_source_state,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 13965,
+            "segundos": 24.11,
+            "outcome": "PROPOSED",
+            "evidencia": "El historial de ingestión indica estado SOURCE_DOWN con 5 intentos fallidos (códigos HTTP 500) y 4 reintentos agotados: \"HTTP 500 en /orders tras 5 intentos\"."
+          },
+          {
+            "config": "con",
+            "rep": 1,
+            "batch_id": "S-20261218-02",
+            "falla": "partial_page",
+            "esperado": "partial_page/RETRY_INGESTION",
+            "agente": "partial_page/RETRY_INGESTION",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 14059,
+            "segundos": 131.22,
+            "outcome": "PROPOSED",
+            "evidencia": "get_ingestion_history muestra estado INCOMPLETE con 100 filas recibidas frente a 134 reportados por la fuente, 1 página y 0 reintentos. El mensaje de error indica que la fuente informó 134 filas y se recibieron 100 en 1 página. El runbook RB-13 sugiere RETRY_INGESTION."
+          },
+          {
+            "config": "con",
+            "rep": 1,
+            "batch_id": "S-20261218-03",
+            "falla": "hard_delete",
+            "esperado": "hard_delete/RECONCILE_DELETES",
+            "agente": "unknown/ESCALATE_TO_HUMAN",
+            "causa_ok": false,
+            "accion_ok": false,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,run_readonly_sql,run_readonly_sql,get_source_state,run_readonly_sql,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 22147,
+            "segundos": 17.83,
+            "outcome": "PROPOSED",
+            "evidencia": "run_history shows no pipeline runs for batch S-20261218-03; bronze_orders has 0 rows while bronze_orders_src has 135 rows, indicating the transformation step that loads data into bronze did not execute or failed. The ingestion history reports SUCCESS with 135 rows, and all DQ checks PASS, so the iss"
+          },
+          {
+            "config": "con",
+            "rep": 1,
+            "batch_id": "S-20261218-04",
+            "falla": "source_schema_change",
+            "esperado": "source_schema_change/REQUEST_SOURCE_RESEND",
+            "agente": "source_schema_change/REQUEST_SOURCE_RESEND",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,propose_fix,get_ingestion_history,get_source_state,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 2,
+            "nombres_rotos": 0,
+            "tokens": 18712,
+            "segundos": 72.97,
+            "outcome": "PROPOSED",
+            "evidencia": "contrato_amount_tipo FAIL: amount came as string; contract expects ['bigint', 'double']"
+          },
+          {
+            "config": "con",
+            "rep": 1,
+            "batch_id": "S-20261218-05",
+            "falla": "rate_limited",
+            "esperado": "rate_limited/REDUCE_INGESTION_RATE",
+            "agente": "rate_limited/REDUCE_INGESTION_RATE",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,get_source_state,propose_fix,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 16792,
+            "segundos": 79.82,
+            "outcome": "PROPOSED",
+            "evidencia": "El historial de ingestión muestra que la fuente \"orders\" alcanzó el estado SUCCESS tras 3 reintentos con códigos HTTP 429,429,429,200 (get_ingestion_history). No se registraron fallos en los controles de calidad (get_dq_results) ni discrepancias en la reconciliación con la fuente (get_source_state)."
+          },
+          {
+            "config": "con",
+            "rep": 1,
+            "batch_id": "S-20261218-06",
+            "falla": "auth_expired",
+            "esperado": "auth_expired/ROTATE_CREDENTIALS",
+            "agente": "auth_expired/ROTATE_CREDENTIALS",
+            "causa_ok": true,
+            "accion_ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,get_source_state,search_runbooks,propose_fix",
+            "rechazos": 1,
+            "nombres_rotos": 0,
+            "tokens": 14441,
+            "segundos": 17.22,
+            "outcome": "PROPOSED",
+            "evidencia": "get_ingestion_history muestra estado SOURCE_DOWN con http_status 401 y error_message 'HTTP 401 no reintentable en /orders: {\"detail\": \"Token expired\"}'. search_runbooks devuelve RB-12 'Credencial vencida o inválida' con safe_action ROTATE_CREDENTIALS."
+          }
+        ],
+        "regresion": [
+          {
+            "batch_id": "B-20261116-bad",
+            "falla": "bad_type",
+            "esperado": "bad_type/QUARANTINE_BAD_ROWS",
+            "agente": "bad_type/QUARANTINE_BAD_ROWS",
+            "ok": true,
+            "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+            "nombres_rotos": 0,
+            "outcome": "PROPOSED",
+            "tokens": 9221
+          },
+          {
+            "batch_id": "B-20261112-dup",
+            "falla": "duplicates",
+            "esperado": "duplicates/DEDUPLICATE_BATCH",
+            "agente": "duplicates/DEDUPLICATE_BATCH",
+            "ok": true,
+            "herramientas": "get_run_history,get_dq_results,get_ingestion_history,propose_fix,search_runbooks,propose_fix",
+            "nombres_rotos": 0,
+            "outcome": "PROPOSED",
+            "tokens": 11341
+          },
+          {
+            "batch_id": "B-20261114-lat",
+            "falla": "late_data",
+            "esperado": "late_data/ESCALATE_TO_HUMAN",
+            "agente": "late_data/ESCALATE_TO_HUMAN",
+            "ok": true,
+            "herramientas": "get_run_history,get_dq_results,propose_fix,search_runbooks,propose_fix",
+            "nombres_rotos": 0,
+            "outcome": "PROPOSED",
+            "tokens": 9268
+          }
+        ],
+        "cortado_por_cuota": null
+      }
+    }
+  },
+  "tokens_totales_fase": 623054
+}

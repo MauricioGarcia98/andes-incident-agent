@@ -1,0 +1,7 @@
+Job creado: 285645930629542
+run_id: 214359569057384 parámetros: {'PASO': '4'}
+JOB: TERMINATED/SUCCESS  1191s
+  run_pipeline_batches   SUCCESS       684s
+  investigate_failures   SUCCESS       177s
+  eval_gate              SUCCESS       321s
+     salida: GATE OK (causa 1.000, acción 1.000); comparación de modelos omitida

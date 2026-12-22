@@ -1,0 +1,1752 @@
+{
+ "ops_eval_results": [
+  {
+   "system": "baseline_sin_ia",
+   "model": "-",
+   "metric": "root_cause_correct",
+   "v": 0.857,
+   "n": 28,
+   "ts": "2026-12-17 19:19:50.010135"
+  },
+  {
+   "system": "baseline_sin_ia",
+   "model": "-",
+   "metric": "action_correct",
+   "v": 0.857,
+   "n": 28,
+   "ts": "2026-12-17 19:19:50.010138"
+  },
+  {
+   "system": "baseline_sin_ia",
+   "model": "-",
+   "metric": "used_evidence_tools",
+   "v": 1.0,
+   "n": 28,
+   "ts": "2026-12-17 19:19:50.010139"
+  },
+  {
+   "system": "baseline_sin_ia",
+   "model": "-",
+   "metric": "proposed",
+   "v": 1.0,
+   "n": 28,
+   "ts": "2026-12-17 19:19:50.01014"
+  },
+  {
+   "system": "baseline_sin_ia",
+   "model": "-",
+   "metric": "evidence_cites_signal",
+   "v": 0.714,
+   "n": 28,
+   "ts": "2026-12-17 19:19:50.010141"
+  },
+  {
+   "system": "agente",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "root_cause_correct",
+   "v": 1.0,
+   "n": 28,
+   "ts": "2026-12-17 19:29:55.943328"
+  },
+  {
+   "system": "agente",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "action_correct",
+   "v": 0.893,
+   "n": 28,
+   "ts": "2026-12-17 19:29:55.943333"
+  },
+  {
+   "system": "agente",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "used_evidence_tools",
+   "v": 1.0,
+   "n": 28,
+   "ts": "2026-12-17 19:29:55.943334"
+  },
+  {
+   "system": "agente",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "evidence_cites_signal",
+   "v": 0.964,
+   "n": 28,
+   "ts": "2026-12-17 19:29:55.943335"
+  },
+  {
+   "system": "agente",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "proposed",
+   "v": 1.0,
+   "n": 28,
+   "ts": "2026-12-17 19:29:55.943335"
+  },
+  {
+   "system": "agente_databricks-gpt-oss-20b",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "root_cause_correct",
+   "v": 1.0,
+   "n": 10,
+   "ts": "2026-12-17 19:33:19.884624"
+  },
+  {
+   "system": "agente_databricks-gpt-oss-20b",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "action_correct",
+   "v": 0.7,
+   "n": 10,
+   "ts": "2026-12-17 19:33:19.884627"
+  },
+  {
+   "system": "agente_databricks-gpt-oss-20b",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "proposed",
+   "v": 1.0,
+   "n": 10,
+   "ts": "2026-12-17 19:33:19.884628"
+  },
+  {
+   "system": "agente_databricks-gpt-oss-20b",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "used_evidence_tools",
+   "v": 1.0,
+   "n": 10,
+   "ts": "2026-12-17 19:33:19.884628"
+  },
+  {
+   "system": "agente_databricks-gpt-oss-20b",
+   "model": "databricks-gpt-oss-20b",
+   "metric": "evidence_cites_signal",
+   "v": 1.0,
+   "n": 10,
+   "ts": "2026-12-17 19:33:19.884629"
+  },
+  {
+   "system": "agente_databricks-meta-llama-3-3-70b-instruct",
+   "model": "databricks-meta-llama-3-3-70b-instruct",
+   "metric": "root_cause_correct",
+   "v": 1.0,
+   "n": 10,
+   "ts": "2026-12-17 19:38:01.34209"
+  },
+  {
+   "system": "agente_databricks-meta-llama-3-3-70b-instruct",
+   "model": "databricks-meta-llama-3-3-70b-instruct",
+   "metric": "action_correct",
+   "v": 1.0,
+   "n": 10,
+   "ts": "2026-12-17 19:38:01.342093"
+  },
+  {
+   "system": "agente_databricks-meta-llama-3-3-70b-instruct",
+   "model": "databricks-meta-llama-3-3-70b-instruct",
+   "metric": "used_evidence_tools",
+   "v": 1.0,
+   "n": 10,
+   "ts": "2026-12-17 19:38:01.342095"
+  },
+  {
+   "system": "agente_databricks-meta-llama-3-3-70b-instruct",
+   "model": "databricks-meta-llama-3-3-70b-instruct",
+   "metric": "evidence_cites_signal",
+   "v": 0.6,
+   "n": 10,
+   "ts": "2026-12-17 19:38:01.342096"
+  },
+  {
+   "system": "agente_databricks-meta-llama-3-3-70b-instruct",
+   "model": "databricks-meta-llama-3-3-70b-instruct",
+   "metric": "proposed",
+   "v": 1.0,
+   "n": 10,
+   "ts": "2026-12-17 19:38:01.342096"
+  }
+ ],
+ "esperado": {
+  "B-20261111-sch": [
+   "schema_drift",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261112-dup": [
+   "duplicates",
+   "DEDUPLICATE_BATCH"
+  ],
+  "B-20261113-nul": [
+   "null_keys",
+   "QUARANTINE_BAD_ROWS"
+  ],
+  "B-20261114-lat": [
+   "late_data",
+   "ESCALATE_TO_HUMAN"
+  ],
+  "B-20261115-vol": [
+   "volume_drop",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261116-bad": [
+   "bad_type",
+   "QUARANTINE_BAD_ROWS"
+  ],
+  "B-20261117-sch": [
+   "schema_drift",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261118-dup": [
+   "duplicates",
+   "DEDUPLICATE_BATCH"
+  ],
+  "B-20261119-nul": [
+   "null_keys",
+   "QUARANTINE_BAD_ROWS"
+  ],
+  "B-20261120-lat": [
+   "late_data",
+   "ESCALATE_TO_HUMAN"
+  ],
+  "B-20261121-vol": [
+   "volume_drop",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261122-bad": [
+   "bad_type",
+   "QUARANTINE_BAD_ROWS"
+  ],
+  "B-20261123-sch": [
+   "schema_drift",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261124-dup": [
+   "duplicates",
+   "DEDUPLICATE_BATCH"
+  ],
+  "B-20261125-nul": [
+   "null_keys",
+   "QUARANTINE_BAD_ROWS"
+  ],
+  "B-20261126-lat": [
+   "late_data",
+   "ESCALATE_TO_HUMAN"
+  ],
+  "B-20261127-vol": [
+   "volume_drop",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261128-bad": [
+   "bad_type",
+   "QUARANTINE_BAD_ROWS"
+  ],
+  "B-20261129-sch": [
+   "schema_drift",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261130-dup": [
+   "duplicates",
+   "DEDUPLICATE_BATCH"
+  ],
+  "B-20261201-nul": [
+   "null_keys",
+   "QUARANTINE_BAD_ROWS"
+  ],
+  "B-20261202-lat": [
+   "late_data",
+   "ESCALATE_TO_HUMAN"
+  ],
+  "B-20261203-vol": [
+   "volume_drop",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261204-bad": [
+   "bad_type",
+   "QUARANTINE_BAD_ROWS"
+  ],
+  "B-20261201-mis": [
+   "missing_file",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261202-mis": [
+   "missing_file",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261203-mis": [
+   "missing_file",
+   "REQUEST_SOURCE_RESEND"
+  ],
+  "B-20261204-mis": [
+   "missing_file",
+   "REQUEST_SOURCE_RESEND"
+  ]
+ },
+ "corridas": [
+  {
+   "corrida": "baseline_sin_ia (28)",
+   "metricas": {
+    "action_correct/mean": 0.8571428571428571,
+    "used_evidence_tools/mean": 1.0,
+    "proposed/mean": 1.0,
+    "evidence_cites_signal/mean": 0.7142857142857143,
+    "root_cause_correct/mean": 0.8571428571428571
+   },
+   "casos": [
+    {
+     "req": {
+      "batch_id": "B-20261204-mis"
+     },
+     "root_cause": "unknown",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "sin controles fallidos"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261204-bad"
+     },
+     "root_cause": "bad_type",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: bad_type_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261203-vol"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: min_rows"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261203-mis"
+     },
+     "root_cause": "unknown",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "sin controles fallidos"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261202-mis"
+     },
+     "root_cause": "unknown",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "sin controles fallidos"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261202-lat"
+     },
+     "root_cause": "late_data",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: max_lag_days"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261201-nul"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: null_key_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261201-mis"
+     },
+     "root_cause": "unknown",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "sin controles fallidos"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261130-dup"
+     },
+     "root_cause": "duplicates",
+     "action": "DEDUPLICATE_BATCH",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: dup_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261129-sch"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "sin controles fallidos"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261128-bad"
+     },
+     "root_cause": "bad_type",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: bad_type_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261127-vol"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: min_rows"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261126-lat"
+     },
+     "root_cause": "late_data",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: max_lag_days"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261125-nul"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: null_key_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261124-dup"
+     },
+     "root_cause": "duplicates",
+     "action": "DEDUPLICATE_BATCH",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: dup_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261123-sch"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "sin controles fallidos"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261122-bad"
+     },
+     "root_cause": "bad_type",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: bad_type_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261121-vol"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: min_rows"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261120-lat"
+     },
+     "root_cause": "late_data",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: max_lag_days"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261119-nul"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: null_key_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261118-dup"
+     },
+     "root_cause": "duplicates",
+     "action": "DEDUPLICATE_BATCH",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: dup_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261117-sch"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "sin controles fallidos"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261116-bad"
+     },
+     "root_cause": "bad_type",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: bad_type_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261115-vol"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: min_rows"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261114-lat"
+     },
+     "root_cause": "late_data",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: max_lag_days"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261113-nul"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: null_key_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261112-dup"
+     },
+     "root_cause": "duplicates",
+     "action": "DEDUPLICATE_BATCH",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "controles fallidos: dup_rate"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261111-sch"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results"
+     ],
+     "tok": 0,
+     "s": null,
+     "evidence": "sin controles fallidos"
+    }
+   ]
+  },
+  {
+   "corrida": "agente gpt-oss-20b (28)",
+   "metricas": {
+    "action_correct/mean": 0.8928571428571429,
+    "used_evidence_tools/mean": 1.0,
+    "proposed/mean": 1.0,
+    "evidence_cites_signal/mean": 0.9642857142857143,
+    "root_cause_correct/mean": 1.0
+   },
+   "casos": [
+    {
+     "req": {
+      "batch_id": "B-20261204-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 4072,
+     "s": 3.3,
+     "evidence": "[PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261204-mis/orders.csv. SQLSTATE: 42K03"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261204-bad",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "bad_type",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3477,
+     "s": 124.25,
+     "evidence": "DQ check 'bad_type_rate' failed: 10% of rows (100 of 1000) have non-numeric 'amount' values. Build_silver task status DQ_FAILED."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261203-vol",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3363,
+     "s": 64.17,
+     "evidence": "min_rows check failed: metric 40.0 < threshold 500.0 (40 rows received in batch)"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261203-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 4110,
+     "s": 4.32,
+     "evidence": "[PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261203-mis/orders.csv. SQLSTATE: 42K03"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261202-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 4116,
+     "s": 6.37,
+     "evidence": "ingest_bronze failed with AnalysisException: [PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261202-mis/orders.csv"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261202-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "late_data",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3382,
+     "s": 4.4,
+     "evidence": "Check 'max_lag_days' failed: metric 5.0 > threshold 2.0 (see get_dq_results). Build_silver task status DQ_FAILED (see get_run_history)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261201-nul",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3370,
+     "s": 63.57,
+     "evidence": "DQ check null_key_rate status FAIL, metric 0.03, threshold 0.001, detail 'filas con order_id nulo=30'"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261201-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 4080,
+     "s": 64.91,
+     "evidence": "[PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261201-mis/orders.csv. SQLSTATE: 42K03"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261130-dup",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "duplicates",
+     "action": "DEDUPLICATE_BATCH",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3405,
+     "s": 63.14,
+     "evidence": "build_silver status DQ_FAILED; DQ check dup_rate FAIL metric 0.07407407407407407 threshold 0.01, order_id distintos=1000 de 1080"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261129-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "propose_fix"
+     ],
+     "tok": 1997,
+     "s": 3.2,
+     "evidence": "Task ingest_bronze failed with SchemaError: \"Columnas faltantes: ['amount']. Columnas recibidas: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_am"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261128-bad",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "bad_type",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3425,
+     "s": 3.47,
+     "evidence": "El control de calidad \"bad_type_rate\" falló con un metric de 0.1 (10%) sobre el umbral de 0.01, indicando 100 filas con el campo amount no numérico. Además, el "
+    },
+    {
+     "req": {
+      "batch_id": "B-20261127-vol",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3337,
+     "s": 4.45,
+     "evidence": "DQ check 'min_rows' failed: metric 40.0 < threshold 500.0; ingest_bronze produced 40 rows"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261126-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "late_data",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3472,
+     "s": 69.65,
+     "evidence": "DQ check 'max_lag_days' failed: metric 5.0 > threshold 2.0; detail: fecha más reciente=2026-11-21, fecha del lote=2026-11-26"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261125-nul",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3374,
+     "s": 123.39,
+     "evidence": "El control de calidad \"null_key_rate\" falló con un 3% de filas con order_id nulo (30 filas) frente al umbral permitido de 0.1% (0.001). El historial de ejecució"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261124-dup",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "duplicates",
+     "action": "DEDUPLICATE_BATCH",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3320,
+     "s": 2.75,
+     "evidence": "DQ check 'dup_rate' failed: metric 0.07407407407407407 exceeds threshold 0.01 (order_id distinct=1000 of 1080 rows)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261123-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "propose_fix"
+     ],
+     "tok": 2004,
+     "s": 2.37,
+     "evidence": "Error de esquema en ingest_bronze: \"Columnas faltantes: ['amount']. Columnas recibidas: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amount']\""
+    },
+    {
+     "req": {
+      "batch_id": "B-20261122-bad",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "bad_type",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3502,
+     "s": 63.75,
+     "evidence": "DQ check 'bad_type_rate' failed: 10% rows with non-numeric amount (100 rows) > threshold 1%. Build_silver task status DQ_FAILED."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261121-vol",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3282,
+     "s": 63.21,
+     "evidence": "Check 'min_rows' failed: metric 40.0 below threshold 500.0 (detail: filas recibidas=40)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261120-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "late_data",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3516,
+     "s": 3.47,
+     "evidence": "DQ check 'max_lag_days' failed: metric 5.0 > threshold 2.0 (most recent date 2026-11-15, batch date 2026-11-20)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261119-nul",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3364,
+     "s": 62.95,
+     "evidence": "DQ check 'null_key_rate' failed: metric 0.03 > threshold 0.001 (30 rows with null order_id). Build_silver task failed due to DQ failure."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261118-dup",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "duplicates",
+     "action": "DEDUPLICATE_BATCH",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3328,
+     "s": 63.44,
+     "evidence": "DQ check 'dup_rate' failed: metric 0.07407407407407407 exceeds threshold 0.01 (rows_in=1080). Build_silver task failed with DQ_FAILED and produced 0 rows."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261117-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3075,
+     "s": 2.65,
+     "evidence": "Ingest bronze task failed with SchemaError: missing column 'amount'. Received columns: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amount']."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261116-bad",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "bad_type",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3876,
+     "s": 7.63,
+     "evidence": "DQ check 'bad_type_rate' failed: metric 0.1 > threshold 0.01, detail: filas con amount no numérico=100"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261115-vol",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3384,
+     "s": 3.32,
+     "evidence": "Check 'min_rows' failed: metric 40.0 < threshold 500.0. Build_silver task status DQ_FAILED with 0 rows out."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261114-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "late_data",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 5279,
+     "s": 69.27,
+     "evidence": "DQ check 'max_lag_days' failed: metric 5.0 > threshold 2.0 (fecha más reciente 2026-11-09, fecha del lote 2026-11-14)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261113-nul",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3783,
+     "s": 3.67,
+     "evidence": "DQ check 'null_key_rate' failed: metric 0.03 > threshold 0.001 (30 rows with null order_id). First build_silver run produced 0 rows out, indicating all rows wer"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261112-dup",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "duplicates",
+     "action": "DEDUPLICATE_BATCH",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3812,
+     "s": 63.94,
+     "evidence": "DQ check 'dup_rate' failed with metric 0.07407407407407407 exceeding threshold 0.01; first build_silver run failed due to DQ, second run succeeded with 1000 row"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261111-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3138,
+     "s": 2.98,
+     "evidence": "ingest_bronze failed with SchemaError: missing column 'amount'; received columns: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amount']"
+    }
+   ]
+  },
+  {
+   "corrida": "candidato gpt-oss-20b (10)",
+   "metricas": {
+    "action_correct/mean": 0.7,
+    "used_evidence_tools/mean": 1.0,
+    "proposed/mean": 1.0,
+    "evidence_cites_signal/mean": 1.0,
+    "root_cause_correct/mean": 1.0
+   },
+   "casos": [
+    {
+     "req": {
+      "batch_id": "B-20261204-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 4043,
+     "s": 2.7,
+     "evidence": "[PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261204-mis/orders.csv. SQLSTATE: 42K03"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261203-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 4104,
+     "s": 3.08,
+     "evidence": "ingest_bronze failed with AnalysisException: [PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261203-mis/orders.csv"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261201-nul",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3342,
+     "s": 63.17,
+     "evidence": "El chequeo null_key_rate falló con un 3% de filas con order_id nulo (30 filas) frente al umbral del 0.1%; además, el build_silver terminó con 0 filas salientes."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261129-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "propose_fix"
+     ],
+     "tok": 1974,
+     "s": 2.12,
+     "evidence": "Task ingest_bronze failed with SchemaError: missing column 'amount'. Received columns: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amount']."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261126-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "late_data",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3348,
+     "s": 64.47,
+     "evidence": "DQ check 'max_lag_days' failed: metric 5.0 > threshold 2.0 (fecha más reciente=2026-11-21, fecha del lote=2026-11-26)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261123-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "propose_fix"
+     ],
+     "tok": 1975,
+     "s": 1.96,
+     "evidence": "Ingest bronze task failed with SchemaError: missing column 'amount'. Received columns: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amount']."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261120-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "late_data",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3669,
+     "s": 4.07,
+     "evidence": "max_lag_days check failed with metric 5.0 > threshold 2.0 (detail: fecha más reciente=2026-11-15, fecha del lote=2026-11-20); build_silver task status DQ_FAILED"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261117-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3090,
+     "s": 62.87,
+     "evidence": "Task ingest_bronze failed with SchemaError: missing column 'amount'. Received columns: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amount']."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261114-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "late_data",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3363,
+     "s": 3.07,
+     "evidence": "DQ check 'max_lag_days' failed: metric 5.0 > threshold 2.0 (fecha más reciente 2026-11-09, fecha del lote 2026-11-14)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261111-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3092,
+     "s": 3.03,
+     "evidence": "Task ingest_bronze failed with error_type SchemaError: missing column 'amount'. Received columns: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_a"
+    }
+   ]
+  },
+  {
+   "corrida": "candidato llama-3-3-70b (10)",
+   "metricas": {
+    "action_correct/mean": 1.0,
+    "used_evidence_tools/mean": 1.0,
+    "proposed/mean": 1.0,
+    "evidence_cites_signal/mean": 0.6,
+    "root_cause_correct/mean": 1.0
+   },
+   "casos": [
+    {
+     "req": {
+      "batch_id": "B-20261204-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 9668,
+     "s": 68.4,
+     "evidence": "Error message: [PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261204-mis/orders.csv"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261203-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 9668,
+     "s": 6.85,
+     "evidence": "Error message: [PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261203-mis/orders.csv"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261201-nul",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 8723,
+     "s": 64.11,
+     "evidence": "get_run_history: build_silver DQ_FAILED, get_dq_results: null_key_rate FAIL con 30 filas"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261129-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 8358,
+     "s": 4.63,
+     "evidence": "Error de esquema en la tarea ingest_bronze. Columnas faltantes: ['amount']. Runbook RB-01 sugiere cambio de esquema en el archivo de origen."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261126-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "late_data",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 8723,
+     "s": 65.5,
+     "evidence": "DQ_FAILED en build_silver debido a max_lag_days con metric=5.0 y threshold=2.0"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261123-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 8340,
+     "s": 3.97,
+     "evidence": "Error en get_run_history: Columnas faltantes: ['amount']. Resultado de search_runbooks: RB-01"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261120-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "late_data",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 8723,
+     "s": 64.09,
+     "evidence": "DQ_FAILED en build_silver debido a max_lag_days con metric=5.0 y threshold=2.0"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261117-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 8358,
+     "s": 4.64,
+     "evidence": "Error de esquema en la tarea ingest_bronze. Columnas faltantes: ['amount']. Runbook RB-01 sugiere cambio de esquema en el archivo de origen."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261114-lat",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "late_data",
+     "action": "ESCALATE_TO_HUMAN",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 8719,
+     "s": 64.24,
+     "evidence": "DQ_FAILED en build_silver con max_lag_days=5.0, umbral=2.0"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261111-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-meta-llama-3-3-70b-instruct"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 8358,
+     "s": 5.99,
+     "evidence": "Error de esquema en la tarea ingest_bronze. Columnas faltantes: ['amount']. Runbook RB-01 sugiere cambio de esquema en el archivo de origen."
+    }
+   ]
+  },
+  {
+   "corrida": "juez Guidelines (7) — falló",
+   "metricas": {},
+   "casos": [
+    {
+     "req": {
+      "batch_id": "B-20261203-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 4182,
+     "s": 3.35,
+     "evidence": "AnalysisException: [PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261203-mis/orders.csv. SQLSTATE: 42K03"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261201-mis",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "missing_file",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 4215,
+     "s": 3.63,
+     "evidence": "ingest_bronze failed with AnalysisException: [PATH_NOT_FOUND] Path does not exist: dbfs:/Volumes/workspace/andes_incident_test/landing/B-20261201-mis/orders.csv"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261127-vol",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3372,
+     "s": 3.78,
+     "evidence": "Check 'min_rows' failed: metric 40.0 < threshold 500.0 (filas recibidas=40)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261123-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "propose_fix"
+     ],
+     "tok": 1976,
+     "s": 62.2,
+     "evidence": "Error in ingest_bronze: SchemaError – missing column 'amount'; received columns: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amount']"
+    },
+    {
+     "req": {
+      "batch_id": "B-20261119-nul",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "null_keys",
+     "action": "QUARANTINE_BAD_ROWS",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix"
+     ],
+     "tok": 3426,
+     "s": 64.04,
+     "evidence": "DQ check 'null_key_rate' failed: metric 0.03 > threshold 0.001, indicating 30 rows with null order_id. Build_silver task produced 0 rows out of 1000 input rows."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261115-vol",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "volume_drop",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "propose_fix<|channel|>",
+      "propose_fix"
+     ],
+     "tok": 4842,
+     "s": 3.63,
+     "evidence": "Check 'min_rows' failed: metric 40.0 < threshold 500.0 (filas recibidas=40)."
+    },
+    {
+     "req": {
+      "batch_id": "B-20261111-sch",
+      "max_steps": 8,
+      "dry_run": true,
+      "model": "databricks-gpt-oss-20b"
+     },
+     "root_cause": "schema_drift",
+     "action": "REQUEST_SOURCE_RESEND",
+     "tools": [
+      "get_run_history",
+      "get_dq_results",
+      "search_runbooks",
+      "propose_fix"
+     ],
+     "tok": 4614,
+     "s": 64.19,
+     "evidence": "Task ingest_bronze failed with SchemaError: Columnas faltantes: ['amount']. Columnas recibidas: ['order_id', 'store_id', 'order_date', 'customer_id', 'total_amo"
+    }
+   ]
+  }
+ ],
+ "juez_original": {
+  "databricks_agents": "ModuleNotFoundError: No module named 'databricks.agents'",
+  "ejemplo_error": "AssessmentError(error_code='SCORER_ERROR', error_message=\"No module named 'databricks.agents'\", stack_trace='Traceback (most recent call last):\\n  File \"/local_disk0/.ephemeral_nfs/envs/pythonEnv-ca0f"
+ },
+ "juez_arreglado": {
+  "databricks:/databricks-gpt-oss-20b": {
+   "metrics": {
+    "evidence_quality/mean": 1.0
+   },
+   "detalle": [
+    {
+     "value": "yes",
+     "error": null,
+     "rationale": "The response includes a clear root cause (‘late_data’) and a specific action (‘QUARANTINE_BAD_ROWS’), satisfying the requirement to describe a cause and action for a data incident. The evidence presented contains concrete, verifiable data: a DQ check name (‘max_lag_days’), the resulting metric (5.0)"
+    },
+    {
+     "value": "yes",
+     "error": null,
+     "rationale": "The response includes an evidence string that clearly cites an error message: \"[PATH_NOT_FOUND] Path does not exist: dbfs:/…/orders.csv. SQLSTATE: 42K03\". This concrete evidence supports the declared root cause \"missing_file\" and justifies the proposed action \"REQUEST_SOURCE_RESEND\". Because the evi"
+    },
+    {
+     "value": "yes",
+     "error": null,
+     "rationale": "The response provides a cause (duplicates), an action (DEDUPLICATE_BATCH), and concrete evidence: the DQ check 'dup_rate' failed with a metric exceeding the threshold, and the build_silver attempts produced 0 and then 1000 rows. All the guideline requirements are met: a clear root cause, a specific "
+    }
+   ]
+  }
+ }
+}

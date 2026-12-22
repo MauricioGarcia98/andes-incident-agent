@@ -1,0 +1,29 @@
+# Fase 23c: App de aprobaciones (Streamlit).
+# - user_api_scopes [sql]: la App consulta y escribe COMO el usuario que la abre (queda su correo).
+# - resources: lo ÚNICO que puede usar la identidad propia de la App: el warehouse y correr el job de aplicar.
+resources:
+  apps:
+    andes_aprobaciones:
+      name: ${var.app_name}
+      description: Aprobar o rechazar las propuestas del agente de incidentes.
+      source_code_path: ../app
+      user_api_scopes:
+        - sql
+      config:
+        command: ["streamlit", "run", "app.py"]
+        env:
+          - name: ANDES_TABLA_PROPUESTAS
+            value: ${var.catalog}.${var.schema}.ops_incident_proposals
+          - name: DATABRICKS_WAREHOUSE_ID
+            value_from: sql-warehouse
+          - name: ANDES_JOB_APLICAR
+            value_from: job-aplicar
+      resources:
+        - name: sql-warehouse
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE
+        - name: job-aplicar
+          job:
+            id: ${resources.jobs.andes_aplicar.id}
+            permission: CAN_MANAGE_RUN

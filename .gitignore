@@ -1,0 +1,11 @@
+# Estado local de los bundles (lo crea la CLI de Databricks; puede tener ids del workspace)
+.databricks/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+genie/.space_id

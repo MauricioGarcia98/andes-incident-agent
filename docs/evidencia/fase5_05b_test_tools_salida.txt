@@ -1,0 +1,172 @@
+# 05b_test_tools: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+[notice] A new release of pip is available: 24.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+--- celda 3 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-meta-llama-3-3-70b-instruct | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+
+--- celda 9 [finished]
+
+--- celda 10 [finished]
+
+--- celda 11 [finished]
+
+--- celda 12 [finished]
+
+--- celda 13 [finished]
+Lote de prueba: B-20261112-dup
+--- celda 14 [finished]
+{
+  "batch_id": "B-20261112-dup",
+  "runs": [
+    {
+      "task": "ingest_bronze",
+      "status": "SUCCESS",
+      "started_at": "2026-12-17 16:37:59.551324",
+      "ended_at": "2026-12-17 16:38:02.667403",
+      "rows_in": 1080,
+      "rows_out": 1080,
+      "error_type": null,
+      "error_message": null
+    },
+    {
+      "task": "build_silver",
+      "status": "DQ_FAILED",
+      "started_at": "2026-12-17 16:38:03.771859",
+      "ended_at": "2026-12-17 16:38:13.727445",
+      "rows_in": 1080,
+      "rows_out": 0,
+      "error_type": null,
+      "error_message": null
+    },
+    {
+      "task": "build_gold",
+      "status": "SKIPPED",
+      "started_at": "2026-12-17 16:38:15.138323",
+      "ended_at": "2026-12-17 16:38:15.138324",
+      "rows_in": null,
+      "rows_out": null,
+      "error_type": null,
+      "error_message": null
+    }
+  ]
+}
+{
+  "batch_id": "B-20261112-dup",
+  "checks": [
+    {
+      "check_name": "bad_type_rate",
+      "status": "PASS",
+      "metric": 0.0,
+      "threshold": 0.01,
+      "detail": "filas con amount no numérico=0"
+    },
+    {
+      "check_name": "dup_rate",
+      "status": "FAIL",
+      "metric": 0.07407407407407407,
+      "threshold": 0.01,
+      "detail": "order_id distintos=1000 de 1080"
+    },
+    {
+      "check_name": "max_lag_days",
+      "status": "PASS",
+      "metric": 0.0,
+      "threshold": 2.0,
+      "detail": "fecha más reciente=2026-11-12, fecha del lote=2026-11-12"
+    },
+    {
+      "check_name": "min_rows",
+      "status": "PASS",
+      "metric": 1080.0,
+      "threshold": 500.0,
+      "detail": "filas recibidas=1080"
+    },
+    {
+      "check_name": "null_key_rate",
+      "status": "PASS",
+      "metric": 0.0,
+      "threshold": 0.001,
+      "detail": "filas con order_id nulo=0"
+    }
+  ]
+}
+--- celda 15 [finished]
+SELECT count(*) AS n FROM bronze_orders WHERE batch_id = 'B-20261112-dup'
+  -> {'rows': [{'n': 1080}]}
+DELETE FROM bronze_orders
+  -> {'error': 'Solo se permiten consultas SELECT.'}
+SELECT * FROM bronze_orders; DROP TABLE bronze_orders
+  -> {'error': 'Solo se permite una sentencia.'}
+SELECT * FROM ops_incident_proposals
+  -> {'error': "Tablas no permitidas: ['ops_incident_proposals']. Permitidas: ['bronze_orders', 'gold_daily_sales', 'ops_dq_results', 'ops_pipeline_runs', 'silver_orders', 'silver_quarantine']"}
+--- celda 16 [finished]
+[
+  {
+    "runbook_id": "RB-02",
+    "title": "Filas duplicadas en el lote",
+    "steps": "1) Confirmar que los duplicados son idénticos. 2) Reprocesar el lote deduplicando por order_id. 3) Avisar a la fuente.",
+    "safe_action": "DEDUPLICATE_BATCH",
+    "score": 0.679
+  },
+  {
+    "runbook_id": "RB-03",
+    "title": "Claves nulas en el lote",
+    "steps": "1) Apartar las filas sin clave a cuarentena. 2) Cargar el resto. 3) Pedir a la fuente el detalle de esas filas.",
+    "safe_action": "QUARANTINE_BAD_ROWS",
+    "score": 0.606
+  }
+]
+[
+  {
+    "runbook_id": "RB-09",
+    "title": "El archivo del lote no llegó",
+    "steps": "1) Verificar si la fuente envió el archivo. 2) No cargar nada. 3) Solicitar el envío del archivo del lote.",
+    "safe_action": "REQUEST_SOURCE_RESEND",
+    "score": 0.805
+  },
+  {
+    "runbook_id": "RB-04",
+    "title": "Datos con fecha atrasada",
+    "steps": "1) No cargar automáticamente: puede pisar reportes ya enviados. 2) Consultar al responsable de negocio si se aceptan fechas retroactivas.",
+    "safe_action": "ESCALATE_TO_HUMAN",
+    "score": 0.693
+  }
+]
+--- celda 17 [finished]
+{
+  "proposal_id": "df5cdb2f",
+  "status": "PENDING_APPROVAL",
+  "dry_run": true,
+  "batch_id": "B-20261112-dup",
+  "root_cause": "duplicates",
+  "action": "DEDUPLICATE_BATCH",
+  "confidence": 0.9,
+  "evidence": "Control dup_rate en FAIL: 1000 order_id distintos de 1080 filas.",
+  "risk": "low"
+}
+{
+  "error": "root_cause inválida. Opciones: ['schema_drift', 'duplicates', 'null_keys', 'late_data', 'volume_drop', 'bad_type', 'missing_file', 'unknown']"
+}
+{
+  "error": "evidence es obligatoria (mínimo 20 caracteres) y debe citar datos de las herramientas."
+}
+{
+  "error": "El lote B-NO-EXISTE no existe en ops_pipeline_runs."
+}

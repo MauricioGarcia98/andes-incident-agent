@@ -1,0 +1,475 @@
+{
+ "13b_probar_ingesta": {
+  "estado": "SUCCESS",
+  "segundos": 243,
+  "recolector": {
+   "P13-ok": {
+    "orders": {
+     "estado": "SUCCESS",
+     "filas": 1240,
+     "paginas": 7,
+     "reintentos": 0,
+     "http_status": 200,
+     "codigos": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+     ],
+     "segundos": 1.9,
+     "error": null
+    },
+    "customers": {
+     "estado": "SUCCESS",
+     "filas": 300,
+     "paginas": 2,
+     "reintentos": 0,
+     "http_status": 200,
+     "codigos": [
+      200,
+      200
+     ],
+     "segundos": 0.6,
+     "error": null
+    },
+    "caos_restante": 0
+   },
+   "P13-500x2": {
+    "orders": {
+     "estado": "SUCCESS",
+     "filas": 1240,
+     "paginas": 7,
+     "reintentos": 2,
+     "http_status": 200,
+     "codigos": [
+      500,
+      500,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+     ],
+     "segundos": 4.3,
+     "error": null
+    },
+    "customers": {
+     "estado": "SUCCESS",
+     "filas": 300,
+     "paginas": 2,
+     "reintentos": 0,
+     "http_status": 200,
+     "codigos": [
+      200,
+      200
+     ],
+     "segundos": 0.6,
+     "error": null
+    },
+    "caos_restante": 0
+   },
+   "P13-500x10": {
+    "orders": {
+     "estado": "SOURCE_DOWN",
+     "filas": 0,
+     "paginas": 0,
+     "reintentos": 4,
+     "http_status": 500,
+     "codigos": [
+      500,
+      500,
+      500,
+      500,
+      500
+     ],
+     "segundos": 15.9,
+     "error": "HTTP 500 en /orders tras 5 intentos"
+    },
+    "customers": {
+     "estado": "SOURCE_DOWN",
+     "filas": 0,
+     "paginas": 0,
+     "reintentos": 4,
+     "http_status": 500,
+     "codigos": [
+      500,
+      500,
+      500,
+      500,
+      500
+     ],
+     "segundos": 15.8,
+     "error": "HTTP 500 en /customers tras 5 intentos"
+    },
+    "caos_restante": 0
+   },
+   "P13-429x3": {
+    "orders": {
+     "estado": "SUCCESS",
+     "filas": 1240,
+     "paginas": 7,
+     "reintentos": 3,
+     "http_status": 200,
+     "codigos": [
+      429,
+      429,
+      429,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+     ],
+     "segundos": 7.8,
+     "error": null
+    },
+    "customers": {
+     "estado": "SUCCESS",
+     "filas": 300,
+     "paginas": 2,
+     "reintentos": 0,
+     "http_status": 200,
+     "codigos": [
+      200,
+      200
+     ],
+     "segundos": 0.6,
+     "error": null
+    },
+    "caos_restante": 0
+   },
+   "P13-401": {
+    "orders": {
+     "estado": "SOURCE_DOWN",
+     "filas": 0,
+     "paginas": 0,
+     "reintentos": 0,
+     "http_status": 401,
+     "codigos": [
+      401
+     ],
+     "segundos": 0.3,
+     "error": "HTTP 401 no reintentable en /orders: {\"detail\": \"Token expired\"}"
+    },
+    "customers": {
+     "estado": "SUCCESS",
+     "filas": 300,
+     "paginas": 2,
+     "reintentos": 0,
+     "http_status": 200,
+     "codigos": [
+      200,
+      200
+     ],
+     "segundos": 0.6,
+     "error": null
+    },
+    "caos_restante": 0
+   },
+   "P13-corta": {
+    "orders": {
+     "estado": "INCOMPLETE",
+     "filas": 1140,
+     "paginas": 7,
+     "reintentos": 0,
+     "http_status": 200,
+     "codigos": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+     ],
+     "segundos": 1.0,
+     "error": "/orders: la fuente informó 1240 filas y recibí 1140 en 7 páginas"
+    },
+    "customers": {
+     "estado": "SUCCESS",
+     "filas": 300,
+     "paginas": 2,
+     "reintentos": 0,
+     "http_status": 200,
+     "codigos": [
+      200,
+      200
+     ],
+     "segundos": 0.7,
+     "error": null
+    },
+    "caos_restante": 0
+   },
+   "P13-timeoutx2": {
+    "orders": {
+     "estado": "SUCCESS",
+     "filas": 1240,
+     "paginas": 7,
+     "reintentos": 2,
+     "http_status": 200,
+     "codigos": [
+      "timeout",
+      "timeout",
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+     ],
+     "segundos": 34.5,
+     "error": null
+    },
+    "customers": {
+     "estado": "SUCCESS",
+     "filas": 300,
+     "paginas": 2,
+     "reintentos": 0,
+     "http_status": 200,
+     "codigos": [
+      200,
+      200
+     ],
+     "segundos": 0.9,
+     "error": null
+    },
+    "caos_restante": 0
+   }
+  },
+  "carga": {
+   "P13-ok": {
+    "estados": {
+     "orders": "SUCCESS",
+     "customers": "SUCCESS"
+    },
+    "filas_cargadas": {
+     "orders": 1240,
+     "customers": 300,
+     "bronze_orders_src": 1240
+    }
+   },
+   "P13-500x2": {
+    "estados": {
+     "orders": "SUCCESS",
+     "customers": "SUCCESS"
+    },
+    "filas_cargadas": {
+     "orders": 1240,
+     "customers": 300,
+     "bronze_orders_src": 1240
+    }
+   },
+   "P13-500x10": {
+    "estados": {
+     "orders": "SOURCE_DOWN",
+     "customers": "SOURCE_DOWN"
+    },
+    "filas_cargadas": {}
+   },
+   "P13-429x3": {
+    "estados": {
+     "orders": "SUCCESS",
+     "customers": "SUCCESS"
+    },
+    "filas_cargadas": {
+     "orders": 1240,
+     "customers": 300,
+     "bronze_orders_src": 1240
+    }
+   },
+   "P13-401": {
+    "estados": {
+     "orders": "SOURCE_DOWN",
+     "customers": "SUCCESS"
+    },
+    "filas_cargadas": {
+     "customers": 300
+    }
+   },
+   "P13-corta": {
+    "estados": {
+     "orders": "INCOMPLETE",
+     "customers": "SUCCESS"
+    },
+    "filas_cargadas": {
+     "customers": 300
+    }
+   },
+   "P13-timeoutx2": {
+    "estados": {
+     "orders": "SUCCESS",
+     "customers": "SUCCESS"
+    },
+    "filas_cargadas": {
+     "orders": 1240,
+     "customers": 300,
+     "bronze_orders_src": 1240
+    }
+   }
+  },
+  "control": {
+   "filas_lago": 1240,
+   "filas_fuente": 1240,
+   "suma_lago": "239970.46",
+   "suma_fuente": "239970.46",
+   "order_ts_nulos": 0,
+   "updated_at_nulos": 0,
+   "tipo_amount": "decimal(12,2)",
+   "tipo_order_ts": "timestamp",
+   "raw_orders": 1240,
+   "raw_customers": 300,
+   "filas_lago_tras_repetir": 1240,
+   "runs_tras_repetir": 2
+  },
+  "ops_ingestion_runs": [
+   {
+    "batch_id": "P13-401",
+    "fuente": "customers",
+    "estado": "SUCCESS",
+    "filas": 300,
+    "reintentos": 0,
+    "http_status": 200,
+    "codigos_http": "200,200",
+    "segundos": 0.6
+   },
+   {
+    "batch_id": "P13-401",
+    "fuente": "orders",
+    "estado": "SOURCE_DOWN",
+    "filas": 0,
+    "reintentos": 0,
+    "http_status": 401,
+    "codigos_http": "401",
+    "segundos": 0.3
+   },
+   {
+    "batch_id": "P13-429x3",
+    "fuente": "customers",
+    "estado": "SUCCESS",
+    "filas": 300,
+    "reintentos": 0,
+    "http_status": 200,
+    "codigos_http": "200,200",
+    "segundos": 0.6
+   },
+   {
+    "batch_id": "P13-429x3",
+    "fuente": "orders",
+    "estado": "SUCCESS",
+    "filas": 1240,
+    "reintentos": 3,
+    "http_status": 200,
+    "codigos_http": "429,429,429,200,200,200,200,200,200,200",
+    "segundos": 7.8
+   },
+   {
+    "batch_id": "P13-500x10",
+    "fuente": "customers",
+    "estado": "SOURCE_DOWN",
+    "filas": 0,
+    "reintentos": 4,
+    "http_status": 500,
+    "codigos_http": "500,500,500,500,500",
+    "segundos": 15.8
+   },
+   {
+    "batch_id": "P13-500x10",
+    "fuente": "orders",
+    "estado": "SOURCE_DOWN",
+    "filas": 0,
+    "reintentos": 4,
+    "http_status": 500,
+    "codigos_http": "500,500,500,500,500",
+    "segundos": 15.9
+   },
+   {
+    "batch_id": "P13-500x2",
+    "fuente": "customers",
+    "estado": "SUCCESS",
+    "filas": 300,
+    "reintentos": 0,
+    "http_status": 200,
+    "codigos_http": "200,200",
+    "segundos": 0.6
+   },
+   {
+    "batch_id": "P13-500x2",
+    "fuente": "orders",
+    "estado": "SUCCESS",
+    "filas": 1240,
+    "reintentos": 2,
+    "http_status": 200,
+    "codigos_http": "500,500,200,200,200,200,200,200,200",
+    "segundos": 4.3
+   },
+   {
+    "batch_id": "P13-corta",
+    "fuente": "customers",
+    "estado": "SUCCESS",
+    "filas": 300,
+    "reintentos": 0,
+    "http_status": 200,
+    "codigos_http": "200,200",
+    "segundos": 0.7
+   },
+   {
+    "batch_id": "P13-corta",
+    "fuente": "orders",
+    "estado": "INCOMPLETE",
+    "filas": 1140,
+    "reintentos": 0,
+    "http_status": 200,
+    "codigos_http": "200,200,200,200,200,200,200",
+    "segundos": 1.0
+   },
+   {
+    "batch_id": "P13-ok",
+    "fuente": "customers",
+    "estado": "SUCCESS",
+    "filas": 300,
+    "reintentos": 0,
+    "http_status": 200,
+    "codigos_http": "200,200",
+    "segundos": 0.6
+   },
+   {
+    "batch_id": "P13-ok",
+    "fuente": "orders",
+    "estado": "SUCCESS",
+    "filas": 1240,
+    "reintentos": 0,
+    "http_status": 200,
+    "codigos_http": "200,200,200,200,200,200,200",
+    "segundos": 1.9
+   },
+   {
+    "batch_id": "P13-timeoutx2",
+    "fuente": "customers",
+    "estado": "SUCCESS",
+    "filas": 300,
+    "reintentos": 0,
+    "http_status": 200,
+    "codigos_http": "200,200",
+    "segundos": 0.9
+   },
+   {
+    "batch_id": "P13-timeoutx2",
+    "fuente": "orders",
+    "estado": "SUCCESS",
+    "filas": 1240,
+    "reintentos": 2,
+    "http_status": 200,
+    "codigos_http": "timeout,timeout,200,200,200,200,200,200,200",
+    "segundos": 34.5
+   }
+  ]
+ }
+}

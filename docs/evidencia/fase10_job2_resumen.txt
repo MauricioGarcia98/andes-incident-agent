@@ -1,0 +1,9 @@
+Job actualizado: 285645930629542
+run_id: 44561317541119 parámetros: {'GATE': '1.01', 'PASO': '7'}
+JOB: INTERNAL_ERROR/FAILED  1548s
+  run_pipeline_batches   SUCCESS       631s
+  investigate_failures   SUCCESS       390s
+  eval_gate              FAILED        279s
+     error: AssertionError: GATE FALLÓ: causa correcta = 1.0
+  eval_gate              FAILED        232s
+     error: AssertionError: GATE FALLÓ: causa correcta = 1.0

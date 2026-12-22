@@ -1,0 +1,30 @@
+resources:
+  alerts:
+    andes_alerta_agente:
+      display_name: "[${bundle.target}] Agente de incidentes: calidad o costo fuera de rango"
+      warehouse_id: ${var.warehouse_id}
+      # Cuenta problemas del último día: una evaluación con acierto < 80 % o más de 20 mil tokens por
+      # investigación en promedio. La alerta salta cuando el conteo es mayor que 0.
+      query_text: |
+        SELECT count(*) AS problemas FROM (
+          SELECT 1 FROM ${var.catalog}.${var.schema}.ops_eval_results
+          WHERE metric IN ('acierto', 'ambas') AND value < 0.8 AND ts > current_timestamp() - INTERVAL 1 DAY
+          UNION ALL
+          SELECT 1 FROM ${var.catalog}.${var.schema}.ops_agent_monitoreo_diario
+          WHERE dia >= current_date() - 1 AND tokens_promedio > 20000)
+      evaluation:
+        comparison_operator: GREATER_THAN
+        source:
+          name: problemas
+          display: problemas
+        threshold:
+          value:
+            double_value: 0
+        notification:
+          notify_on_ok: false
+          subscriptions:
+            - user_email: ${workspace.current_user.userName}
+      schedule:
+        pause_status: UNPAUSED
+        quartz_cron_schedule: ${var.alerta_cron}
+        timezone_id: America/Argentina/Buenos_Aires

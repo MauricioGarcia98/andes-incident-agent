@@ -1,0 +1,24 @@
+# 09_metrics: TERMINATED/SUCCESS
+--- celda 1 [finished]
+
+--- celda 2 [finished]
+
+[notice] A new release of pip is available: 24.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+--- celda 3 [finished]
+Catálogo: workspace | Esquema: andes_incident_test
+Carpeta de archivos: /Volumes/workspace/andes_incident_test/landing
+Modelo de chat: databricks-gpt-oss-20b | Embeddings: databricks-qwen3-embedding-0-6b
+--- celda 4 [finished]
+
+--- celda 5 [finished]
+
+--- celda 6 [finished]
+
+--- celda 7 [finished]
+
+--- celda 8 [finished]
+Investigaciones registradas: 12
+Promedio de tokens de entrada: 3030
+Promedio de tokens de salida : 475
+Costo promedio por incidente (USD): 0.00035
