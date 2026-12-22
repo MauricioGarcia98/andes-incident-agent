@@ -2439,7 +2439,7 @@ En dev existían por la historia de las pruebas. Es la misma lección que la rec
 
 - **22/12:** las 7 consultas del dashboard corren sin error en dev **y** en prod, y las de los dos dashboards publicados son iguales a las del repo. La de evaluaciones vuelve con 0 filas en prod.
 
-**REQUIERE UI (opcional):** recargá el dashboard de prod. Con 0 filas, los widgets de evaluaciones tienen que decir "No hay datos". Eso es lo único que no vi: probé las consultas, no la pantalla.
+**✅ Resultado (Nahuel, 22-12):** recargó el dashboard de prod. Los dos widgets de evaluaciones dicen **"No hay datos"**, sin errores. La página **Datos** muestra las ventas, la ingesta `SUCCESS` (1409 filas, 0 reintentos) y la reconciliación `OK` (1389 = 1389). En prod todavía no hubo incidentes, y por eso los widgets del agente también están vacíos.
 
 ---
 
