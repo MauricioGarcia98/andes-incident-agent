@@ -28,7 +28,7 @@
 | 20 — Clientes con historia (SCD2) | B | **PROBADO** | 5 mudanzas → 5 versiones cerradas; un reintento no duplica; una segunda mudanza deja la historia completa (La Plata → Córdoba → Salta). La versión vigente coincide con la fuente en los 300 clientes. |
 | 21 — Contrato de datos en YAML | B | **PROBADO** | Un único `contracts/orders.yml` lo usan el pipeline declarativo **y** el control de la ingesta. Bloquea el cambio de tipo y los valores fuera de dominio. |
 | 22 — Permisos, evaluación seria, monitoreo | C | **PROBADO CON CAMBIOS** | Prompt versionado en MLflow; caso nuevo con dos fallas a la vez; evaluación con 3 repeticiones por versión (prompt v1: 7/9 en los 3 casos que comparten; prompt v2: **25/27 (92,6 %)**, rango 88,9–100 %; se adoptó la v2); vista de monitoreo diario y alerta SQL que **saltó por un motivo real**. Identidad técnica `andes-job-runner` con permisos mínimos: los dos jobs corren con ella en dev y prod, y la prueba de permisos da **9/9**. Leer el registro de prompts exige `MANAGE`, así que el job lee una copia publicada de solo lectura. **Prod** (22.7): primera corrida SUCCESS y reconciliación OK. |
-| 23 — Dashboard, Genie, App, README | D | **PROBADO** (también por Nahuel en la interfaz) | Dashboard AI/BI de 2 páginas y 15 widgets, desde el bundle. Genie respondió bien **5 de 5** preguntas de prueba y las preguntas libres de Nahuel. **Nahuel aprobó en la App una propuesta real** (`RECONCILE_DELETES`): el job, con la identidad técnica, la aplicó en 92 s y la reconciliación pasó a **OK**. Pendiente menor: los widgets de evaluaciones en el dashboard de prod. |
+| 23 — Dashboard, Genie, App, README | D | **PROBADO** (también por Nahuel en la interfaz) | Dashboard AI/BI de 2 páginas y 15 widgets, desde el bundle. Genie respondió bien **5 de 5** preguntas de prueba y las preguntas libres de Nahuel. **Nahuel aprobó en la App una propuesta real** (`RECONCILE_DELETES`): el job, con la identidad técnica, la aplicó en 92 s y la reconciliación pasó a **OK**. |
 
 ---
 
@@ -2434,10 +2434,12 @@ En dev existían por la historia de las pruebas. Es la misma lección que la rec
 
 **Verificación:**
 - `17b` volvió a correr sobre prod: **SUCCESS en 178 s**, con la tabla y la vista creadas.
-- La consulta de la alerta en prod devuelve `problemas = 0`: en la próxima evaluación diaria tiene que pasar de `ERROR` a OK.
+- La consulta de la alerta en prod devuelve `problemas = 0`: en la próxima evaluación diaria tenía que pasar de `ERROR` a OK. **Confirmado el 22/12:** la evaluación de las 8:07 dio **`OK`**.
 - La consulta del widget de evaluaciones corre sin error y vuelve vacía.
 
-**REQUIERE UI:** recargá el dashboard de prod. Los widgets de evaluaciones tienen que decir "No hay datos" en vez de error.
+- **22/12:** las 7 consultas del dashboard corren sin error en dev **y** en prod, y las de los dos dashboards publicados son iguales a las del repo. La de evaluaciones vuelve con 0 filas en prod.
+
+**REQUIERE UI (opcional):** recargá el dashboard de prod. Con 0 filas, los widgets de evaluaciones tienen que decir "No hay datos". Eso es lo único que no vi: probé las consultas, no la pantalla.
 
 ---
 
@@ -3499,7 +3501,7 @@ El `README.md` resume las tres versiones, cómo empezar y dónde está cada guí
 | Ver el error original de `CREATE ... IF NOT EXISTS` y `saveAsTable(overwrite)` como la identidad | Los cambié antes de correr | NO PROBADO (22.1, paso 5) |
 | Secretos de GitHub para el deploy desde CI | Son clics en GitHub | REQUIERE UI (18.4) |
 | ~~Ver el dashboard, Genie y la App~~ | **Hecho por Nahuel** (19-12) | — |
-| ~~Widgets de evaluaciones y alerta de prod~~ | **Arreglado**: `17b` crea `ops_eval_results` y la vista de monitoreo (22.7) | Recargar el dashboard de prod para confirmarlo |
+| ~~Widgets de evaluaciones y alerta de prod~~ | **Arreglado**: `17b` crea `ops_eval_results` y la vista de monitoreo (22.7). Alerta de prod en `OK` y consultas sin error (22-12) | — |
 | ~~Resolver el EXTRA +3 del lago~~ | **Aprobado por Nahuel en la App** y aplicado: reconciliación OK | — |
 
 ## Qué aprendí en la v3

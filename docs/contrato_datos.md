@@ -46,6 +46,6 @@ Cada regla deja una fila en `ops_dq_results` (`check_name` empieza con `contrato
 |---|---|---|
 | Borrado físico | `reconciliar()` → `EXTRA_EN_LAGO` (diferencia positiva). **Probado** (Fase 15) | Propuesta `RECONCILE_DELETES` con aprobación humana → `marcar_borrados_en_lago()` |
 | Cambio de tipo sin aviso | `verificar_contrato()` en FAIL → `BLOCKED_BY_CONTROL`. **Probado** (Fase 15) | Pausar la carga, escalar a la fuente; al corregirse, la corrida siguiente trae lo pendiente |
-| Campo nuevo sin aviso | `contrato_campos_extra` en FAIL. NO PROBADO (la regla existe; no se simuló una columna nueva) | Igual que el anterior |
-| Altas con `updated_at` viejo (anterior al watermark) | `reconciliar()` → `FALTAN_EN_LAGO`. NO PROBADO | Carga completa de respaldo y aviso a la fuente |
+| Campo nuevo sin aviso | `contrato_campos_extra` en FAIL → `BLOCKED_BY_CONTROL`. **Probado** (Fase 15, `15c`) | Igual que el anterior |
+| Altas con `updated_at` viejo (anterior al watermark) | `reconciliar()` → `FALTAN_EN_LAGO`. **Probado** (Fase 15, `15c`) | Carga completa de respaldo y aviso a la fuente |
 | Límite de peticiones excedido | HTTP 429 en `ops_ingestion_runs.codigos_http`. **Probado** (Fase 13) | El recolector espera lo que dice `Retry-After` |

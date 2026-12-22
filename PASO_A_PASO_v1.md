@@ -37,7 +37,9 @@
 | 9 — Costo y dashboard | PROBADO CON CAMBIOS · dashboard REQUIERE UI | 0,00035 USD por incidente con precios oficiales. Las consultas del dashboard verificadas; el dashboard se arma con clics. |
 | 10 — Job y compuerta | PROBADO CON CAMBIOS · Git folder REQUIERE UI · CI/CD NO PROBADO | Job de 3 tareas probado; la compuerta bloquea. Serverless **reintentaba** la compuerta fallida (doble costo): desactivado. |
 
-**Lo que NO se probó:** armar el dashboard y Genie (clics), conectar el Git folder con GitHub (necesita tu token personal), GitHub Actions / Asset Bundles (opcional, pide el trial de Azure), la guía complementaria de fuentes reales y el trial de 14 días.
+**Lo que NO se probó:** armar el dashboard y Genie (clics), conectar el Git folder con GitHub (necesita tu token personal), GitHub Actions / Asset Bundles en esta versión, y el trial de 14 días.
+
+**Qué se resolvió después:** las fuentes reales son la [v2](PASO_A_PASO_v2.md). En la [v3](PASO_A_PASO_v3.md), el dashboard y Genie se crean por código y Nahuel los revisó en la interfaz, y los Asset Bundles y los tests en GitHub Actions funcionan en Free Edition, **sin el trial de Azure** (el deploy desde CI está escrito, sin probar). Si vas a seguir hasta la v3, podés saltear el dashboard a mano (Fase 9), el Git folder (10.3) y 10.4.
 
 ---
 
@@ -3848,7 +3850,7 @@ Hacelo para que tu trabajo **no dependa de que el workspace siga existiendo**.
 
 ### 10.4 Opcional: CI/CD con GitHub Actions
 
-**Estado: `NO PROBADO`** (opcional; pide el trial de Azure).
+**Estado: `NO PROBADO` en esta versión.** Se hizo en la v3, en Free Edition y sin el trial de Azure: ver las Fases 17 y 18 de [`PASO_A_PASO_v3.md`](PASO_A_PASO_v3.md). Lo que sigue es la idea original.
 
 En el trial de Azure Databricks podés agregar un flujo que, al hacer *push*, despliegue el Job con **Databricks Asset Bundles** y ejecute la evaluación. Es un buen extra, pero **no es necesario**: en Free Edition, la compuerta dentro del Job cumple la misma función conceptual.
 

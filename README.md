@@ -13,7 +13,7 @@ Corre en **Databricks Free Edition (serverless)**. Todos los datos son **sintét
 |---|---|---|---|
 | 1.0 | CSV sintéticos | [`PASO_A_PASO_v1.md`](PASO_A_PASO_v1.md) | Probada |
 | 2.0 | Postgres real (Neon) + API simulada con fallas | [`PASO_A_PASO_v2.md`](PASO_A_PASO_v2.md) | **Probada** (Fases 11 a 16) |
-| 3.0 | Ídem, con bundles, CI, pipelines declarativos, evaluación seria y App de aprobación | [`PASO_A_PASO_v3.md`](PASO_A_PASO_v3.md) | **Probada** (Fases 17 a 23; quedan pasos de interfaz y 2 aprobaciones tuyas) |
+| 3.0 | Ídem, con bundles, CI, pipelines declarativos, evaluación seria y App de aprobación | [`PASO_A_PASO_v3.md`](PASO_A_PASO_v3.md) | **Probada** (Fases 17 a 23) |
 
 Plan completo: [`docs/ROADMAP_VERSIONES.md`](docs/ROADMAP_VERSIONES.md). Contrato de datos con la fuente (v2): [`docs/contrato_datos.md`](docs/contrato_datos.md).
 
@@ -74,6 +74,7 @@ Este proyecto automatiza la investigación y deja la decisión en manos de una p
 | Job encadenado pipeline → investigación → compuerta | probado; con `GATE=1.01` falla una sola vez, como debe |
 | v2 · agente con fuentes reales (6 fallas de base/API, ids neutros) | 17/18 en 3 corridas sin refuerzo |
 | v3 · evaluación con repeticiones (9 casos × 3), prompt v2 | **25/27 (92,6 %)**, rango 88,9–100 %; caso de dos fallas 1/3 → 3/3 |
+| v2 · contrato y reconciliación | 4 incumplimientos provocados, 4 detectados (borrado físico, cambio de tipo, campo nuevo, alta con fecha vieja) |
 | v3 · pipeline declarativo contra el pipeline a mano | 1410 = 1410 filas, 0 valores distintos |
 | v3 · Genie (5 preguntas con respuesta conocida) | 5/5 |
 | v3 · tests de la lógica pura | 51 en 0,09 s |
@@ -118,7 +119,7 @@ Todo lo demás (pipeline, alerta, dashboard, App, Genie) está en [`PASO_A_PASO_
 
 - v1: dos de los 28 casos siguen con la acción equivocada (proponen QUARANTINE).
 - v3: el agente acierta 25/27 en la evaluación con repeticiones; los 2 errores (y su causa) están en la guía v3, 22.4.
-- El dashboard, Genie y la App se crean por código y están probados por API, pero **mirarlos** y el correo de la alerta son pasos de interfaz (`REQUIERE UI`).
+- El despliegue automático desde CI está escrito pero **no probado**: necesita los secretos `DATABRICKS_HOST` y `DATABRICKS_TOKEN` en GitHub (guía v3, 18.4). Los tests sí corren en cada push.
 - El job lee el prompt de una copia publicada (`ops_prompt_publicado`) y no del registro de MLflow: leer el registro exige `MANAGE`, que la identidad técnica no debe tener. Al adoptar una versión nueva, una persona corre `22e_publicar_prompt`.
 - En Free Edition los endpoints de modelos fundacionales no tienen permisos configurables: cualquier identidad del workspace puede usarlos.
 - Prod (`andes_incident_prod`) está desplegado, pero el job no tiene horario: se corre a mano o se le activa el `schedule`.

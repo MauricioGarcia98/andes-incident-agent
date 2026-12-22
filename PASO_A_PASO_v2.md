@@ -25,7 +25,7 @@
 | 12 — API simulada con fallas | **PROBADO CON CAMBIOS** | Clase `FuenteAPI` que imita a `requests.Session` sobre la base de Neon: paginación, token, 5 modos de falla. 18/18 pruebas en dos corridas. Las fallas se guardan en un archivo del volumen (no en memoria) para que las vea cualquier notebook. |
 | 13 — Ingesta robusta | **PROBADO CON CAMBIOS** | Recolector con reintentos, backoff, `Retry-After` y verificación del total, contra los 5 modos de falla (7 escenarios). Bronze cuadra con la fuente (1240 filas, suma de importes idéntica) y es idempotente. Guarda todos los códigos HTTP (la extensión guardaba solo el último). |
 | 14 — Incremental con watermark | **PROBADO CON CAMBIOS** | Watermark con margen de 10 min + `MERGE` con deduplicación y condición de fecha. Silver idéntico a la fuente (cantidad, suma, borrados, estados) en carga inicial, reintento, día de cambios y recuperación tras una caída (el watermark no se movió). Cambio clave: sesión en UTC. |
-| 15 — Reconciliación y contrato de datos | **PROBADO CON CAMBIOS** | Reconciliación contra `/counts` (vigentes contra vigentes) en vez del total del lote: la de la extensión daba +1165 falso. Borrado físico detectado (+3), frenos ante listas parciales, resuelto marcando. Contrato en código antes de Bronze: el cambio de tipo de `amount` quedó bloqueado. Sin contrato, Spark y Delta lo absorbían en silencio. |
+| 15 — Reconciliación y contrato de datos | **PROBADO CON CAMBIOS** | Reconciliación contra `/counts` (vigentes contra vigentes) en vez del total del lote: la de la extensión daba +1165 falso. Borrado físico detectado (+3), frenos ante listas parciales, resuelto marcando. Contrato en código antes de Bronze: el cambio de tipo de `amount` quedó bloqueado. Sin contrato, Spark y Delta lo absorbían en silencio. También probados el campo nuevo sin aviso y las altas con fecha vieja (`FALTAN_EN_LAGO`). |
 | 16 — Agente ampliado y evaluación | **PROBADO CON CAMBIOS** | 6 fallas reales con ids neutros. Línea base sin IA: 6/6. Agente sin refuerzo: 17/18 en 3 corridas; con refuerzo de fuentes, versión 1: 7/12 (se quedaba sin pasos); corregido: 5/6. Se arreglaron `funcs`, `propose_fix` para lotes de fuentes y los nombres rotos de `gpt-oss`. 623 mil tokens en total. |
 
 ---
@@ -2419,11 +2419,114 @@ Corrida única como Job serverless: **177 segundos, `SUCCESS`**. Evidencia compl
 - no entra ni una fila al lago;
 - el watermark no se mueve, y por eso la corrida `INC-008` trajo las 5 altas pendientes sin hacer nada especial.
 
-**Lo que NO probé:**
-- **El aviso por campo extra** (`contrato_campos_extra`). La regla existe, pero no simulé una columna nueva.
-- **La reconciliación con diferencia negativa** (`FALTAN_EN_LAGO`). Necesitaría altas con `updated_at` anterior al watermark.
+### 🧪 Los dos casos que faltaban (22/12): `15c_probar_casos_faltantes`
 
-Las dos quedan como NO PROBADO en `docs/contrato_datos.md`.
+La primera corrida dejó dos reglas del contrato sin probar. Las cerré con un notebook aparte. No usa el modelo de lenguaje: 0 tokens.
+
+| Caso | Cómo lo provoqué | Resultado medido |
+|---|---|---|
+| **Campo nuevo sin aviso** | Una versión de la API simulada que agrega `discount_code` a cada pedido (la base no se toca) | **`BLOCKED_BY_CONTROL`**: "Campos que el contrato no conoce: ['discount_code']". 0 filas en Bronze; Silver y watermark sin cambios |
+| **Alta con fecha vieja** | Un pedido insertado hoy con `updated_at` de hace 30 días | La ingesta dio `SUCCESS` con 0 insertadas: **no se enteró**. La reconciliación dio **`FALTAN_EN_LAGO`, diferencia −1** (fuente 1390, lago 1389) |
+| **La reacción: carga completa de respaldo** | `recolectar` desde el origen y el mismo `MERGE` | 1410 filas traídas, **1 insertada y 0 actualizadas** → reconciliación **`OK`** (1390 = 1390) |
+
+Corrida única en serverless: **`SUCCESS` en 158 s**. Al terminar, el notebook borra lo que creó y compara una foto de antes y otra de después (conteos y watermark): **idénticas**. Evidencia: `docs/evidencia/fase15c_resultados.json`.
+
+**Qué se aprende:**
+- **Un `SUCCESS` de la ingesta no significa que no falte nada.** Significa que trajo bien lo que pidió. Lo que quedó fuera del pedido solo lo ve la reconciliación.
+- **La carga completa de respaldo es segura porque el `MERGE` es idempotente:** releyó 1410 filas y tocó una sola.
+
+<details><summary>Código completo de <code>15c_probar_casos_faltantes</code></summary>
+
+```python
+# Databricks notebook source
+# MAGIC %run ./15_reconciliacion
+
+# COMMAND ----------
+
+# Los dos casos del contrato que la Fase 15 dejó sin probar: un campo nuevo sin aviso y una alta con fecha vieja.
+# Todo lo que crea lleva el prefijo T15C- (o es UN pedido nuevo) y se borra al final, pase lo que pase.
+PREFIJO = "T15C-"
+activar_caos("off", admin_token=dbutils.secrets.get(SCOPE, "api_admin_token"))
+
+
+def foto():
+    r = spark.sql("SELECT count(*) AS n, count_if(is_deleted) AS b FROM silver_orders_src").first()
+    f = totales_fuente()
+    return {"silver": r["n"], "silver_borrados": r["b"], "fuente": f["total"], "fuente_vigentes": f["vigentes"],
+            "watermark": str(leer_watermark("orders"))}
+
+
+class FuenteConCampoNuevo(FuenteAPI):
+    """La misma API, pero un día empieza a mandar un campo que nadie avisó."""
+
+    def _paginado(self, ruta, params, media_pagina):
+        r = super()._paginado(ruta, params, media_pagina)
+        if r.status_code != 200:
+            return r
+        cuerpo = r.json()
+        for fila in cuerpo["data"]:
+            fila["discount_code"] = "PROMO10"
+        return Respuesta(200, cuerpo)
+
+
+pasos = {"antes": foto()}
+print(pasos["antes"])
+
+# COMMAND ----------
+
+sesion_original, pedido = ABRIR_SESION, None
+try:
+    # 1) Campo nuevo sin aviso: el contrato tiene que frenar el lote ANTES de Bronze.
+    ABRIR_SESION = FuenteConCampoNuevo
+    ciclo = ciclo_incremental(PREFIJO + "1", controles=[verificar_contrato])
+    ABRIR_SESION = sesion_original
+    pasos["1_campo_nuevo"] = {
+        "ciclo": ciclo,
+        "filas_en_bronze": spark.table("bronze_orders_src").where(F.col("batch_id") == PREFIJO + "1").count(),
+        "fallas": [r.asDict() for r in spark.sql("SELECT check_name, detail FROM ops_dq_results "
+                                                 "WHERE batch_id = :b AND status = 'FAIL'", {"b": PREFIJO + "1"}).collect()],
+        "despues": foto()}
+
+    # 2) Alta con updated_at de hace 30 días: la ingesta incremental no la puede ver; la reconciliación sí.
+    with conectar() as con:
+        n = con.execute("SELECT max(substr(order_id, 2)::int) FROM orders").fetchone()[0] + 1
+        vieja = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
+        con.execute("INSERT INTO orders (order_id, customer_id, store_id, order_ts, status, amount, updated_at) "
+                    "VALUES (%s, 'C00001', 'S01', %s, 'created', 99.99, %s)", (f"O{n:06d}", vieja, vieja))
+        pedido = f"O{n:06d}"
+    pasos["2_alta_vieja"] = {"pedido": pedido,
+                             "ciclo": ciclo_incremental(PREFIJO + "2", controles=[verificar_contrato]),
+                             "reconciliar": reconciliar(PREFIJO + "2")}
+
+    # 3) La reacción que promete el contrato: carga completa de respaldo (desde el origen, mismo MERGE).
+    resumen = recolectar(PREFIJO + "3", updated_since=ORIGEN.isoformat(), fuentes=(("orders", "/orders"),))
+    ok, detalle = verificar_contrato(PREFIJO + "3")
+    assert resumen["orders"]["estado"] == "SUCCESS" and ok, detalle
+    carga = ingestar_lote(PREFIJO + "3")
+    pasos["3_respaldo"] = {"filas_traidas": carga["filas_cargadas"]["bronze_orders_src"],
+                           "merge": merge_silver_orders(PREFIJO + "3"), "reconciliar": reconciliar(PREFIJO + "3")}
+finally:
+    # 4) Limpieza: solo lo que creó esta prueba.
+    ABRIR_SESION = sesion_original
+    if pedido:
+        with conectar() as con:
+            con.execute("DELETE FROM orders WHERE order_id = %s", (pedido,))
+        spark.sql("DELETE FROM silver_orders_src WHERE order_id = :p", {"p": pedido})
+    for t in ("bronze_orders_src", "bronze_raw_api", "ops_ingestion_runs", "ops_reconciliation", "ops_dq_results"):
+        spark.sql(f"DELETE FROM {t} WHERE batch_id LIKE '{PREFIJO}%'")
+    for f in dbutils.fs.ls(RAW):
+        if f.name.startswith(PREFIJO):
+            dbutils.fs.rm(f.path, True)
+
+pasos["4_despues_de_limpiar"] = foto()
+pasos["quedo_como_estaba"] = pasos["4_despues_de_limpiar"] == pasos["antes"]
+
+# COMMAND ----------
+
+dbutils.notebook.exit(json.dumps(pasos, default=str, ensure_ascii=False))
+```
+
+</details>
 
 ### Errores comunes
 
